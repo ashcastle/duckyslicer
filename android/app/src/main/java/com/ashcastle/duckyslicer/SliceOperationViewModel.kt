@@ -31,6 +31,7 @@ internal data class SliceOperationState(
     val preview: GcodeLayerPreview? = null,
     val previewLoading: Boolean = false,
     val terminalStatus: SliceTerminalStatus = SliceTerminalStatus.NONE,
+    val problem: SliceProblem? = null,
 ) {
     val busy: Boolean
         get() = slicing || previewLoading
@@ -67,6 +68,7 @@ internal class SliceOperationViewModel : ViewModel() {
             mutableState.value = SliceOperationState(
                 plateId = plateId,
                 terminalStatus = SliceTerminalStatus.SLICE_FAILED,
+                problem = SliceProblem.from(failure),
             )
             return false
         }
@@ -142,12 +144,20 @@ internal class SliceOperationViewModel : ViewModel() {
                     if (cancellationRequested(foregroundSession)) {
                         throw SlicingCancelledException()
                     }
-                    completedState = SliceOperationState(
-                        plateId = foregroundSession.plateId,
-                        progress = 100,
-                        outcome = outcome.copy(layers = preview.layerCount),
-                        preview = preview,
-                    )
+                    completedState = if (preview.segments.isEmpty() && preview.surface == null) {
+                        SliceOperationState(
+                            plateId = foregroundSession.plateId,
+                            terminalStatus = SliceTerminalStatus.SLICE_FAILED,
+                            problem = SliceProblem(R.string.slice_no_paths),
+                        )
+                    } else {
+                        SliceOperationState(
+                            plateId = foregroundSession.plateId,
+                            progress = 100,
+                            outcome = outcome.copy(layers = preview.layerCount),
+                            preview = preview,
+                        )
+                    }
                     if (recovering && BuildConfig.DEBUG) {
                         Log.i(LOG_TAG, "Recovered foreground slice")
                     }
@@ -176,6 +186,7 @@ internal class SliceOperationViewModel : ViewModel() {
                 completedState = SliceOperationState(
                     plateId = foregroundSession.plateId,
                     terminalStatus = SliceTerminalStatus.SLICE_FAILED,
+                    problem = SliceProblem.from(failure),
                 )
             } finally {
                 if (foregroundSession.cancellationRequested()) {
@@ -207,7 +218,9 @@ internal class SliceOperationViewModel : ViewModel() {
         ) {
             return false
         }
-        val previousPreview = mutableState.value.preview
+        val previousPreview = mutableState.value.takeIf {
+            it.plateId == plateId && it.outcome?.output == outcome.output
+        }?.preview
         mutableState.value = SliceOperationState(
             plateId = plateId,
             progress = 100,

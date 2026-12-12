@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -83,6 +84,7 @@ internal fun DeviceSheet(
     onResume: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    remoteSetup: RemoteSetupBinding? = null,
 ) {
     var editing by remember { mutableStateOf<RemoteDeviceDraft?>(null) }
     var confirmStart by remember { mutableStateOf(false) }
@@ -104,16 +106,22 @@ internal fun DeviceSheet(
     }
 
     Card(
-        modifier = modifier.padding(12.dp).fillMaxWidth().widthIn(max = 620.dp),
+        modifier = modifier
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .widthIn(max = 620.dp)
+            .fillMaxWidth()
+            .glassPanel(),
         colors = CardDefaults.cardColors(
-            containerColor = Color(0xEE2A2A27),
-            contentColor = Color(0xFFF4F4EE),
+            containerColor = Color.Transparent,
+            contentColor = DuckyPalette.text,
         ),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(DuckyRadius.panel),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -122,7 +130,7 @@ internal fun DeviceSheet(
             ) {
                 Text(
                     stringResource(R.string.device_profiles),
-                    modifier = Modifier.semantics { heading() },
+                    modifier = Modifier.weight(1f).semantics { heading() },
                     style = MaterialTheme.typography.titleLarge,
                 )
                 TextButton(
@@ -135,14 +143,14 @@ internal fun DeviceSheet(
                 }
             }
             if (profiles.isEmpty()) {
-                Text(stringResource(R.string.no_devices), color = Color(0xFFC8C9C2))
+                Text(stringResource(R.string.no_devices), color = DuckyPalette.textMuted)
             }
             profiles.forEach { profile ->
                 val isSelected = profile.id == selectedProfileId
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
-                        containerColor = if (isSelected) Color(0xFF3A382D) else Color(0xFF32332F),
+                        containerColor = if (isSelected) DuckyPalette.raised else DuckyPalette.raised,
                     ),
                 ) {
                     Row(
@@ -166,7 +174,7 @@ internal fun DeviceSheet(
                                 Text(profile.name, fontWeight = FontWeight.SemiBold)
                                 Text(
                                     "${profile.kind.displayName()} · ${profile.baseUrl}",
-                                    color = Color(0xFFC8C9C2),
+                                    color = DuckyPalette.textMuted,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
@@ -192,7 +200,7 @@ internal fun DeviceSheet(
                             Icon(
                                 Icons.Default.DeleteOutline,
                                 stringResource(R.string.delete_device),
-                                tint = Color(0xFFFF8A80),
+                                tint = DuckyPalette.error,
                             )
                         }
                     }
@@ -218,7 +226,7 @@ internal fun DeviceSheet(
                                     value.fileName?.let { append(" · $it") }
                                 }
                             } ?: stringResource(R.string.device_not_checked),
-                            color = if (status == null) Color(0xFFC8C9C2) else Color(0xFFF6C945),
+                            color = if (status == null) DuckyPalette.textMuted else DuckyPalette.accent,
                         )
                     }
                     IconButton(onClick = onRefresh, enabled = !busy) {
@@ -236,26 +244,41 @@ internal fun DeviceSheet(
                                 range = 0f..1f,
                             )
                         },
-                        color = Color(0xFFF6C945),
-                        trackColor = Color(0xFF494A44),
+                        color = DuckyPalette.accent,
+                        trackColor = DuckyPalette.track,
                     )
                 }
                 status?.let { RemoteDeviceTelemetry(it) }
 
+                if (remoteSetup != null) {
+                    TextButton(
+                        onClick = { remoteSetup.onRead(selected.id) },
+                        enabled = !busy && remoteSetup.enabled,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Default.Tune, null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.remote_setup_read))
+                    }
+                    remoteSetup.setup?.takeIf { it.profileId == selected.id }?.let { setup ->
+                        RemoteAutoSetupDialog(selected.name, setup, remoteSetup)
+                    }
+                }
+
                 if (message != null) {
-                    Text(message, color = if (isError) Color(0xFFFF8A80) else Color(0xFFF6C945))
+                    Text(message, color = if (isError) DuckyPalette.error else DuckyPalette.accent)
                 }
                 if (busy) {
                     if (uploadProgress != null) {
                         LinearProgressIndicator(
                             progress = { uploadProgress / 100f },
                             modifier = Modifier.fillMaxWidth(),
-                            color = Color(0xFFF6C945),
+                            color = DuckyPalette.accent,
                         )
                     } else {
                         LinearProgressIndicator(
                             modifier = Modifier.fillMaxWidth(),
-                            color = Color(0xFFF6C945),
+                            color = DuckyPalette.accent,
                         )
                     }
                     if (requestActive) {
@@ -277,9 +300,9 @@ internal fun DeviceSheet(
                                     },
                                 ),
                                 color = if (requestCancellationRequested) {
-                                    Color(0xFFC8C9C2)
+                                    DuckyPalette.textMuted
                                 } else {
-                                    Color(0xFFFF8A80)
+                                    DuckyPalette.error
                                 },
                             )
                         }
@@ -291,8 +314,8 @@ internal fun DeviceSheet(
                     enabled = gcodeAvailable && !busy,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFF6C945),
-                        contentColor = Color(0xFF202124),
+                        containerColor = DuckyPalette.accent,
+                        contentColor = DuckyPalette.onAccent,
                     ),
                 ) {
                     Icon(Icons.Default.UploadFile, null)
@@ -305,7 +328,7 @@ internal fun DeviceSheet(
                 if (upload?.profileId == selected.id) {
                     Text(
                         stringResource(R.string.sent_file, upload.displayName),
-                        color = Color(0xFFC8C9C2),
+                        color = DuckyPalette.textMuted,
                     )
                     if (!printIsActive) {
                         Button(
@@ -315,8 +338,8 @@ internal fun DeviceSheet(
                             enabled = !busy,
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFFF6C945),
-                                contentColor = Color(0xFF202124),
+                                containerColor = DuckyPalette.accent,
+                                contentColor = DuckyPalette.onAccent,
                             ),
                         ) {
                             Text(stringResource(R.string.start_print))
@@ -343,7 +366,7 @@ internal fun DeviceSheet(
                             enabled = !busy,
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text(stringResource(R.string.cancel_print), color = Color(0xFFFF8A80))
+                            Text(stringResource(R.string.cancel_print), color = DuckyPalette.error)
                         }
                     }
                 }
@@ -391,7 +414,7 @@ internal fun DeviceSheet(
                         },
                         enabled = !busy,
                     ) {
-                        Text(stringResource(R.string.delete_device), color = Color(0xFFFF8A80))
+                        Text(stringResource(R.string.delete_device), color = DuckyPalette.error)
                     }
                 },
                 dismissButton = {
@@ -415,7 +438,7 @@ internal fun DeviceSheet(
                     },
                     enabled = !busy,
                 ) {
-                    Text(stringResource(R.string.cancel_print), color = Color(0xFFFF8A80))
+                    Text(stringResource(R.string.cancel_print), color = DuckyPalette.error)
                 }
             },
             dismissButton = {
@@ -460,8 +483,8 @@ private fun DeviceEditorDialog(
                             onClick = { draft = draft.copy(kind = kind) },
                             label = { Text(kind.displayName()) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Color(0xFFF6C945),
-                                selectedLabelColor = Color(0xFF202124),
+                                selectedContainerColor = DuckyPalette.accent,
+                                selectedLabelColor = DuckyPalette.onAccent,
                             ),
                         )
                     }
@@ -544,7 +567,7 @@ private fun DeviceEditorDialog(
                             Text(removeSavedKey, fontWeight = FontWeight.SemiBold)
                             Text(
                                 stringResource(R.string.remove_saved_access_key_summary),
-                                color = Color(0xFFC8C9C2),
+                                color = DuckyPalette.textMuted,
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
@@ -561,7 +584,7 @@ private fun DeviceEditorDialog(
                             "cleartext_not_local" -> stringResource(R.string.local_http_only)
                             else -> stringResource(R.string.device_address_invalid)
                         },
-                        color = Color(0xFFFF8A80),
+                        color = DuckyPalette.error,
                     )
                 }
             }
@@ -604,21 +627,21 @@ private fun RemoteDeviceTelemetry(status: RemoteDeviceStatus) {
         nozzleText?.let {
             Text(
                 "${stringResource(R.string.nozzle_temperature)} · $it",
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
         bedText?.let {
             Text(
                 "${stringResource(R.string.bed_temperature)} · $it",
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
         if (timingTexts.isNotEmpty()) {
             Text(
                 timingTexts.joinToString(" · "),
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
                 style = MaterialTheme.typography.bodySmall,
             )
         }

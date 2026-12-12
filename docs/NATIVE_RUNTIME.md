@@ -80,8 +80,87 @@ pinned trees) to an organization-owned location and record that mirror in
 
 ## Build cost
 
-The debug runtime `libprusaslicer-jni.so` is large (hundreds of megabytes) and the
-first cold build is slow. CI bounds this with a content-addressed `ccache` and a
-native dependency cache keyed on `versions.env` and `build.sh`. Local incremental
-Kotlin builds reuse the cached native output and do not re-run the native build
-unless a native input changes.
+`tools/prepare_slicer_runtime.py` records a persistent engine fingerprint outside
+the Android app build directory. The fingerprint covers every native patch,
+overlay, the builder, locked versions, submodule revisions, and NDK version.
+Kotlin/UI changes reuse that engine; changed native inputs rebuild it. Missing or
+corrupt cache metadata never silently adopts an unverified binary. Edits to the
+upstream checkouts must first be exported to the reviewed patch stack.
+
+Debug builds stage a `--strip-debug` copy from
+`build/native-slicer/light/arm64-v8a/`. This keeps the native symbol table and JNI
+exports while avoiding copies of the full DWARF information through Gradle's
+debug intermediates. Release builds still stage the full engine and retain
+`ndk.debugSymbolLevel = "FULL"` for release crash diagnostics. Rust, the shared
+C++ runtime, and each engine variant have separate staging directories.
+
+Full engines are retained by Build ID in
+`build/native-slicer/symbols/<build-id>/arm64-v8a/`. The current output is a hard
+link to its archive, so this retention does not duplicate the large file. A
+rebuild detaches the current link first and preserves older symbol archives.
+Do not discard these archives while their matching builds remain in use.
+
+The first build without a verified cache compiles the engine. A legacy output
+can be migrated once with `--import-release <LOCAL-RELEASE.json>`: this verifies
+the recorded APK checksum, the engine inputs at its source commit, and a
+byte-for-byte match between the stripped engine and the APK library.
+
+The cache also retains the observed vendored native dependency inventory, bound
+to the engine fingerprint and checksum. Cold engine builds collect this from
+Ninja; a verified legacy import recovers the reviewed inventory from that same
+release APK. Offline notices still check this inventory against the current
+license policy, without keeping C++ object files solely to regenerate notices.
+
+CI additionally bounds compilation caching with a content-addressed `ccache`
+and a native dependency cache. Android `clean` or loss of Gradle task history
+does not remove the persistent verified engine cache.
+
+## Experimental non-planar top finishing
+
+The Android worker projects the transformed binary STL onto a 0.2 mm XY grid
+and uses its highest intersections. This is an independent implementation
+inspired by the desktop [ContourZ](../src/libslic3r/ContourZ.cpp) and the
+height-field approach in [Unlayered Slicer](https://github.com/Unlayered3D/Unlayered-Slicer/blob/0eb63cfa46c84bd01143cb78c9557384b6a6dff7/src/libslic3r/NonplanarTop.hpp).
+[PancakeSlicer](https://github.com/ZimengXiong/PancakeSlicer) was reviewed
+for its curved-surface techniques. No third-party binaries or code from those
+two forks are bundled.
+
+Only newly sliced linear top-surface strokes with absolute XYZ and relative E
+qualify. Walls, travels and the first layer retain the native path. The worker
+samples eligible shallow slopes (gradient up to 0.20) at most 0.25 mm apart,
+lowers the nozzle by at most 0.08 mm, 35% of the layer height or 18% of the
+nozzle diameter, whichever is smallest, and respects minimum layer height.
+The extrusion scales with the mean local gap. Each stroke ends at its original
+XYZ and feed. Time and filament estimates remain the native estimates.
+
+The worker records the number of original strokes it replaced, the largest
+downward correction in micrometres, and the last layer with that correction.
+The preview can open that layer directly without rescanning every path to
+find a corrected section. The result carries these values through process
+recovery only when the rewritten file was successfully installed.
+
+Use a single volume and filament. Rafts, ironing, spiral mode, layer events,
+unsupported motion modes, excessive geometry or G-code above 64 MiB keep
+the original artifact. A candidate is published only after complete processing.
+The opt-in stays out of portable archives. There is no full toolhead collision
+simulation. Check nozzle and toolhead clearance before testing a print.
+
+## Print volume checks
+
+The Rust transform collects machine-space bounds as it writes printable STL
+vertices. Modifier volumes do not enlarge those bounds. Slicing rejects a
+model entirely below the bed, beyond the rectangular XY limits or above the
+configured height. The check leaves detailed bed polygons, exclusion zones
+and toolpath generation to the slicer. It does not restrict model exports
+or prevent arranging an object that starts outside the bed.
+
+## Bounded surface preview
+
+The preview accumulates samples of actual exterior extrusions before line
+simplification. An optional tail in the version 4 direct buffer follows the
+path end offsets. It contains the voxel pitch and up to 40,000 records of
+XYZ, role, tool and shading. A single layer uses the path stream alone.
+The renderer can drop the entire optional surface when the sampling budget
+is exhausted. It never synthesizes an exterior from the source STL. The
+overview is approximate and can hide small gaps. Inspect individual layers
+when checking infill, thin features and contact with the plate.

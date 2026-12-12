@@ -1,110 +1,108 @@
 package com.ashcastle.duckyslicer
 
 import android.net.Uri
+import android.os.Build
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentCut
-import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Straighten
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.VerticalAlignBottom
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -127,17 +125,26 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -145,13 +152,20 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -161,15 +175,13 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-private val WorkspaceYellow = Color(0xFFF6C945)
-private val WorkspaceBlack = Color(0xFF202124)
-private val WorkspacePanel = Color(0xEE2A2A27)
+private val WorkspaceAccent = DuckyPalette.accent
+private val OnWorkspaceAccent = DuckyPalette.onAccent
 private const val PreviewDepthBands = 12
 private const val TabletShortestSideDp = 600f
 private const val CompactNavigationLabelFontScale = 1.5f
@@ -634,6 +646,9 @@ internal fun WorkspaceScreen(
     onRemotePause: () -> Unit,
     onRemoteResume: () -> Unit,
     onRemoteCancel: () -> Unit,
+    remoteSetup: RemoteSetupBinding? = null,
+    bundledCatalogUnavailable: Boolean = profileCatalog.usesBundledFallback(),
+    previewFailed: Boolean = false,
 ) = BoxWithConstraints {
     val gcodePreviewImportModel = LocalGcodePreviewImportModel.current
     var gcodePreviewMessage by remember { mutableStateOf<String?>(null) }
@@ -645,6 +660,9 @@ internal fun WorkspaceScreen(
         },
     )
     val importedGcodeState = importedGcode.state
+    val externalPreview = importedGcodeState.document != null || importedGcodeState.importing
+    val canUseProjectOutput = !externalPreview && !previewStale && !previewFailed &&
+        !slicing && sliceOutcome != null
     val displayedPreview = if (importedGcodeState.document != null) {
         importedGcodeState.document.preview
     } else {
@@ -678,7 +696,7 @@ internal fun WorkspaceScreen(
     ) ||
         splitting || cutting || simplifying
     val tabletLayout = useWorkspaceNavigationRail(maxWidth.value, maxHeight.value)
-    val dockedLayout = maxWidth >= 720.dp
+    val dockedLayout = maxWidth >= 720.dp || (maxWidth >= 560.dp && maxWidth > maxHeight)
     var dockPanelExpanded by rememberSaveable { mutableStateOf(true) }
     var dockPanelWidthDp by rememberSaveable { mutableFloatStateOf(360f) }
     val panelAlignment = if (dockedLayout) Alignment.TopStart else Alignment.BottomCenter
@@ -807,638 +825,729 @@ internal fun WorkspaceScreen(
         }
     }
     Scaffold(
-        containerColor = Color(0xFF191A18),
-        snackbarHost = { SnackbarHost(statusHostState) },
+        modifier = Modifier.workspaceLight(),
+        containerColor = Color.Transparent,
+        contentColor = DuckyPalette.text,
+        snackbarHost = {
+            SnackbarHost(
+                statusHostState,
+                modifier = Modifier.padding(bottom = if (selectedTab == WorkspaceTab.SLICE) 80.dp else 0.dp),
+            )
+        },
         bottomBar = {
             if (!tabletLayout) WorkspaceNavigation(selectedTab = selectedTab, onSelected = onTabSelected)
         },
     ) { padding ->
         Row(Modifier.fillMaxSize().padding(padding)) {
-            if (tabletLayout) WorkspaceNavigationRail(selectedTab = selectedTab, onSelected = onTabSelected)
+            if (tabletLayout) WorkspaceNavigation(selectedTab, onTabSelected, vertical = true)
             BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxSize().clipToBounds()) {
                 // Measure below Scaffold insets and navigation. This keeps the menu and
                 // export actions reachable when large text makes a bottom sheet fill its height.
-                val panelMaxHeight = workspacePanelMaxHeightDp(maxHeight.value).dp
+                val availableHeight = maxHeight
+                val panelMaxHeight = workspacePanelMaxHeightDp(availableHeight.value).dp
                 val maximumDockWidth = (maxWidth.value - 320f).coerceIn(280f, 560f)
                 val expandedDockWidth = dockPanelWidthDp.coerceIn(280f, maximumDockWidth).dp
                 val panelDensity = LocalDensity.current.density
                 val dockWidth = if (dockedLayout && dockPanelExpanded) expandedDockWidth else 0.dp
+                val viewportWidth = maxWidth - dockWidth
                 val settingsPanelModifier = if (dockedLayout) {
-                    Modifier.align(panelAlignment).width(expandedDockWidth).fillMaxHeight()
-                        .offset(x = if (dockPanelExpanded) 0.dp else -expandedDockWidth)
+                    Modifier.align(panelAlignment).width(expandedDockWidth)
+                        .then(if (selectedTab == WorkspaceTab.SLICE) Modifier else Modifier.fillMaxHeight())
+                        .offset {
+                            if (dockPanelExpanded) IntOffset.Zero else IntOffset(-expandedDockWidth.roundToPx(), 0)
+                        }
                         .then(if (dockPanelExpanded) Modifier else Modifier.clearAndSetSemantics { })
+                } else if (selectedTab == WorkspaceTab.SETTINGS) {
+                    Modifier.align(panelAlignment).padding(top = 66.dp).fillMaxHeight()
                 } else Modifier.align(panelAlignment).heightIn(max = panelMaxHeight)
-                Box(Modifier.fillMaxSize().padding(start = dockWidth)) {
-                BedScene(
-                    projectObjects = projectObjects,
-                    selectedObjectId = selectedObjectId,
-                    preview = if (selectedTab == WorkspaceTab.PREVIEW) displayedPreview else null,
-                    filamentColors = displayedFilamentColors,
-                    bedSizeX = sliceOptions.bedSizeX,
-                    bedSizeY = sliceOptions.bedSizeY,
-                    maxPrintHeight = sliceOptions.maxPrintHeight,
-                    bedOriginX = sliceOptions.bedOriginX,
-                    bedOriginY = sliceOptions.bedOriginY,
-                    bedPolygon = sliceOptions.bedPolygon,
-                    bedExcludeArea = sliceOptions.bedExcludeArea,
-                    toolpathOpacity = appSettings.toolpathOpacity,
-                    toolpathDepthContrast = appSettings.toolpathDepthContrast,
-                    visibleToolpathRoles = visibleToolpathRoles,
-                    previewColorMode = previewColorMode,
-                    previewDetail = appSettings.previewDetail,
-                    previewRenderingMode = appSettings.previewRenderingMode,
-                    cameraRequest = cameraRequest,
-                    objectManipulationEnabled = selectedTab == WorkspaceTab.SLICE &&
-                        !importing && !editingBusy && !slicing && !previewLoading &&
-                        !layingOnFace && !measuring && !supportPainting && !seamPainting &&
-                        !multiColorPainting && !brimEditing,
-                    transformGizmoMode = transformGizmoMode,
-                    layOnFaceObjectId = selectedObjectId.takeIf { layingOnFace },
-                    measureObjectId = selectedObjectId.takeIf { measuring },
-                    measurementPoints = measurementPoints,
-                    supportPaintObjectId = selectedObjectId.takeIf { supportPainting },
-                    supportPaintState = supportPaintTool.state,
-                    seamPaintObjectId = selectedObjectId.takeIf { seamPainting },
-                    seamPaintState = seamPaintTool.state,
-                    multiColorPaintObjectId = selectedObjectId.takeIf { multiColorPainting },
-                    multiColorPaintSlot = multiColorPaintSlot,
-                    facetBrushRadiusDp = facetBrushRadiusDp,
-                    multiColorWholeFacet = multiColorWholeFacet,
-                    multiColorConnectedFill = multiColorConnectedFill,
-                    multiColorFillAngle = multiColorFillAngle,
-                    brimEditObjectId = selectedObjectId.takeIf { brimEditing },
-                    brimPoints = brimDraft,
-                    selectedBrimPointIndex = selectedBrimPointIndex,
-                    brimAddMode = brimAddMode,
-                    onObjectSelected = onObjectSelected,
-                    onModelTransformPreview = onModelTransformPreview,
-                    onModelTransformCommitted = onModelTransformCommitted,
-                    onLayOnFace = { objectId, triangle ->
-                        if (onLayOnFace(objectId, triangle)) layingOnFace = false
-                    },
-                    onMeasurePoint = { point ->
-                        measurementPoints = nextMeasurementPoints(measurementPoints, point)
-                    },
-                    onSupportPaintPreview = onSupportPaintPreview,
-                    onSupportPaintCommitted = onSupportPaintCommitted,
-                    onSeamPaintPreview = onSeamPaintPreview,
-                    onSeamPaintCommitted = onSeamPaintCommitted,
-                    onBrimPointSelected = { selectedBrimPointIndex = it },
-                    onBrimPointAdded = { point ->
-                        if (brimDraft.points.size < BrimPoints.MAX_POINTS) {
-                            brimDraft = BrimPoints(brimDraft.points + point)
-                            selectedBrimPointIndex = brimDraft.points.lastIndex
-                            brimAddMode = false
-                            brimEditMessage = null
-                        }
-                    },
-                    onBrimPointMoved = { index, point ->
-                        if (index in brimDraft.points.indices) {
-                            brimDraft = BrimPoints(
-                                brimDraft.points.toMutableList().apply { this[index] = point },
-                            )
-                            brimEditMessage = null
-                        }
-                    },
-                    onBrimPointInvalid = {
-                        brimEditMessage = stringResourceBrimPlacementHint
-                    },
-                    onMultiColorPaintPreview = onMultiColorPaintPreview,
-                    onConnectedColorFill = onConnectedColorFill,
-                    onMultiColorPaintCommitted = onMultiColorPaintCommitted,
-                    modifier = Modifier.fillMaxSize(),
-                )
-
-            if (selectedTab == WorkspaceTab.SLICE || selectedTab == WorkspaceTab.PREVIEW) {
-                CameraPresetButton(
-                    onPresetSelected = ::requestCameraPreset,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 72.dp, end = 16.dp),
-                )
-            }
-
-            WorkspaceMenu(
-                importing = importing,
-                gcodeImporting = importedGcodeState.importing,
-                gcodeImportCancellationRequested = importedGcodeState.cancellationRequested,
-                gcodeImported = importedGcodeState.document != null,
-                editingBusy = editingBusy,
-                profileBusy = profileBusy,
-                profileTransferDirection = profileTransferDirection,
-                profileTransferCancellationRequested = profileTransferCancellationRequested,
-                projectEditActive = projectEditActive,
-                cancellationRequested = projectEditCancellationRequested,
-                projectImporting = projectImporting,
-                projectExporting = projectExporting,
-                projectTransferCancellationRequested = projectTransferCancellationRequested,
-                slicing = slicing,
-                previewLoading = displayedPreviewLoading,
-                canExportModel = projectObjects.isNotEmpty(),
-                canExportSelectedStl = selectedObjectId != null,
-                canExport = sliceOutcome != null && !exportingGcode,
-                canExportAll = canExportAllGcode && !exportingGcode,
-                exportingGcode = exportingGcode,
-                gcodeExportCancellationRequested = gcodeExportCancellationRequested,
-                exportCurrentFile = gcodeExportState.currentFile,
-                exportTotalFiles = gcodeExportState.totalFiles,
-                onImport = onChoose,
-                onOpenGcode = importedGcode.openPicker,
-                onCancelGcodeImport = gcodePreviewImportModel::cancel,
-                onCloseGcode = gcodePreviewImportModel::clearDocument,
-                onImportProfiles = onImportProfiles,
-                onExportProfiles = onExportProfiles,
-                onShareProfiles = onShareProfiles,
-                onCancelProfileTransfer = onCancelProfileTransfer,
-                onAddShape = { showPrimitivePicker = true },
-                onExportModel = onExportModel,
-                onExportSelectedStl = onExportSelectedStl,
-                onExport = { onSave(false) },
-                onExportAll = { onSave(true) },
-                onCancelGcodeExport = onCancelGcodeExport,
-                canArrange = projectObjects.size > 1 &&
-                    projectObjects.sumOf { it.volumes.size } <= ProjectStore.MAX_PROJECT_VOLUMES,
-                onArrange = onArrange,
-                onCancelProjectEdit = onCancelProjectEdit,
-                onCancelProjectImport = onCancelProjectImport,
-                onCancelProjectExport = onCancelProjectExport,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(16.dp),
-            )
-
-            if (
-                selectedTab == WorkspaceTab.SLICE || selectedTab == WorkspaceTab.PREVIEW ||
-                selectedTab == WorkspaceTab.PROJECT
-            ) {
-                PlateSwitcher(
-                    plates = projectPlates,
-                    selectedPlateId = selectedPlateId,
-                    enabled = plateActionsEnabled,
-                    canDuplicate = canDuplicateSelectedPlate,
-                    onSelected = onPlateSelected,
-                    onAdd = onAddPlate,
-                    onDuplicate = onDuplicatePlate,
-                    onRename = onRenamePlate,
-                    onMove = onMovePlate,
-                    onRemove = { plateRemovalRequested = true },
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 72.dp),
-                )
-            }
-
-            if (
-                selectedObject != null && selectedTab == WorkspaceTab.SLICE &&
-                !layingOnFace && !measuring && !supportPainting && !seamPainting &&
-                !multiColorPainting && !brimEditing
-            ) {
-                ObjectToolRail(
-                    canUndo = canUndo,
-                    canRedo = canRedo,
-                    onUndo = onUndo,
-                    onRedo = onRedo,
-                    canDuplicate = projectPlates.sumOf { it.objects.size } <
-                        ProjectStore.MAX_PROJECT_OBJECTS,
-                    onDuplicate = { onDuplicate(selectedObject.id) },
-                    transformGizmoMode = transformGizmoMode,
-                    onTransformGizmoModeChanged = { transformGizmoMode = it },
-                    onAutoLay = onAutoLay,
-                    canAutoLay = true,
-                    onLayOnFace = {
-                        measuring = false
-                        measurementPoints = emptyList()
-                        supportPainting = false
-                        seamPainting = false
-                        multiColorPainting = false
-                        brimEditing = false
-                        layingOnFace = true
-                    },
-                    onMeasure = {
-                        layingOnFace = false
-                        supportPainting = false
-                        seamPainting = false
-                        multiColorPainting = false
-                        brimEditing = false
-                        measurementPoints = emptyList()
-                        measuring = true
-                    },
-                    onBrimEars = { beginBrimEditing(selectedObject) },
-                    autoLaying = autoLaying,
-                    editingBusy = editingBusy,
-                    canPaintColor = availableFilaments.size > 1,
-                    onMultiColorPaint = {
-                        supportPainting = false
-                        seamPainting = false
-                        multiColorPaintSlot = multiColorPaintSlot
-                            ?.takeIf { it in availableFilaments.indices }
-                            ?: availableFilaments.indices.last()
-                        multiColorPainting = true
-                        brimEditing = false
-                    },
-                    onSupportPaint = {
-                        seamPainting = false
-                        multiColorPainting = false
-                        brimEditing = false
-                        supportPainting = true
-                    },
-                    onMore = { showModelTools = true },
-                    onRemove = {
-                        onRemoveModel(selectedObject.id)
-                    },
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 132.dp),
-                )
-            }
-
-            if (selectedObject != null && selectedTab == WorkspaceTab.SLICE && layingOnFace) {
-                LayOnFacePalette(
-                    onDone = { layingOnFace = false },
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 132.dp),
-                )
-            }
-
-            if (selectedObject != null && selectedTab == WorkspaceTab.SLICE && measuring) {
-                MeasurePalette(
-                    points = measurementPoints,
-                    onClear = { measurementPoints = emptyList() },
-                    onDone = {
-                        measuring = false
-                        measurementPoints = emptyList()
-                    },
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 132.dp),
-                )
-            }
-
-            if (selectedObject != null && selectedTab == WorkspaceTab.SLICE && supportPainting) {
-                SupportPaintPalette(
-                    selectedTool = supportPaintTool,
-                    onToolSelected = { supportPaintTool = it },
-                    brushRadiusDp = facetBrushRadiusDp,
-                    onBrushRadiusChanged = { facetBrushRadiusDp = it },
-                    onDone = { supportPainting = false },
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 132.dp),
-                )
-            }
-
-            if (selectedObject != null && selectedTab == WorkspaceTab.SLICE && seamPainting) {
-                SeamPaintPalette(
-                    selectedTool = seamPaintTool,
-                    onToolSelected = { seamPaintTool = it },
-                    brushRadiusDp = facetBrushRadiusDp,
-                    onBrushRadiusChanged = { facetBrushRadiusDp = it },
-                    onDone = { seamPainting = false },
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 132.dp),
-                )
-            }
-
-            if (selectedObject != null && selectedTab == WorkspaceTab.SLICE && multiColorPainting) {
-                MultiColorPaintPalette(
-                    onHeightRanges = { multiColorPainting = false; showHeightRangeModifiers = true },
-                    wholeFacet = multiColorWholeFacet,
-                    onWholeFacetChanged = { multiColorWholeFacet = it; multiColorConnectedFill = false },
-                    connectedFill = multiColorConnectedFill,
-                    onConnectedFillSelected = { multiColorConnectedFill = true; multiColorWholeFacet = false },
-                    fillAngle = multiColorFillAngle,
-                    onFillAngleChanged = { multiColorFillAngle = it },
-                    filaments = availableFilaments,
-                    filamentColors = filamentColors,
-                    selectedSlot = multiColorPaintSlot,
-                    onSlotSelected = { multiColorPaintSlot = it },
-                    brushRadiusDp = facetBrushRadiusDp,
-                    onBrushRadiusChanged = { facetBrushRadiusDp = it },
-                    onDone = { multiColorPainting = false },
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 132.dp),
-                )
-            }
-
-            if (selectedObject != null && selectedTab == WorkspaceTab.SLICE && brimEditing) {
-                BrimEarPalette(
-                    projectObject = selectedObject,
-                    points = brimDraft,
-                    selectedIndex = selectedBrimPointIndex,
-                    addMode = brimAddMode,
-                    message = brimEditMessage,
-                    bedSizeX = sliceOptions.bedSizeX,
-                    bedSizeY = sliceOptions.bedSizeY,
-                    bedPolygon = sliceOptions.bedPolygon,
-                    onAddModeChanged = {
-                        brimAddMode = it
-                        brimEditMessage = null
-                    },
-                    onPointSelected = { selectedBrimPointIndex = it },
-                    onPointsChanged = { points, selected ->
-                        brimDraft = points
-                        selectedBrimPointIndex = selected
-                        brimEditMessage = null
-                    },
-                    onInvalid = { brimEditMessage = stringResourceBrimPlacementHint },
-                    onCancel = {
-                        brimEditing = false
-                        brimEditMessage = null
-                    },
-                    onApply = {
-                        onBrimPointsChanged(selectedObject.id, brimDraft)
-                        brimEditing = false
-                        brimEditMessage = null
-                    },
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 132.dp),
-                )
-            }
-
-            if (selectedTab == WorkspaceTab.PREVIEW) {
-                PreviewExportSplitButton(
-                    canExport = sliceOutcome != null && !exportingGcode,
-                    canExportAll = canExportAllGcode && !exportingGcode,
-                    exporting = exportingGcode,
-                    cancellationRequested = gcodeExportCancellationRequested,
-                    exportCurrentFile = gcodeExportState.currentFile,
-                    exportTotalFiles = gcodeExportState.totalFiles,
-                    canSend = sliceOutcome != null && selectedRemoteDeviceId != null && !remoteBusy,
-                    onExport = { onSave(false) },
-                    onExportAll = { onSave(true) },
-                    onShare = onShareGcode,
-                    onCancelExport = onCancelGcodeExport,
-                    onSend = onRemoteUpload,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 16.dp, end = 16.dp),
-                )
-            } else {
-                Surface(
-                    color = Color.Black.copy(alpha = 0.62f),
-                    contentColor = Color(0xFFF4F4EE),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 16.dp, end = 16.dp)
-                        .widthIn(max = 280.dp),
+                val emptyPlate = selectedTab == WorkspaceTab.SLICE && projectObjects.isEmpty()
+                val compactProfiles = !dockedLayout || (!emptyPlate && availableHeight < 380.dp)
+                var panelHeight by remember { mutableFloatStateOf(0f) }
+                val scene = if (!dockedLayout && Build.VERSION.SDK_INT >= 31 &&
+                    selectedTab != WorkspaceTab.PREVIEW
                 ) {
-                    Text(
-                        text = selectedObject?.volumes?.firstOrNull()?.model?.fileName
-                            ?: if (projectObjects.isEmpty()) {
-                                stringResource(R.string.no_model)
-                            } else {
-                                stringResource(R.string.object_count, projectObjects.size)
-                            },
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-            }
-
-                }
-            androidx.compose.runtime.CompositionLocalProvider(LocalDockedProfileEditor provides dockedLayout) {
-            when (selectedTab) {
-                WorkspaceTab.SLICE -> SliceSheet(
-                    draftScope = "$draftScope/$selectedPlateId",
-                    modelDimensions = modelDimensions,
-                    options = sliceOptions,
-                    catalog = profileCatalog,
-                    bundledCatalogUnavailable = profileCatalog.usesBundledFallback(),
-                    recents = profileRecents,
-                    profileBusy = profileBusy,
-                    importing = importing || editingBusy,
-                    projectEditActive = projectEditActive,
-                    projectEditCancellationRequested = projectEditCancellationRequested,
-                    previewLoading = displayedPreviewLoading,
-                    slicing = slicing,
-                    cancellationRequested = sliceCancellationRequested,
-                    progress = sliceProgress.percent,
-                    batchProgress = sliceProgress.batch,
-                    sliceAllAvailable = projectPlates.count { it.objects.isNotEmpty() } >= 2,
-                    error = error,
-                    notice = notice,
-                    onSlice = {
-                        gcodePreviewImportModel.clearDocument()
-                        onSlice(false)
-                    },
-                    onSliceAll = {
-                        gcodePreviewImportModel.clearDocument()
-                        onSlice(true)
-                    },
-                    onCancelSlice = onCancelSlice,
-                    onCancelProjectEdit = onCancelProjectEdit,
-                    onOptionsChanged = onSliceOptionsChanged,
-                    onSavePrinter = onSavePrinterProfile,
-                    completedSave = completedProfileSave,
-                    onSaveFilament = onSaveFilamentProfile,
-                    onSaveSlicing = onSaveSlicingProfile,
-                    onUpdatePrinter = onUpdatePrinterProfile,
-                    onUpdateFilament = onUpdateFilamentProfile,
-                    onUpdateSlicing = onUpdateSlicingProfile,
-                    onRenamePrinter = onRenamePrinterProfile,
-                    onRenameFilament = onRenameFilamentProfile,
-                    onRenameSlicing = onRenameSlicingProfile,
-                    onDeletePrinter = onDeletePrinterProfile,
-                    onDeleteFilament = onDeleteFilamentProfile,
-                    onDeleteSlicing = onDeleteSlicingProfile,
-                    modifier = settingsPanelModifier,
-                )
-
-                WorkspaceTab.PREVIEW -> PreviewSheet(
-                    outcome = previewOutcome.takeIf { importedGcodeState.document == null },
-                    importedSummary = importedGcodeState.document?.summary,
-                    importedDisplayName = importedGcodeState.document?.displayName,
-                    imported = importedGcodeState.document != null,
-                    preview = displayedPreview,
-                    stale = previewStale,
-                    loading = displayedPreviewLoading,
-                    error = error,
-                    expanded = previewControlsExpanded,
-                    onExpandedChanged = { previewControlsExpanded = it },
-                    toolpathOpacity = appSettings.toolpathOpacity,
-                    onToolpathOpacityChanged = {
-                        onAppSettingsChanged(appSettings.copy(toolpathOpacity = it))
-                    },
-                    toolpathDepthContrast = appSettings.toolpathDepthContrast,
-                    onToolpathDepthContrastChanged = {
-                        onAppSettingsChanged(appSettings.copy(toolpathDepthContrast = it))
-                    },
-                    visibleToolpathRoles = visibleToolpathRoles,
-                    previewColorMode = previewColorMode,
-                    filamentColors = displayedFilamentColors,
-                    layerFilamentColors = layerFilamentColors,
-                    layerPauseEvents = layerPauseEvents,
-                    layerFilamentChanges = layerFilamentChanges,
-                    layerCustomGCodeEvents = layerCustomGCodeEvents,
-                    layerFilamentChangesAvailable = layerFilamentChangesAvailable,
-                    printerTemplateGcode = sliceOptions.printerProfile.templateCustomGcode,
-                    onPreviewColorModeChanged = { mode -> previewColorModeName = mode.name },
-                    onToolpathRoleVisibilityChanged = { role, visible ->
-                        visibleToolpathRoles = if (visible) {
-                            visibleToolpathRoles + role
-                        } else {
-                            visibleToolpathRoles - role
-                        }
-                    },
-                    onLayerRangeSelected = { startLayer, endLayer ->
-                        if (importedGcodeState.document != null) {
-                            gcodePreviewImportModel.loadRange(startLayer, endLayer)
-                        } else {
-                            onLayerRangeSelected(startLayer, endLayer)
-                        }
-                    },
-                    onAddLayerPause = onAddLayerPause,
-                    onRemoveLayerPause = onRemoveLayerPause,
-                    onPutLayerFilamentChange = onPutLayerFilamentChange,
-                    onRemoveLayerFilamentChange = onRemoveLayerFilamentChange,
-                    onPutLayerCustomGCode = onPutLayerCustomGCode,
-                    onRemoveLayerCustomGCode = onRemoveLayerCustomGCode,
-                    onGoToSlice = { onTabSelected(WorkspaceTab.SLICE) },
-                    onOpenGcode = importedGcode.openPicker,
-                    modifier = settingsPanelModifier,
-                )
-
-                WorkspaceTab.DEVICE -> DeviceSheet(
-                    profiles = remoteDevices,
-                    selectedProfileId = selectedRemoteDeviceId,
-                    status = remoteStatus,
-                    upload = remoteUpload,
-                    gcodeAvailable = sliceOutcome != null,
-                    busy = remoteBusy,
-                    uploadProgress = remoteUploadProgress,
-                    requestActive = remoteRequestActive,
-                    uploadActive = remoteUploadActive,
-                    requestCancellationRequested = remoteRequestCancellationRequested,
-                    message = remoteMessage,
-                    isError = remoteMessageIsError,
-                    confirmBeforePrint = appSettings.confirmBeforeRemotePrint,
-                    onSelect = onRemoteDeviceSelected,
-                    onSave = onRemoteDeviceSaved,
-                    onDelete = onRemoteDeviceDeleted,
-                    onRefresh = onRemoteRefresh,
-                    onUpload = onRemoteUpload,
-                    onCancelRequest = onRemoteCancelRequest,
-                    onStart = onRemoteStart,
-                    onPause = onRemotePause,
-                    onResume = onRemoteResume,
-                    onCancel = onRemoteCancel,
-                    modifier = settingsPanelModifier,
-                )
-
-                WorkspaceTab.PROJECT -> ProjectSheet(
-                    objects = projectObjects,
-                    plates = projectPlates,
-                    selectedPlateId = selectedPlateId,
-                    replacementConfirmationRequired = requiresProjectReplacementConfirmation(
-                        plates = projectPlates,
-                        linkedDocumentDirty = linkedProjectDirty,
-                    ),
-                    selectedObjectId = selectedObjectId,
-                    outcome = sliceOutcome,
-                    busy = importing || editingBusy,
-                    importing = projectImporting,
-                    exporting = projectExporting,
-                    cancellationRequested = projectTransferCancellationRequested,
-                    linkedProjectName = linkedProjectName,
-                    linkedProjectDirty = linkedProjectDirty,
-                    recentProjectDocuments = recentProjectDocuments,
-                    onObjectSelected = onObjectSelected,
-                    canDuplicateObject = projectPlates.sumOf { it.objects.size } <
-                        ProjectStore.MAX_PROJECT_OBJECTS,
-                    onDuplicateObject = onDuplicate,
-                    onRenameObject = onRenameObject,
-                    onCopyObjectToPlate = onCopyObjectToPlate,
-                    onMoveObjectToPlate = onMoveObjectToPlate,
-                    onRemoveObject = onRemoveModel,
-                    onNewProject = onNewProject,
-                    onOpenProject = onOpenProject,
-                    onOpenRecentProject = onOpenRecentProject,
-                    onForgetRecentProject = onForgetRecentProject,
-                    onSaveProject = onSaveProject,
-                    onShareProject = onShareProject,
-                    onCancelProjectImport = onCancelProjectImport,
-                    onCancelProjectExport = onCancelProjectExport,
-                    modifier = settingsPanelModifier,
-                )
-
-                WorkspaceTab.SETTINGS -> AppSettingsSheet(
-                    settings = appSettings,
-                    saveFailed = appSettingsSaveFailed,
-                    supportReportExportState = supportReportExportState,
-                    onSettingsChanged = onAppSettingsChanged,
-                    onSupportReportExport = onSupportReportExport,
-                    onCancelSupportReportExport = onCancelSupportReportExport,
-                    modifier = settingsPanelModifier,
-                )
-            }
-            }
-            if (dockedLayout) {
-                if (dockPanelExpanded) {
-                    val resizeLabel = stringResource(R.string.resize_settings_panel)
+                    val layer = rememberGraphicsLayer()
+                    remember(layer) { GlassScene(layer) }
+                } else null
+                Box(Modifier.fillMaxSize().padding(start = dockWidth)) {
+                    val showBed = dockedLayout || (selectedTab != WorkspaceTab.SETTINGS &&
+                        selectedTab != WorkspaceTab.DEVICE)
                     Box(
-                        Modifier.align(Alignment.CenterStart).offset(x = dockWidth - 12.dp)
-                            .width(24.dp).fillMaxHeight()
-                            .draggable(
-                                orientation = Orientation.Horizontal,
-                                state = rememberDraggableState { delta ->
-                                    dockPanelWidthDp = (dockPanelWidthDp.coerceIn(280f, maximumDockWidth) + delta / panelDensity)
-                                        .coerceIn(280f, maximumDockWidth)
+                        Modifier.fillMaxSize().sceneSource(scene)
+                            .then(if (showBed) Modifier else Modifier.graphicsLayer { alpha = 0f }),
+                    ) {
+                        BedScene(
+                            projectObjects = if (selectedTab == WorkspaceTab.PREVIEW) emptyList() else projectObjects,
+                            selectedObjectId = selectedObjectId,
+                            preview = if (selectedTab == WorkspaceTab.PREVIEW) displayedPreview else null,
+                            filamentColors = displayedFilamentColors,
+                            bedSizeX = sliceOptions.bedSizeX,
+                            bedSizeY = sliceOptions.bedSizeY,
+                            maxPrintHeight = sliceOptions.maxPrintHeight,
+                            bedOriginX = sliceOptions.bedOriginX,
+                            bedOriginY = sliceOptions.bedOriginY,
+                            bedPolygon = sliceOptions.bedPolygon,
+                            bedExcludeArea = sliceOptions.bedExcludeArea,
+                            toolpathOpacity = appSettings.toolpathOpacity,
+                            toolpathDepthContrast = appSettings.toolpathDepthContrast,
+                            visibleToolpathRoles = visibleToolpathRoles,
+                            previewColorMode = previewColorMode,
+                            previewDetail = appSettings.previewDetail,
+                            previewRenderingMode = appSettings.previewRenderingMode,
+                            cameraRequest = cameraRequest,
+                            objectManipulationEnabled = selectedTab == WorkspaceTab.SLICE &&
+                                !importing && !editingBusy && !slicing && !previewLoading &&
+                                !layingOnFace && !measuring && !supportPainting && !seamPainting &&
+                                !multiColorPainting && !brimEditing,
+                            transformGizmoMode = transformGizmoMode,
+                            layOnFaceObjectId = selectedObjectId.takeIf { layingOnFace },
+                            measureObjectId = selectedObjectId.takeIf { measuring },
+                            measurementPoints = measurementPoints,
+                            supportPaintObjectId = selectedObjectId.takeIf { supportPainting },
+                            supportPaintState = supportPaintTool.state,
+                            seamPaintObjectId = selectedObjectId.takeIf { seamPainting },
+                            seamPaintState = seamPaintTool.state,
+                            multiColorPaintObjectId = selectedObjectId.takeIf { multiColorPainting },
+                            multiColorPaintSlot = multiColorPaintSlot,
+                            facetBrushRadiusDp = facetBrushRadiusDp,
+                            multiColorWholeFacet = multiColorWholeFacet,
+                            multiColorConnectedFill = multiColorConnectedFill,
+                            multiColorFillAngle = multiColorFillAngle,
+                            brimEditObjectId = selectedObjectId.takeIf { brimEditing },
+                            brimPoints = brimDraft,
+                            selectedBrimPointIndex = selectedBrimPointIndex,
+                            brimAddMode = brimAddMode,
+                            onObjectSelected = onObjectSelected,
+                            onModelTransformPreview = onModelTransformPreview,
+                            onModelTransformCommitted = onModelTransformCommitted,
+                            onLayOnFace = { objectId, triangle ->
+                                if (onLayOnFace(objectId, triangle)) layingOnFace = false
+                            },
+                            onMeasurePoint = { point ->
+                                measurementPoints = nextMeasurementPoints(measurementPoints, point)
+                            },
+                            onSupportPaintPreview = onSupportPaintPreview,
+                            onSupportPaintCommitted = onSupportPaintCommitted,
+                            onSeamPaintPreview = onSeamPaintPreview,
+                            onSeamPaintCommitted = onSeamPaintCommitted,
+                            onBrimPointSelected = { selectedBrimPointIndex = it },
+                            onBrimPointAdded = { point ->
+                                if (brimDraft.points.size < BrimPoints.MAX_POINTS) {
+                                    brimDraft = BrimPoints(brimDraft.points + point)
+                                    selectedBrimPointIndex = brimDraft.points.lastIndex
+                                    brimAddMode = false
+                                    brimEditMessage = null
+                                }
+                            },
+                            onBrimPointMoved = { index, point ->
+                                if (index in brimDraft.points.indices) {
+                                    brimDraft = BrimPoints(
+                                        brimDraft.points.toMutableList().apply { this[index] = point },
+                                    )
+                                    brimEditMessage = null
+                                }
+                            },
+                            onBrimPointInvalid = {
+                                brimEditMessage = stringResourceBrimPlacementHint
+                            },
+                            onMultiColorPaintPreview = onMultiColorPaintPreview,
+                            onConnectedColorFill = onConnectedColorFill,
+                            onMultiColorPaintCommitted = onMultiColorPaintCommitted,
+                            emptyPlate = emptyPlate,
+                            onImport = onChoose,
+                            modifier = when {
+                                emptyPlate && !dockedLayout -> Modifier.fillMaxSize().padding(
+                                    top = minOf(56.dp, availableHeight * 0.17f),
+                                    bottom = minOf(panelHeight.dp, panelMaxHeight),
+                                )
+                                dockedLayout && selectedTab == WorkspaceTab.SLICE ->
+                                    Modifier.fillMaxSize().padding(top = 56.dp, bottom = 48.dp)
+                                selectedTab == WorkspaceTab.SLICE ->
+                                    Modifier.fillMaxSize().padding(top = (640.dp - availableHeight).coerceIn(0.dp, 108.dp))
+                                else -> Modifier.fillMaxSize()
+                            },
+                        )
+                    }
+
+                    if (!dockedLayout && selectedTab == WorkspaceTab.DEVICE && remoteDevices.isEmpty()) {
+                        Icon(
+                            WorkspaceIcons.printer, null,
+                            modifier = Modifier.align(Alignment.Center).offset(y = (-52).dp)
+                                .size(112.dp).glassSurface(34.dp, DuckyPalette.glassControl).padding(25.dp),
+                            tint = WorkspaceAccent,
+                        )
+                    }
+                    val showCamera = selectedTab == WorkspaceTab.SLICE || selectedTab == WorkspaceTab.PREVIEW
+                    val showExport = selectedTab == WorkspaceTab.PREVIEW &&
+                        (canUseProjectOutput || exportingGcode)
+                    val currentName = if (selectedTab == WorkspaceTab.SLICE && projectObjects.isNotEmpty()) {
+                        selectedObject?.volumes?.firstOrNull()?.model?.fileName
+                            ?: if (projectObjects.size == 1) stringResource(R.string.single_object)
+                            else stringResource(R.string.object_count, projectObjects.size)
+                    } else null
+                    val showPlates = selectedTab == WorkspaceTab.SLICE || selectedTab == WorkspaceTab.PROJECT ||
+                        (selectedTab == WorkspaceTab.PREVIEW && !externalPreview)
+                    val plateInTitle = showPlates && projectPlates.size == 1 && !showExport
+                    val plates: @Composable (Modifier, Boolean) -> Unit = { placement, inTitle ->
+                        PlateSwitcher(
+                            plates = projectPlates,
+                            selectedPlateId = selectedPlateId,
+                            enabled = plateActionsEnabled,
+                            canDuplicate = canDuplicateSelectedPlate,
+                            onSelected = onPlateSelected,
+                            onAdd = onAddPlate,
+                            onDuplicate = onDuplicatePlate,
+                            onRename = onRenamePlate,
+                            onMove = onMovePlate,
+                            onRemove = { plateRemovalRequested = true },
+                            modifier = placement,
+                            modelName = if (inTitle) currentName else null,
+                            dimensions = modelDimensions.takeIf { inTitle && selectedTab == WorkspaceTab.SLICE },
+                        )
+                    }
+                    val showHistory = selectedTab == WorkspaceTab.SLICE &&
+                        !layingOnFace && !measuring && !supportPainting && !seamPainting &&
+                        !multiColorPainting && !brimEditing &&
+                        (selectedObject != null || canUndo || canRedo)
+                    val historyInTools = plateInTitle && selectedObject != null && viewportWidth >= 368.dp
+                    val history: @Composable () -> Unit = {
+                        if (canUndo) {
+                            IconButton(onClick = onUndo, enabled = !editingBusy) {
+                                Icon(Icons.AutoMirrored.Filled.Undo, stringResource(R.string.undo))
+                            }
+                        }
+                        if (canRedo) {
+                            IconButton(onClick = onRedo, enabled = !editingBusy) {
+                                Icon(Icons.AutoMirrored.Filled.Redo, stringResource(R.string.redo))
+                            }
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            WorkspaceMenu(
+                                importing = importing,
+                                gcodeImporting = importedGcodeState.importing,
+                                gcodeImportCancellationRequested = importedGcodeState.cancellationRequested,
+                                gcodeImported = importedGcodeState.document != null,
+                                editingBusy = editingBusy,
+                                profileBusy = profileBusy,
+                                profileTransferDirection = profileTransferDirection,
+                                profileTransferCancellationRequested = profileTransferCancellationRequested,
+                                projectEditActive = projectEditActive,
+                                cancellationRequested = projectEditCancellationRequested,
+                                projectImporting = projectImporting,
+                                projectExporting = projectExporting,
+                                projectTransferCancellationRequested = projectTransferCancellationRequested,
+                                slicing = slicing,
+                                previewLoading = displayedPreviewLoading,
+                                canExportModel = projectObjects.isNotEmpty(),
+                                canExportSelectedStl = selectedObjectId != null,
+                                canExport = sliceOutcome != null && !exportingGcode,
+                                canExportAll = canExportAllGcode && !exportingGcode,
+                                exportingGcode = exportingGcode,
+                                gcodeExportCancellationRequested = gcodeExportCancellationRequested,
+                                exportCurrentFile = gcodeExportState.currentFile,
+                                exportTotalFiles = gcodeExportState.totalFiles,
+                                onImport = onChoose,
+                                onOpenGcode = importedGcode.openPicker,
+                                onCancelGcodeImport = gcodePreviewImportModel::cancel,
+                                onCloseGcode = gcodePreviewImportModel::clearDocument,
+                                onImportProfiles = onImportProfiles,
+                                onExportProfiles = onExportProfiles,
+                                onShareProfiles = onShareProfiles,
+                                onCancelProfileTransfer = onCancelProfileTransfer,
+                                onAddShape = { showPrimitivePicker = true },
+                                onExportModel = onExportModel,
+                                onExportSelectedStl = onExportSelectedStl,
+                                onExport = { onSave(false) },
+                                onExportAll = { onSave(true) },
+                                onCancelGcodeExport = onCancelGcodeExport,
+                                canArrange = projectObjects.size > 1 &&
+                                    projectObjects.sumOf { it.volumes.size } <= ProjectStore.MAX_PROJECT_VOLUMES,
+                                onArrange = onArrange,
+                                onCancelProjectEdit = onCancelProjectEdit,
+                                onCancelProjectImport = onCancelProjectImport,
+                                onCancelProjectExport = onCancelProjectExport,
+                            )
+                            if (plateInTitle) {
+                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                    plates(Modifier, true)
+                                }
+                            } else {
+                                WorkspaceTitle(
+                                    title = if (showExport) {
+                                        gcodeExportState.currentFile?.let {
+                                            stringResource(R.string.exporting_gcode_files, it, gcodeExportState.totalFiles)
+                                        } ?: stringResource(R.string.tab_preview)
+                                    } else currentName,
+                                    dimensions = modelDimensions.takeIf { selectedTab == WorkspaceTab.SLICE },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (showCamera) {
+                                CameraPresetButton(onPresetSelected = ::requestCameraPreset)
+                            } else {
+                                Spacer(Modifier.width(48.dp))
+                            }
+                            if (showExport) {
+                                PreviewExportSplitButton(
+                                    canExport = canUseProjectOutput && !exportingGcode,
+                                    canExportAll = canUseProjectOutput && canExportAllGcode && !exportingGcode,
+                                    exporting = exportingGcode,
+                                    cancellationRequested = gcodeExportCancellationRequested,
+                                    exportCurrentFile = gcodeExportState.currentFile,
+                                    exportTotalFiles = gcodeExportState.totalFiles,
+                                    canSend = canUseProjectOutput && selectedRemoteDeviceId != null && !remoteBusy,
+                                    onExport = { onSave(false) },
+                                    onExportAll = { onSave(true) },
+                                    onShare = onShareGcode,
+                                    onCancelExport = onCancelGcodeExport,
+                                    onSend = onRemoteUpload,
+                                )
+                            }
+                        }
+                        if ((showPlates && !plateInTitle) || (showHistory && !historyInTools && (canUndo || canRedo))) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                                    .widthIn(max = 620.dp).fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                if (!plateInTitle) {
+                                    plates(Modifier.weight(1f), false)
+                                } else {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                                if (showHistory) {
+                                    Row(Modifier.padding(start = 8.dp)) { history() }
+                                }
+                            }
+                        }
+
+                        if (selectedObject != null && showHistory) {
+                            // Keep the center of a short landscape viewport free for the transform handles.
+                            if (dockedLayout) Spacer(Modifier.weight(1f))
+                            ObjectToolRail(
+                                modifier = if (dockedLayout) Modifier.padding(bottom = 8.dp) else Modifier,
+                                history = if (historyInTools && (canUndo || canRedo)) history else null,
+                                canDuplicate = projectPlates.sumOf { it.objects.size } <
+                                    ProjectStore.MAX_PROJECT_OBJECTS,
+                                onDuplicate = { onDuplicate(selectedObject.id) },
+                                transformGizmoMode = transformGizmoMode,
+                                onTransformGizmoModeChanged = { transformGizmoMode = it },
+                                onAutoLay = onAutoLay,
+                                canAutoLay = true,
+                                onLayOnFace = {
+                                    measuring = false
+                                    measurementPoints = emptyList()
+                                    supportPainting = false
+                                    seamPainting = false
+                                    multiColorPainting = false
+                                    brimEditing = false
+                                    layingOnFace = true
+                                },
+                                onMeasure = {
+                                    layingOnFace = false
+                                    supportPainting = false
+                                    seamPainting = false
+                                    multiColorPainting = false
+                                    brimEditing = false
+                                    measurementPoints = emptyList()
+                                    measuring = true
+                                },
+                                onBrimEars = { beginBrimEditing(selectedObject) },
+                                autoLaying = autoLaying,
+                                editingBusy = editingBusy,
+                                canPaintColor = availableFilaments.size > 1,
+                                onMultiColorPaint = {
+                                    supportPainting = false
+                                    seamPainting = false
+                                    multiColorPaintSlot = multiColorPaintSlot
+                                        ?.takeIf { it in availableFilaments.indices }
+                                        ?: availableFilaments.indices.last()
+                                    multiColorPainting = true
+                                    brimEditing = false
+                                },
+                                onSupportPaint = {
+                                    seamPainting = false
+                                    multiColorPainting = false
+                                    brimEditing = false
+                                    supportPainting = true
+                                },
+                                onVariableLayerHeight = { showVariableLayerHeightTool = true },
+                                onMore = { showModelTools = true },
+                                onRemove = {
+                                    onRemoveModel(selectedObject.id)
                                 },
                             )
-                            .semantics {
-                                contentDescription = resizeLabel
-                                progressBarRangeInfo = ProgressBarRangeInfo(
-                                    expandedDockWidth.value, 280f..maximumDockWidth,
-                                )
-                                setProgress { requested ->
-                                    if (!requested.isFinite()) false else {
-                                        dockPanelWidthDp = requested.coerceIn(280f, maximumDockWidth)
-                                        true
-                                    }
-                                }
-                            }.focusable(),
-                    ) {
-                        Surface(
-                            color = WorkspaceYellow.copy(alpha = 0.5f),
-                            shape = RoundedCornerShape(2.dp),
-                            modifier = Modifier.align(Alignment.Center).width(3.dp).height(72.dp),
-                        ) { }
+                        }
+
+                        if (selectedObject != null && selectedTab == WorkspaceTab.SLICE && layingOnFace) {
+                            LayOnFacePalette(
+                                onDone = { layingOnFace = false },
+                            )
+                        }
+
+                        if (selectedObject != null && selectedTab == WorkspaceTab.SLICE && measuring) {
+                            MeasurePalette(
+                                points = measurementPoints,
+                                onClear = { measurementPoints = emptyList() },
+                                onDone = {
+                                    measuring = false
+                                    measurementPoints = emptyList()
+                                },
+                            )
+                        }
+
+                        if (selectedObject != null && selectedTab == WorkspaceTab.SLICE && supportPainting) {
+                            SupportPaintPalette(
+                                selectedTool = supportPaintTool,
+                                onToolSelected = { supportPaintTool = it },
+                                brushRadiusDp = facetBrushRadiusDp,
+                                onBrushRadiusChanged = { facetBrushRadiusDp = it },
+                                onDone = { supportPainting = false },
+                            )
+                        }
+
+                        if (selectedObject != null && selectedTab == WorkspaceTab.SLICE && seamPainting) {
+                            SeamPaintPalette(
+                                selectedTool = seamPaintTool,
+                                onToolSelected = { seamPaintTool = it },
+                                brushRadiusDp = facetBrushRadiusDp,
+                                onBrushRadiusChanged = { facetBrushRadiusDp = it },
+                                onDone = { seamPainting = false },
+                            )
+                        }
+
+                        if (selectedObject != null && selectedTab == WorkspaceTab.SLICE && multiColorPainting) {
+                            MultiColorPaintPalette(
+                                onHeightRanges = { multiColorPainting = false; showHeightRangeModifiers = true },
+                                wholeFacet = multiColorWholeFacet,
+                                onWholeFacetChanged = { multiColorWholeFacet = it; multiColorConnectedFill = false },
+                                connectedFill = multiColorConnectedFill,
+                                onConnectedFillSelected = { multiColorConnectedFill = true; multiColorWholeFacet = false },
+                                fillAngle = multiColorFillAngle,
+                                onFillAngleChanged = { multiColorFillAngle = it },
+                                filaments = availableFilaments,
+                                filamentColors = filamentColors,
+                                selectedSlot = multiColorPaintSlot,
+                                onSlotSelected = { multiColorPaintSlot = it },
+                                brushRadiusDp = facetBrushRadiusDp,
+                                onBrushRadiusChanged = { facetBrushRadiusDp = it },
+                                onDone = { multiColorPainting = false },
+                            )
+                        }
+
+                        if (selectedObject != null && selectedTab == WorkspaceTab.SLICE && brimEditing) {
+                            BrimEarPalette(
+                                projectObject = selectedObject,
+                                points = brimDraft,
+                                selectedIndex = selectedBrimPointIndex,
+                                addMode = brimAddMode,
+                                message = brimEditMessage,
+                                bedSizeX = sliceOptions.bedSizeX,
+                                bedSizeY = sliceOptions.bedSizeY,
+                                bedPolygon = sliceOptions.bedPolygon,
+                                onAddModeChanged = {
+                                    brimAddMode = it
+                                    brimEditMessage = null
+                                },
+                                onPointSelected = { selectedBrimPointIndex = it },
+                                onPointsChanged = { points, selected ->
+                                    brimDraft = points
+                                    selectedBrimPointIndex = selected
+                                    brimEditMessage = null
+                                },
+                                onInvalid = { brimEditMessage = stringResourceBrimPlacementHint },
+                                onCancel = {
+                                    brimEditing = false
+                                    brimEditMessage = null
+                                },
+                                onApply = {
+                                    onBrimPointsChanged(selectedObject.id, brimDraft)
+                                    brimEditing = false
+                                    brimEditMessage = null
+                                },
+                            )
+                        }
                     }
                 }
-                IconButton(
-                    onClick = { dockPanelExpanded = !dockPanelExpanded },
-                    modifier = Modifier.align(Alignment.CenterStart).offset(x = dockWidth)
-                        .size(48.dp),
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalDockedProfileEditor provides dockedLayout,
+                    LocalGlassScene provides scene,
                 ) {
-                    Icon(
-                        if (dockPanelExpanded) Icons.AutoMirrored.Filled.KeyboardArrowLeft
-                        else Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = stringResource(
-                            if (dockPanelExpanded) R.string.hide_settings_panel else R.string.show_settings_panel,
-                        ),
-                        tint = WorkspaceYellow,
-                    )
+                    when (selectedTab) {
+                        WorkspaceTab.SLICE -> SliceSheet(
+                            draftScope = "$draftScope/$selectedPlateId",
+                            hasModel = projectObjects.isNotEmpty(),
+                            compactProfiles = compactProfiles,
+                            onImport = onChoose,
+                            onAddShape = { showPrimitivePicker = true },
+                            options = sliceOptions,
+                            catalog = profileCatalog,
+                            bundledCatalogUnavailable = bundledCatalogUnavailable,
+                            recents = profileRecents,
+                            profileBusy = profileBusy,
+                            importing = importing || editingBusy,
+                            projectEditActive = projectEditActive,
+                            projectEditCancellationRequested = projectEditCancellationRequested,
+                            previewLoading = displayedPreviewLoading,
+                            slicing = slicing,
+                            cancellationRequested = sliceCancellationRequested,
+                            progress = sliceProgress.percent,
+                            batchProgress = sliceProgress.batch,
+                            sliceAllAvailable = projectPlates.count { it.objects.isNotEmpty() } >= 2,
+                            error = error,
+                            onSlice = {
+                                gcodePreviewImportModel.clearDocument()
+                                onSlice(false)
+                            },
+                            onSliceAll = {
+                                gcodePreviewImportModel.clearDocument()
+                                onSlice(true)
+                            },
+                            onCancelSlice = onCancelSlice,
+                            onCancelProjectEdit = onCancelProjectEdit,
+                            onOptionsChanged = onSliceOptionsChanged,
+                            onSavePrinter = onSavePrinterProfile,
+                            completedSave = completedProfileSave,
+                            onSaveFilament = onSaveFilamentProfile,
+                            onSaveSlicing = onSaveSlicingProfile,
+                            onUpdatePrinter = onUpdatePrinterProfile,
+                            onUpdateFilament = onUpdateFilamentProfile,
+                            onUpdateSlicing = onUpdateSlicingProfile,
+                            onRenamePrinter = onRenamePrinterProfile,
+                            onRenameFilament = onRenameFilamentProfile,
+                            onRenameSlicing = onRenameSlicingProfile,
+                            onDeletePrinter = onDeletePrinterProfile,
+                            onDeleteFilament = onDeleteFilamentProfile,
+                            onDeleteSlicing = onDeleteSlicingProfile,
+                            modifier = settingsPanelModifier.onSizeChanged { panelHeight = it.height / panelDensity },
+                        )
+
+                        WorkspaceTab.PREVIEW -> PreviewSheet(
+                            outcome = previewOutcome.takeIf { importedGcodeState.document == null },
+                            importedSummary = importedGcodeState.document?.summary,
+                            importedDisplayName = importedGcodeState.document?.displayName,
+                            imported = importedGcodeState.document != null,
+                            preview = displayedPreview,
+                            stale = !externalPreview && previewStale,
+                            loading = displayedPreviewLoading,
+                            failed = !externalPreview && previewFailed,
+                            onCloseGcode = gcodePreviewImportModel::clearDocument,
+                            onShowAllRoles = { visibleToolpathRoles = ToolpathStyles.indices.toSet() },
+                            expanded = previewControlsExpanded,
+                            onExpandedChanged = { previewControlsExpanded = it },
+                            toolpathOpacity = appSettings.toolpathOpacity,
+                            onToolpathOpacityChanged = {
+                                onAppSettingsChanged(appSettings.copy(toolpathOpacity = it))
+                            },
+                            toolpathDepthContrast = appSettings.toolpathDepthContrast,
+                            onToolpathDepthContrastChanged = {
+                                onAppSettingsChanged(appSettings.copy(toolpathDepthContrast = it))
+                            },
+                            visibleToolpathRoles = visibleToolpathRoles,
+                            previewColorMode = previewColorMode,
+                            filamentColors = displayedFilamentColors,
+                            layerFilamentColors = layerFilamentColors,
+                            layerPauseEvents = layerPauseEvents,
+                            layerFilamentChanges = layerFilamentChanges,
+                            layerCustomGCodeEvents = layerCustomGCodeEvents,
+                            layerFilamentChangesAvailable = layerFilamentChangesAvailable,
+                            printerTemplateGcode = sliceOptions.printerProfile.templateCustomGcode,
+                            onPreviewColorModeChanged = { mode -> previewColorModeName = mode.name },
+                            onToolpathRoleVisibilityChanged = { role, visible ->
+                                visibleToolpathRoles = if (visible) {
+                                    visibleToolpathRoles + role
+                                } else {
+                                    visibleToolpathRoles - role
+                                }
+                            },
+                            onLayerRangeSelected = { startLayer, endLayer ->
+                                if (displayedPreview != null &&
+                                    (startLayer == endLayer) != (displayedPreview.startLayer == displayedPreview.endLayer)
+                                ) {
+                                    requestCameraPreset(
+                                        if (startLayer == endLayer) WorkspaceCameraPreset.TOP
+                                        else WorkspaceCameraPreset.ISOMETRIC,
+                                    )
+                                }
+                                if (importedGcodeState.document != null) {
+                                    gcodePreviewImportModel.loadRange(startLayer, endLayer)
+                                } else {
+                                    onLayerRangeSelected(startLayer, endLayer)
+                                }
+                            },
+                            onAddLayerPause = onAddLayerPause,
+                            onRemoveLayerPause = onRemoveLayerPause,
+                            onPutLayerFilamentChange = onPutLayerFilamentChange,
+                            onRemoveLayerFilamentChange = onRemoveLayerFilamentChange,
+                            onPutLayerCustomGCode = onPutLayerCustomGCode,
+                            onRemoveLayerCustomGCode = onRemoveLayerCustomGCode,
+                            onGoToSlice = { onTabSelected(WorkspaceTab.SLICE) },
+                            onOpenGcode = importedGcode.openPicker,
+                            modifier = settingsPanelModifier,
+                        )
+
+                        WorkspaceTab.DEVICE -> DeviceSheet(
+                            profiles = remoteDevices,
+                            selectedProfileId = selectedRemoteDeviceId,
+                            status = remoteStatus,
+                            upload = remoteUpload.takeIf { canUseProjectOutput },
+                            gcodeAvailable = canUseProjectOutput,
+                            busy = remoteBusy,
+                            uploadProgress = remoteUploadProgress,
+                            requestActive = remoteRequestActive,
+                            uploadActive = remoteUploadActive,
+                            requestCancellationRequested = remoteRequestCancellationRequested,
+                            message = remoteMessage,
+                            isError = remoteMessageIsError,
+                            confirmBeforePrint = appSettings.confirmBeforeRemotePrint,
+                            onSelect = onRemoteDeviceSelected,
+                            onSave = onRemoteDeviceSaved,
+                            onDelete = onRemoteDeviceDeleted,
+                            onRefresh = onRemoteRefresh,
+                            remoteSetup = remoteSetup,
+                            onUpload = onRemoteUpload,
+                            onCancelRequest = onRemoteCancelRequest,
+                            onStart = onRemoteStart,
+                            onPause = onRemotePause,
+                            onResume = onRemoteResume,
+                            onCancel = onRemoteCancel,
+                            modifier = settingsPanelModifier,
+                        )
+
+                        WorkspaceTab.PROJECT -> ProjectSheet(
+                            objects = projectObjects,
+                            plates = projectPlates,
+                            selectedPlateId = selectedPlateId,
+                            replacementConfirmationRequired = requiresProjectReplacementConfirmation(
+                                plates = projectPlates,
+                                linkedDocumentDirty = linkedProjectDirty,
+                            ),
+                            selectedObjectId = selectedObjectId,
+                            outcome = sliceOutcome,
+                            busy = importing || editingBusy,
+                            importing = projectImporting,
+                            exporting = projectExporting,
+                            cancellationRequested = projectTransferCancellationRequested,
+                            linkedProjectName = linkedProjectName,
+                            linkedProjectDirty = linkedProjectDirty,
+                            recentProjectDocuments = recentProjectDocuments,
+                            onObjectSelected = onObjectSelected,
+                            canDuplicateObject = projectPlates.sumOf { it.objects.size } <
+                                ProjectStore.MAX_PROJECT_OBJECTS,
+                            onDuplicateObject = onDuplicate,
+                            onRenameObject = onRenameObject,
+                            onCopyObjectToPlate = onCopyObjectToPlate,
+                            onMoveObjectToPlate = onMoveObjectToPlate,
+                            onRemoveObject = onRemoveModel,
+                            onNewProject = onNewProject,
+                            onOpenProject = onOpenProject,
+                            onOpenRecentProject = onOpenRecentProject,
+                            onForgetRecentProject = onForgetRecentProject,
+                            onSaveProject = onSaveProject,
+                            onShareProject = onShareProject,
+                            onCancelProjectImport = onCancelProjectImport,
+                            onCancelProjectExport = onCancelProjectExport,
+                            modifier = settingsPanelModifier,
+                        )
+
+                        WorkspaceTab.SETTINGS -> AppSettingsSheet(
+                            settings = appSettings,
+                            saveFailed = appSettingsSaveFailed,
+                            supportReportExportState = supportReportExportState,
+                            onSettingsChanged = onAppSettingsChanged,
+                            onSupportReportExport = onSupportReportExport,
+                            onCancelSupportReportExport = onCancelSupportReportExport,
+                            modifier = settingsPanelModifier,
+                        )
+                    }
+                }
+                if (dockedLayout) {
+                    if (dockPanelExpanded) {
+                        val resizeLabel = stringResource(R.string.resize_settings_panel)
+                        Box(
+                            Modifier.align(Alignment.CenterStart).offset(x = dockWidth - 12.dp)
+                                .width(24.dp).fillMaxHeight()
+                                .draggable(
+                                    orientation = Orientation.Horizontal,
+                                    state = rememberDraggableState { delta ->
+                                        dockPanelWidthDp = (dockPanelWidthDp.coerceIn(280f, maximumDockWidth) + delta / panelDensity)
+                                            .coerceIn(280f, maximumDockWidth)
+                                    },
+                                )
+                                .semantics {
+                                    contentDescription = resizeLabel
+                                    progressBarRangeInfo = ProgressBarRangeInfo(
+                                        expandedDockWidth.value, 280f..maximumDockWidth,
+                                    )
+                                    setProgress { requested ->
+                                        if (!requested.isFinite()) false else {
+                                            dockPanelWidthDp = requested.coerceIn(280f, maximumDockWidth)
+                                            true
+                                        }
+                                    }
+                                }.focusable(),
+                        ) {
+                            Surface(
+                                color = WorkspaceAccent.copy(alpha = 0.5f),
+                                shape = RoundedCornerShape(2.dp),
+                                modifier = Modifier.align(Alignment.Center).width(3.dp).height(72.dp),
+                            ) { }
+                        }
+                    }
+                    IconButton(
+                        onClick = { dockPanelExpanded = !dockPanelExpanded },
+                        modifier = Modifier.align(Alignment.CenterStart).offset(x = dockWidth)
+                            .size(48.dp),
+                    ) {
+                        Icon(
+                            if (dockPanelExpanded) Icons.AutoMirrored.Filled.KeyboardArrowLeft
+                            else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = stringResource(
+                                if (dockPanelExpanded) R.string.hide_settings_panel else R.string.show_settings_panel,
+                            ),
+                            tint = WorkspaceAccent,
+                        )
+                    }
                 }
             }
         }
-    }
-    if (plateRemovalRequested) {
-        AlertDialog(
-            onDismissRequest = { plateRemovalRequested = false },
-            title = { Text(stringResource(R.string.remove_plate_title)) },
-            text = { Text(stringResource(R.string.remove_plate_message)) },
-            dismissButton = {
-                TextButton(onClick = { plateRemovalRequested = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        plateRemovalRequested = false
-                        onRemovePlate()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFD9534F),
-                        contentColor = Color.White,
-                    ),
-                ) {
-                    Text(stringResource(R.string.remove_plate))
-                }
-            },
-        )
-    }
+        if (plateRemovalRequested) {
+            AlertDialog(
+                onDismissRequest = { plateRemovalRequested = false },
+                title = { Text(stringResource(R.string.remove_plate_title)) },
+                text = { Text(stringResource(R.string.remove_plate_message)) },
+                dismissButton = {
+                    TextButton(onClick = { plateRemovalRequested = false }) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            plateRemovalRequested = false
+                            onRemovePlate()
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFD9534F),
+                            contentColor = Color.White,
+                        ),
+                    ) {
+                        Text(stringResource(R.string.remove_plate))
+                    }
+                },
+            )
+        }
     }
     if (showModelTools && selectedObject != null) {
         val filamentSlots = sliceOptions.resolvedFilamentSlots()
@@ -1589,6 +1698,10 @@ internal fun WorkspaceScreen(
     if (showVariableLayerHeightTool && selectedObject != null) {
         VariableLayerHeightSheet(
             current = selectedObject.variableLayerHeights,
+            topConflict = sliceOptions.topFinishingConflict(
+                projectObjects.sumOf { it.volumes.size },
+                layerPauseEvents, layerFilamentChanges, layerCustomGCodeEvents,
+            ),
             baseLayerHeightMm = sliceOptions.layerHeight,
             minimumLayerHeightMm = sliceOptions.printerProfile.minLayerHeight,
             maximumLayerHeightMm = sliceOptions.printerProfile.maxLayerHeight,
@@ -1700,12 +1813,14 @@ internal fun BasicShapeSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF282925),
-        contentColor = Color(0xFFF4F4EE),
+        containerColor = DuckyPalette.glassSheet,
+        contentColor = DuckyPalette.text,
+        dragHandle = { GlassSheetHandle() },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -1718,10 +1833,10 @@ internal fun BasicShapeSheet(
             )
             Text(
                 stringResource(R.string.add_shape_hint),
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
                 style = MaterialTheme.typography.bodyMedium,
             )
-            OrcaPrimitive.entries.chunked(3).forEach { row ->
+            OrcaPrimitive.entries.chunked(if (LocalDensity.current.fontScale > 1.3f) 2 else 3).forEach { row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1729,25 +1844,28 @@ internal fun BasicShapeSheet(
                     row.forEach { primitive ->
                         Button(
                             onClick = { selected = primitive },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                            shape = DuckyShapes.medium,
                             modifier = Modifier
                                 .weight(1f)
                                 .semantics { this.selected = selected == primitive },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (selected == primitive) {
-                                    WorkspaceYellow
+                                    WorkspaceAccent
                                 } else {
-                                    Color(0xFF3A3B37)
+                                    DuckyPalette.raised
                                 },
                                 contentColor = if (selected == primitive) {
-                                    WorkspaceBlack
+                                    OnWorkspaceAccent
                                 } else {
-                                    Color(0xFFF4F4EE)
+                                    DuckyPalette.text
                                 },
                             ),
                         ) {
                             Text(
                                 stringResource(primitive.label),
-                                maxLines = 1,
+                                maxLines = 2,
+                                textAlign = TextAlign.Center,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -1756,9 +1874,9 @@ internal fun BasicShapeSheet(
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(shapeSizeLabel, fontWeight = FontWeight.SemiBold)
-                Text(shapeSizeValue, color = WorkspaceYellow)
+                Text(shapeSizeValue, color = WorkspaceAccent)
             }
-            Slider(
+            DuckySlider(
                 value = sizeMm,
                 onValueChange = { sizeMm = it },
                 valueRange = MIN_PRIMITIVE_SIZE_MM..MAX_PRIMITIVE_SIZE_MM,
@@ -1766,14 +1884,13 @@ internal fun BasicShapeSheet(
                 modifier = Modifier.semantics {
                     contentDescription = "$shapeSizeLabel $shapeSizeValue"
                 },
-                colors = duckySliderColors(),
             )
             Button(
                 onClick = { onAdd(selected, sizeMm) },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = WorkspaceYellow,
-                    contentColor = WorkspaceBlack,
+                    containerColor = WorkspaceAccent,
+                    contentColor = OnWorkspaceAccent,
                 ),
             ) {
                 Text(stringResource(R.string.add_shape))
@@ -1803,8 +1920,9 @@ internal fun AuxiliaryVolumesSheet(
     val volumes = projectObject.volumes.filter { it.role != ProjectVolumeRole.MODEL_PART }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF282925),
-        contentColor = Color(0xFFF4F4EE),
+        containerColor = DuckyPalette.glassSheet,
+        contentColor = DuckyPalette.text,
+        dragHandle = { GlassSheetHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -1822,20 +1940,20 @@ internal fun AuxiliaryVolumesSheet(
             )
             Text(
                 stringResource(R.string.parts_and_regions_summary),
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
                 style = MaterialTheme.typography.bodyMedium,
             )
             if (volumes.isEmpty()) {
                 Text(
                     stringResource(R.string.region_none),
-                    color = Color(0xFFC8C9C2),
+                    color = DuckyPalette.textMuted,
                     modifier = Modifier.padding(vertical = 12.dp),
                 )
             }
             volumes.forEach { volume ->
                 val roleLabel = stringResource(auxiliaryVolumeRoleLabel(volume.role))
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF343530)),
+                    colors = CardDefaults.cardColors(containerColor = DuckyPalette.raised),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -1849,13 +1967,13 @@ internal fun AuxiliaryVolumesSheet(
                                 volume.model.fileName,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                color = Color(0xFFC8C9C2),
+                                color = DuckyPalette.textMuted,
                                 style = MaterialTheme.typography.bodySmall,
                             )
                             volume.config.values["sparse_infill_density"]?.let { density ->
                                 Text(
                                     stringResource(R.string.region_infill) + " · " + density,
-                                    color = WorkspaceYellow,
+                                    color = WorkspaceAccent,
                                     style = MaterialTheme.typography.labelMedium,
                                 )
                             }
@@ -1869,7 +1987,7 @@ internal fun AuxiliaryVolumesSheet(
                                     R.string.edit_region,
                                     roleLabel,
                                 ),
-                                tint = WorkspaceYellow,
+                                tint = WorkspaceAccent,
                             )
                         }
                         IconButton(
@@ -1881,7 +1999,7 @@ internal fun AuxiliaryVolumesSheet(
                                     R.string.remove_region,
                                     roleLabel,
                                 ),
-                                tint = Color(0xFFFF8A80),
+                                tint = DuckyPalette.error,
                             )
                         }
                     }
@@ -1892,8 +2010,8 @@ internal fun AuxiliaryVolumesSheet(
                 enabled = canAdd,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = WorkspaceYellow,
-                    contentColor = WorkspaceBlack,
+                    containerColor = WorkspaceAccent,
+                    contentColor = OnWorkspaceAccent,
                 ),
             ) {
                 Icon(Icons.Default.AddBox, contentDescription = null)
@@ -1955,8 +2073,9 @@ internal fun AuxiliaryVolumeEditSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFF282925),
-        contentColor = Color(0xFFF4F4EE),
+        containerColor = DuckyPalette.glassSheet,
+        contentColor = DuckyPalette.text,
+        dragHandle = { GlassSheetHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -2040,8 +2159,8 @@ internal fun AuxiliaryVolumeEditSheet(
                     },
                     modifier = Modifier.weight(0.7f),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = WorkspaceYellow,
-                        contentColor = WorkspaceBlack,
+                        containerColor = WorkspaceAccent,
+                        contentColor = OnWorkspaceAccent,
                     ),
                 ) {
                     Text(stringResource(R.string.apply_region_changes))
@@ -2076,8 +2195,9 @@ internal fun AuxiliaryShapeSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF282925),
-        contentColor = Color(0xFFF4F4EE),
+        containerColor = DuckyPalette.glassSheet,
+        contentColor = DuckyPalette.text,
+        dragHandle = { GlassSheetHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -2095,7 +2215,7 @@ internal fun AuxiliaryShapeSheet(
             )
             Text(
                 stringResource(R.string.add_region_hint),
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
                 style = MaterialTheme.typography.bodyMedium,
             )
             CREATABLE_AUXILIARY_VOLUME_ROLES.chunked(2).forEach { row ->
@@ -2111,14 +2231,14 @@ internal fun AuxiliaryShapeSheet(
                             },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (selectedRole == role) {
-                                    WorkspaceYellow
+                                    WorkspaceAccent
                                 } else {
-                                    Color(0xFF3A3B37)
+                                    DuckyPalette.raised
                                 },
                                 contentColor = if (selectedRole == role) {
-                                    WorkspaceBlack
+                                    OnWorkspaceAccent
                                 } else {
-                                    Color(0xFFF4F4EE)
+                                    DuckyPalette.text
                                 },
                             ),
                         ) {
@@ -2144,14 +2264,14 @@ internal fun AuxiliaryShapeSheet(
                             },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (selectedPrimitive == primitive) {
-                                    WorkspaceYellow
+                                    WorkspaceAccent
                                 } else {
-                                    Color(0xFF3A3B37)
+                                    DuckyPalette.raised
                                 },
                                 contentColor = if (selectedPrimitive == primitive) {
-                                    WorkspaceBlack
+                                    OnWorkspaceAccent
                                 } else {
-                                    Color(0xFFF4F4EE)
+                                    DuckyPalette.text
                                 },
                             ),
                         ) {
@@ -2222,8 +2342,8 @@ internal fun AuxiliaryShapeSheet(
                 },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = WorkspaceYellow,
-                    contentColor = WorkspaceBlack,
+                    containerColor = WorkspaceAccent,
+                    contentColor = OnWorkspaceAccent,
                 ),
             ) {
                 Text(stringResource(R.string.add_region))
@@ -2257,8 +2377,9 @@ internal fun SimplifyModelSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF282925),
-        contentColor = Color(0xFFF4F4EE),
+        containerColor = DuckyPalette.glassSheet,
+        contentColor = DuckyPalette.text,
+        dragHandle = { GlassSheetHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -2275,14 +2396,14 @@ internal fun SimplifyModelSheet(
             )
             Text(
                 stringResource(R.string.simplify_model_hint),
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
                 style = MaterialTheme.typography.bodyMedium,
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(detailLabel, fontWeight = FontWeight.SemiBold)
-                Text(detailValue, color = WorkspaceYellow, fontWeight = FontWeight.Bold)
+                Text(detailValue, color = WorkspaceAccent, fontWeight = FontWeight.Bold)
             }
-            Slider(
+            DuckySlider(
                 value = keepPercent,
                 onValueChange = { keepPercent = it.roundToInt().toFloat() },
                 valueRange = MINIMUM_SIMPLIFY_KEEP_PERCENT.toFloat()..
@@ -2291,17 +2412,16 @@ internal fun SimplifyModelSheet(
                 modifier = Modifier.semantics {
                     contentDescription = "$detailLabel $detailValue"
                 },
-                colors = duckySliderColors(),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
                     stringResource(R.string.simplify_current_faces, originalTriangleCount),
-                    color = Color(0xFFC8C9C2),
+                    color = DuckyPalette.textMuted,
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text(
                     stringResource(R.string.simplify_expected_faces, targetTriangleCount),
-                    color = WorkspaceYellow,
+                    color = WorkspaceAccent,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -2309,7 +2429,7 @@ internal fun SimplifyModelSheet(
             if (hasSurfacePaint) {
                 Text(
                     stringResource(R.string.simplify_paint_warning),
-                    color = Color(0xFFFFC66D),
+                    color = DuckyPalette.warning,
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -2327,8 +2447,8 @@ internal fun SimplifyModelSheet(
                     onClick = { onApply(keepPercentInt) },
                     modifier = Modifier.weight(0.7f).heightIn(min = 52.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = WorkspaceYellow,
-                        contentColor = WorkspaceBlack,
+                        containerColor = WorkspaceAccent,
+                        contentColor = OnWorkspaceAccent,
                     ),
                 ) {
                     Text(stringResource(R.string.simplify_model))
@@ -2360,8 +2480,9 @@ internal fun SplitPartsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF282925),
-        contentColor = Color(0xFFF4F4EE),
+        containerColor = DuckyPalette.glassSheet,
+        contentColor = DuckyPalette.text,
+        dragHandle = { GlassSheetHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -2379,7 +2500,7 @@ internal fun SplitPartsSheet(
             )
             Text(
                 stringResource(R.string.split_parts_hint),
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
                 style = MaterialTheme.typography.bodyMedium,
             )
             splittableVolumes.forEachIndexed { index, volume ->
@@ -2393,8 +2514,8 @@ internal fun SplitPartsSheet(
                             onClick = { selectedVolumeId = volume.id },
                         ),
                     shape = RoundedCornerShape(14.dp),
-                    color = if (isSelected) Color(0xFF4A4430) else Color(0xFF343530),
-                    contentColor = if (isSelected) WorkspaceYellow else Color(0xFFF4F4EE),
+                    color = if (isSelected) DuckyPalette.accent.copy(alpha = 0.1f) else DuckyPalette.raised,
+                    contentColor = if (isSelected) WorkspaceAccent else DuckyPalette.text,
                 ) {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                         Text(
@@ -2410,9 +2531,9 @@ internal fun SplitPartsSheet(
                                 volume.model.triangles,
                             ),
                             color = if (isSelected) {
-                                WorkspaceYellow.copy(alpha = 0.82f)
+                                WorkspaceAccent.copy(alpha = 0.82f)
                             } else {
-                                Color(0xFFB8BAB3)
+                                DuckyPalette.textMuted
                             },
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -2422,7 +2543,7 @@ internal fun SplitPartsSheet(
             if (clearsPaint) {
                 Text(
                     stringResource(R.string.split_parts_paint_warning),
-                    color = Color(0xFFFFC66D),
+                    color = DuckyPalette.warning,
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -2440,8 +2561,8 @@ internal fun SplitPartsSheet(
                     onClick = { onApply(selectedVolumeId) },
                     modifier = Modifier.weight(0.7f).heightIn(min = 52.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = WorkspaceYellow,
-                        contentColor = WorkspaceBlack,
+                        containerColor = WorkspaceAccent,
+                        contentColor = OnWorkspaceAccent,
                     ),
                 ) {
                     Text(stringResource(R.string.split_to_parts))
@@ -2525,8 +2646,9 @@ private fun ModelTransformSheet(
             commitTransformGesture()
             onDismiss()
         },
-        containerColor = Color(0xFF282925),
-        contentColor = Color(0xFFF4F4EE),
+        containerColor = DuckyPalette.glassSheet,
+        contentColor = DuckyPalette.text,
+        dragHandle = { GlassSheetHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -2703,11 +2825,11 @@ private fun ModelTransformSheet(
                 enabled = !modelEditBusy,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF3A3B37),
-                    contentColor = Color(0xFFF4F4EE),
+                    containerColor = DuckyPalette.raised,
+                    contentColor = DuckyPalette.text,
                 ),
             ) {
-                Icon(Icons.Default.Tune, contentDescription = null)
+                Icon(WorkspaceIcons.adjust, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.object_process_settings))
             }
@@ -2716,8 +2838,8 @@ private fun ModelTransformSheet(
                 enabled = !modelEditBusy && (canAddAuxiliaryVolume || auxiliaryVolumeCount > 0),
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF3A3B37),
-                    contentColor = Color(0xFFF4F4EE),
+                    containerColor = DuckyPalette.raised,
+                    contentColor = DuckyPalette.text,
                 ),
             ) {
                 Icon(Icons.Default.Layers, contentDescription = null)
@@ -2729,8 +2851,8 @@ private fun ModelTransformSheet(
                 enabled = !modelEditBusy,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF3A3B37),
-                    contentColor = Color(0xFFF4F4EE),
+                    containerColor = DuckyPalette.raised,
+                    contentColor = DuckyPalette.text,
                 ),
             ) {
                 Surface(
@@ -2754,14 +2876,14 @@ private fun ModelTransformSheet(
                 enabled = canAutoLay && !modelEditBusy,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = WorkspaceYellow,
-                    contentColor = WorkspaceBlack,
+                    containerColor = WorkspaceAccent,
+                    contentColor = OnWorkspaceAccent,
                 ),
             ) {
                 if (autoLaying) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
-                        color = WorkspaceBlack,
+                        color = OnWorkspaceAccent,
                         strokeWidth = 2.dp,
                     )
                     Spacer(Modifier.width(8.dp))
@@ -2777,8 +2899,8 @@ private fun ModelTransformSheet(
                 enabled = !modelEditBusy,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF3A3B37),
-                    contentColor = Color(0xFFF4F4EE),
+                    containerColor = DuckyPalette.raised,
+                    contentColor = DuckyPalette.text,
                 ),
             ) {
                 Icon(Icons.Default.VerticalAlignBottom, contentDescription = null)
@@ -2790,8 +2912,8 @@ private fun ModelTransformSheet(
                 enabled = !modelEditBusy,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF3A3B37),
-                    contentColor = Color(0xFFF4F4EE),
+                    containerColor = DuckyPalette.raised,
+                    contentColor = DuckyPalette.text,
                 ),
             ) {
                 Icon(Icons.Default.Straighten, contentDescription = null)
@@ -2803,8 +2925,8 @@ private fun ModelTransformSheet(
                 enabled = !modelEditBusy,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF3A3B37),
-                    contentColor = Color(0xFFF4F4EE),
+                    containerColor = DuckyPalette.raised,
+                    contentColor = DuckyPalette.text,
                 ),
             ) {
                 Icon(Icons.Default.AddBox, contentDescription = null)
@@ -2817,8 +2939,8 @@ private fun ModelTransformSheet(
                     triangleCount >= MINIMUM_SIMPLIFIABLE_TRIANGLES,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF3A3B37),
-                    contentColor = Color(0xFFF4F4EE),
+                    containerColor = DuckyPalette.raised,
+                    contentColor = DuckyPalette.text,
                 ),
             ) {
                 Icon(Icons.Default.GridView, contentDescription = null)
@@ -2830,8 +2952,8 @@ private fun ModelTransformSheet(
                 enabled = canEditSingleVolumeModel && !modelEditBusy,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF3A3B37),
-                    contentColor = Color(0xFFF4F4EE),
+                    containerColor = DuckyPalette.raised,
+                    contentColor = DuckyPalette.text,
                 ),
             ) {
                 Icon(Icons.Default.Layers, contentDescription = null)
@@ -2843,8 +2965,8 @@ private fun ModelTransformSheet(
                 enabled = !modelEditBusy,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF3A3B37),
-                    contentColor = Color(0xFFF4F4EE),
+                    containerColor = DuckyPalette.raised,
+                    contentColor = DuckyPalette.text,
                 ),
             ) {
                 Icon(Icons.Default.Layers, contentDescription = null)
@@ -2856,8 +2978,8 @@ private fun ModelTransformSheet(
                 enabled = canEditSingleVolumeModel && !modelEditBusy,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF3A3B37),
-                    contentColor = Color(0xFFF4F4EE),
+                    containerColor = DuckyPalette.raised,
+                    contentColor = DuckyPalette.text,
                 ),
             ) {
                 Icon(Icons.Default.ContentCut, contentDescription = null)
@@ -2869,8 +2991,8 @@ private fun ModelTransformSheet(
                 enabled = !modelEditBusy,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF3A3B37),
-                    contentColor = Color(0xFFF4F4EE),
+                    containerColor = DuckyPalette.raised,
+                    contentColor = DuckyPalette.text,
                 ),
             ) {
                 Icon(Icons.Default.Brush, contentDescription = null)
@@ -2882,8 +3004,8 @@ private fun ModelTransformSheet(
                 enabled = !modelEditBusy,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF3A3B37),
-                    contentColor = Color(0xFFF4F4EE),
+                    containerColor = DuckyPalette.raised,
+                    contentColor = DuckyPalette.text,
                 ),
             ) {
                 Icon(Icons.Default.Layers, contentDescription = null)
@@ -2895,8 +3017,8 @@ private fun ModelTransformSheet(
                 enabled = !modelEditBusy,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF3A3B37),
-                    contentColor = Color(0xFFF4F4EE),
+                    containerColor = DuckyPalette.raised,
+                    contentColor = DuckyPalette.text,
                 ),
             ) {
                 Icon(Icons.Default.Layers, contentDescription = null)
@@ -2939,7 +3061,7 @@ private fun ModelTransformSheet(
                 enabled = !autoLaying,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(stringResource(R.string.remove_model), color = Color(0xFFFF8A80))
+                Text(stringResource(R.string.remove_model), color = DuckyPalette.error)
             }
         }
     }
@@ -2958,8 +3080,9 @@ private fun CutObjectSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF282925),
-        contentColor = Color(0xFFF4F4EE),
+        containerColor = DuckyPalette.glassSheet,
+        contentColor = DuckyPalette.text,
+        dragHandle = { GlassSheetHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -2983,19 +3106,14 @@ private fun CutObjectSheet(
                     safeHeight * heightRatio,
                     (heightRatio * 100f).roundToInt(),
                 ),
-                color = WorkspaceYellow,
+                color = WorkspaceAccent,
                 style = MaterialTheme.typography.titleMedium,
             )
-            Slider(
+            DuckySlider(
                 value = heightRatio,
                 onValueChange = { heightRatio = it },
                 valueRange = 0.05f..0.95f,
                 steps = 17,
-                colors = SliderDefaults.colors(
-                    thumbColor = WorkspaceYellow,
-                    activeTrackColor = WorkspaceYellow,
-                    inactiveTrackColor = Color(0xFF555650),
-                ),
             )
             Surface(
                 modifier = Modifier
@@ -3006,7 +3124,7 @@ private fun CutObjectSheet(
                         onValueChange = { placeOnCut = it },
                     ),
                 shape = RoundedCornerShape(14.dp),
-                color = Color(0xFF343530),
+                color = DuckyPalette.raised,
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -3027,8 +3145,8 @@ private fun CutObjectSheet(
                 onClick = { onCut(heightRatio, placeOnCut) },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = WorkspaceYellow,
-                    contentColor = WorkspaceBlack,
+                    containerColor = WorkspaceAccent,
+                    contentColor = OnWorkspaceAccent,
                 ),
             ) {
                 Icon(Icons.Default.ContentCut, contentDescription = null)
@@ -3043,6 +3161,7 @@ private fun CutObjectSheet(
 @Composable
 private fun VariableLayerHeightSheet(
     current: VariableLayerHeights,
+    topConflict: Int?,
     baseLayerHeightMm: Float,
     minimumLayerHeightMm: Float,
     maximumLayerHeightMm: Float,
@@ -3074,7 +3193,7 @@ private fun VariableLayerHeightSheet(
             if (selectedIndex in indices) this[selectedIndex] = candidate else add(candidate)
             sortBy(VariableLayerRange::startRatio)
         }
-        runCatching { VariableLayerHeights(next) }
+        runCatching { staged.copy(ranges = next) }
             .onSuccess {
                 staged = it
                 selectedIndex = -1
@@ -3086,8 +3205,9 @@ private fun VariableLayerHeightSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF282925),
-        contentColor = Color(0xFFF4F4EE),
+        containerColor = DuckyPalette.glassSheet,
+        contentColor = DuckyPalette.text,
+        dragHandle = { GlassSheetHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -3106,9 +3226,21 @@ private fun VariableLayerHeightSheet(
                     modifier = Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleLarge,
                 )
+                SettingsSwitch(
+                    label = stringResource(R.string.nonplanar_top),
+                    checked = staged.nonPlanarTop,
+                ) { staged = staged.copy(nonPlanarTop = it) }
+                if (staged.nonPlanarTop) {
+                    Text(
+                        stringResource(topConflict ?: R.string.nonplanar_hint),
+                        color = if (topConflict == null) DuckyPalette.textMuted else DuckyPalette.warning,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                HorizontalDivider(color = DuckyPalette.hairline)
                 Text(
                     stringResource(R.string.variable_layer_height_hint),
-                    color = Color(0xFFB8BAB3),
+                    color = DuckyPalette.textMuted,
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Row(
@@ -3117,21 +3249,24 @@ private fun VariableLayerHeightSheet(
                 ) {
                     Button(
                         onClick = {
-                            staged = VariableLayerHeights(adaptiveQuality = staged.adaptiveQuality ?: 0.5f)
+                            staged = staged.copy(
+                                ranges = emptyList(),
+                                adaptiveQuality = staged.adaptiveQuality ?: 0.5f,
+                            )
                             selectedIndex = -1
                             rangeError = false
                         },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (staged.adaptiveQuality != null) {
-                                WorkspaceYellow
+                                WorkspaceAccent
                             } else {
-                                Color(0xFF3A3B37)
+                                DuckyPalette.raised
                             },
                             contentColor = if (staged.adaptiveQuality != null) {
-                                WorkspaceBlack
+                                OnWorkspaceAccent
                             } else {
-                                Color(0xFFF4F4EE)
+                                DuckyPalette.text
                             },
                         ),
                     ) {
@@ -3139,21 +3274,21 @@ private fun VariableLayerHeightSheet(
                     }
                     Button(
                         onClick = {
-                            if (staged.adaptiveQuality != null) staged = VariableLayerHeights()
+                            if (staged.adaptiveQuality != null) staged = staged.copy(adaptiveQuality = null)
                             selectedIndex = -1
                             rangeError = false
                         },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (staged.adaptiveQuality == null) {
-                                WorkspaceYellow
+                                WorkspaceAccent
                             } else {
-                                Color(0xFF3A3B37)
+                                DuckyPalette.raised
                             },
                             contentColor = if (staged.adaptiveQuality == null) {
-                                WorkspaceBlack
+                                OnWorkspaceAccent
                             } else {
-                                Color(0xFFF4F4EE)
+                                DuckyPalette.text
                             },
                         ),
                     ) {
@@ -3164,7 +3299,7 @@ private fun VariableLayerHeightSheet(
                 if (adaptiveQuality != null) {
                     Text(
                         stringResource(R.string.automatic_layer_height_hint),
-                        color = Color(0xFFB8BAB3),
+                        color = DuckyPalette.textMuted,
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     TransformSlider(
@@ -3178,7 +3313,7 @@ private fun VariableLayerHeightSheet(
                         steps = 9,
                         enabled = true,
                         onValueChange = {
-                            staged = VariableLayerHeights(adaptiveQuality = 1f - it)
+                            staged = staged.copy(adaptiveQuality = 1f - it)
                         },
                     )
                 } else {
@@ -3194,9 +3329,9 @@ private fun VariableLayerHeightSheet(
                                 },
                             colors = CardDefaults.cardColors(
                                 containerColor = if (selectedIndex == index) {
-                                    Color(0xFF4A4430)
+                                    DuckyPalette.accent.copy(alpha = 0.1f)
                                 } else {
-                                    Color(0xFF343530)
+                                    DuckyPalette.raised
                                 },
                             ),
                         ) {
@@ -3215,8 +3350,8 @@ private fun VariableLayerHeightSheet(
                                 )
                                 IconButton(
                                     onClick = {
-                                        staged = VariableLayerHeights(
-                                            staged.ranges.filterIndexed { itemIndex, _ ->
+                                        staged = staged.copy(
+                                            ranges = staged.ranges.filterIndexed { itemIndex, _ ->
                                                 itemIndex != index
                                             },
                                         )
@@ -3249,9 +3384,9 @@ private fun VariableLayerHeightSheet(
                         valueRange = 0f..1f,
                         steps = 19,
                         colors = SliderDefaults.colors(
-                            thumbColor = WorkspaceYellow,
-                            activeTrackColor = WorkspaceYellow,
-                            inactiveTrackColor = Color(0xFF555650),
+                            thumbColor = WorkspaceAccent,
+                            activeTrackColor = WorkspaceAccent,
+                            inactiveTrackColor = DuckyPalette.track,
                         ),
                     )
                     TransformSlider(
@@ -3273,7 +3408,7 @@ private fun VariableLayerHeightSheet(
                     if (rangeError) {
                         Text(
                             stringResource(R.string.layer_ranges_overlap),
-                            color = Color(0xFFFF8A80),
+                            color = DuckyPalette.error,
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -3283,8 +3418,8 @@ private fun VariableLayerHeightSheet(
                             staged.ranges.size < VariableLayerHeights.MAX_RANGES,
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF3A3B37),
-                            contentColor = Color(0xFFF4F4EE),
+                            containerColor = DuckyPalette.raised,
+                            contentColor = DuckyPalette.text,
                         ),
                     ) {
                         Text(
@@ -3318,8 +3453,8 @@ private fun VariableLayerHeightSheet(
                     onClick = { onApply(staged) },
                     modifier = Modifier.weight(0.7f),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = WorkspaceYellow,
-                        contentColor = WorkspaceBlack,
+                        containerColor = WorkspaceAccent,
+                        contentColor = OnWorkspaceAccent,
                     ),
                 ) {
                     Text(stringResource(R.string.apply_changes))
@@ -3358,8 +3493,9 @@ private fun FilamentAssignmentSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF282925),
-        contentColor = Color(0xFFF4F4EE),
+        containerColor = DuckyPalette.glassSheet,
+        contentColor = DuckyPalette.text,
+        dragHandle = { GlassSheetHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -3413,8 +3549,8 @@ private fun MirrorAxisButton(
         enabled = enabled,
         modifier = modifier.semantics { selected = mirrored },
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (mirrored) WorkspaceYellow else Color(0xFF3A3B37),
-            contentColor = if (mirrored) WorkspaceBlack else Color(0xFFF4F4EE),
+            containerColor = if (mirrored) WorkspaceAccent else DuckyPalette.raised,
+            contentColor = if (mirrored) OnWorkspaceAccent else DuckyPalette.text,
         ),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
     ) {
@@ -3435,9 +3571,9 @@ private fun TransformSlider(
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, fontWeight = FontWeight.SemiBold)
-        Text(valueText, color = Color(0xFFC8C9C2))
+        Text(valueText, color = DuckyPalette.textMuted)
     }
-    Slider(
+    DuckySlider(
         value = value,
         enabled = enabled,
         onValueChange = onValueChange,
@@ -3448,7 +3584,56 @@ private fun TransformSlider(
         },
         valueRange = range,
         steps = steps,
-        colors = duckySliderColors(),
+    )
+}
+
+@Composable
+private fun WorkspaceTitle(
+    title: String?,
+    dimensions: List<Float>?,
+    modifier: Modifier,
+) {
+    if (title == null) {
+        Row(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(painterResource(R.drawable.ic_ducky), contentDescription = null, modifier = Modifier.size(30.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                stringResource(R.string.app_name),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    } else {
+        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                title,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (dimensions != null) {
+                ModelDimensions(dimensions)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModelDimensions(dimensions: List<Float>) {
+    Text(
+        dimensions.joinToString(" × ") { String.format(Locale.getDefault(), "%.1f", it) } + " mm",
+        color = DuckyPalette.textMuted,
+        style = MaterialTheme.typography.bodySmall,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 
@@ -3465,11 +3650,14 @@ private fun PlateSwitcher(
     onMove: (Int) -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
+    modelName: String? = null,
+    dimensions: List<Float>? = null,
 ) {
     val selectedIndex = plates.indexOfFirst { it.id == selectedPlateId }.coerceAtLeast(0)
     val selectedPlate = plates.getOrNull(selectedIndex)
     val platesLabel = stringResource(R.string.plates)
     val selectedPlateLabel = selectedPlate?.name ?: stringResource(R.string.plate_number, selectedIndex + 1)
+    val positionLabel = "${selectedIndex + 1}/${plates.size}"
     var renameRequested by rememberSaveable(selectedPlateId) { mutableStateOf(false) }
     var actionsExpanded by remember { mutableStateOf(false) }
     var renameValue by rememberSaveable(selectedPlateId) {
@@ -3477,80 +3665,128 @@ private fun PlateSwitcher(
     }
     Surface(
         modifier = modifier
-            .fillMaxWidth(0.92f)
-            .widthIn(max = 620.dp)
             .semantics {
                 contentDescription = platesLabel
-                stateDescription = "${selectedIndex + 1}/${plates.size}"
-            },
-        color = Color.Black.copy(alpha = 0.76f),
-        contentColor = Color(0xFFF4F4EE),
-        shape = RoundedCornerShape(18.dp),
+                stateDescription = positionLabel
+            }
+            .then(if (plates.size > 1) Modifier.glassSurface(DuckyRadius.control, DuckyPalette.glassControl) else Modifier),
+        color = Color.Transparent,
+        contentColor = DuckyPalette.text,
+        shape = RoundedCornerShape(DuckyRadius.control),
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 6.dp, vertical = 4.dp),
+                .then(if (plates.size > 1) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            plates.forEachIndexed { index, plate ->
-                key(plate.id) {
-                    val selected = plate.id == selectedPlateId
-                    val bringIntoViewRequester = remember { BringIntoViewRequester() }
-                    LaunchedEffect(selected) {
-                        if (selected) bringIntoViewRequester.bringIntoView()
-                    }
-                    TextButton(
-                        onClick = { onSelected(plate.id) },
-                        enabled = enabled,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .bringIntoViewRequester(bringIntoViewRequester)
-                            .semantics {
-                                this.selected = selected
-                                stateDescription = if (selected) {
-                                    "${index + 1}/${plates.size}"
-                                } else {
-                                    "${index + 1}"
-                                }
-                            },
-                        colors = ButtonDefaults.textButtonColors(
-                            containerColor = if (selected) WorkspaceYellow else Color.Transparent,
-                            contentColor = if (selected) WorkspaceBlack else Color(0xFFF4F4EE),
-                        ),
-                    ) {
-                        Text(
-                            plate.name ?: stringResource(R.string.plate_number, index + 1),
-                            maxLines = 1,
-                        )
+            if (plates.size > 1) {
+                plates.forEachIndexed { index, plate ->
+                    key(plate.id) {
+                        val selected = plate.id == selectedPlateId
+                        val bringIntoViewRequester = remember { BringIntoViewRequester() }
+                        LaunchedEffect(selected) {
+                            if (selected) bringIntoViewRequester.bringIntoView()
+                        }
+                        TextButton(
+                            onClick = { onSelected(plate.id) },
+                            enabled = enabled,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .bringIntoViewRequester(bringIntoViewRequester)
+                                .semantics {
+                                    this.selected = selected
+                                    stateDescription = if (selected) {
+                                        "${index + 1}/${plates.size}"
+                                    } else {
+                                        "${index + 1}"
+                                    }
+                                },
+                            colors = ButtonDefaults.textButtonColors(
+                                containerColor = if (selected) WorkspaceAccent.copy(alpha = 0.15f) else Color.Transparent,
+                                contentColor = if (selected) WorkspaceAccent else DuckyPalette.text,
+                            ),
+                        ) {
+                            Text(
+                                plate.name ?: stringResource(R.string.plate_number, index + 1),
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
-            }
-            IconButton(
-                onClick = onAdd,
-                enabled = enabled && plates.size < MAX_PROJECT_PLATES,
-            ) {
-                Icon(Icons.Default.AddBox, stringResource(R.string.add_plate))
-            }
-            IconButton(
-                onClick = onDuplicate,
-                enabled = enabled && canDuplicate,
-            ) {
-                Icon(Icons.Default.ContentCopy, stringResource(R.string.duplicate_plate))
+                IconButton(
+                    onClick = onAdd,
+                    enabled = enabled && plates.size < MAX_PROJECT_PLATES,
+                ) {
+                    Icon(Icons.Default.AddBox, stringResource(R.string.add_plate))
+                }
+                IconButton(
+                    onClick = onDuplicate,
+                    enabled = enabled && canDuplicate,
+                ) {
+                    Icon(Icons.Default.ContentCopy, stringResource(R.string.duplicate_plate))
+                }
             }
             Box {
-                IconButton(
-                    onClick = { actionsExpanded = true },
-                    enabled = enabled && selectedPlate != null,
-                ) {
-                    Icon(Icons.Default.MoreVert, stringResource(R.string.plate_actions))
+                if (plates.size == 1) {
+                    TextButton(
+                        onClick = { actionsExpanded = true },
+                        enabled = enabled,
+                        contentPadding = PaddingValues(horizontal = 4.dp),
+                        modifier = Modifier.widthIn(max = 320.dp).semantics {
+                            selected = true
+                            stateDescription = positionLabel
+                            if (modelName != null) contentDescription = "$selectedPlateLabel, $modelName"
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = DuckyPalette.text),
+                    ) {
+                        Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (modelName == null && LocalDensity.current.fontScale <= 1.3f) {
+                                    Image(painterResource(R.drawable.ic_ducky), null, Modifier.size(25.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                }
+                                Text(
+                                    modelName ?: selectedPlateLabel,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 17.sp,
+                                    maxLines = if (modelName == null && LocalDensity.current.fontScale > 1.3f) 2 else 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Icon(Icons.Default.KeyboardArrowDown, null, Modifier.size(17.dp), tint = DuckyPalette.textMuted)
+                            }
+                            if (dimensions != null) ModelDimensions(dimensions)
+                        }
+                    }
+                } else {
+                    IconButton(
+                        onClick = { actionsExpanded = true },
+                        enabled = enabled && selectedPlate != null,
+                    ) {
+                        Icon(Icons.Default.MoreVert, stringResource(R.string.plate_actions))
+                    }
                 }
                 DropdownMenu(
                     expanded = actionsExpanded,
                     onDismissRequest = { actionsExpanded = false },
                 ) {
+                    if (plates.size == 1) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.add_plate)) },
+                            leadingIcon = { Icon(Icons.Default.AddBox, null) },
+                            enabled = enabled,
+                            onClick = { actionsExpanded = false; onAdd() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.duplicate_plate)) },
+                            leadingIcon = { Icon(Icons.Default.ContentCopy, null) },
+                            enabled = enabled && canDuplicate,
+                            onClick = { actionsExpanded = false; onDuplicate() },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.rename_plate)) },
                         leadingIcon = { Icon(Icons.Default.Edit, null) },
@@ -3560,42 +3796,44 @@ private fun PlateSwitcher(
                             renameRequested = true
                         },
                     )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.move_plate_previous)) },
-                        leadingIcon = {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null)
-                        },
-                        enabled = selectedIndex > 0,
-                        onClick = {
-                            actionsExpanded = false
-                            onMove(selectedIndex - 1)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.move_plate_next)) },
-                        leadingIcon = {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
-                        },
-                        enabled = selectedIndex < plates.lastIndex,
-                        onClick = {
-                            actionsExpanded = false
-                            onMove(selectedIndex + 1)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                stringResource(R.string.remove_plate),
-                                color = if (plates.size > 1) Color(0xFFFF8A80) else Color.Unspecified,
-                            )
-                        },
-                        leadingIcon = { Icon(Icons.Default.DeleteOutline, null) },
-                        enabled = plates.size > 1,
-                        onClick = {
-                            actionsExpanded = false
-                            onRemove()
-                        },
-                    )
+                    if (plates.size > 1) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.move_plate_previous)) },
+                            leadingIcon = {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null)
+                            },
+                            enabled = selectedIndex > 0,
+                            onClick = {
+                                actionsExpanded = false
+                                onMove(selectedIndex - 1)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.move_plate_next)) },
+                            leadingIcon = {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                            },
+                            enabled = selectedIndex < plates.lastIndex,
+                            onClick = {
+                                actionsExpanded = false
+                                onMove(selectedIndex + 1)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(R.string.remove_plate),
+                                    color = if (plates.size > 1) DuckyPalette.error else Color.Unspecified,
+                                )
+                            },
+                            leadingIcon = { Icon(Icons.Default.DeleteOutline, null) },
+                            enabled = plates.size > 1,
+                            onClick = {
+                                actionsExpanded = false
+                                onRemove()
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -3686,10 +3924,10 @@ private fun WorkspaceMenu(
     }
     Box(modifier) {
         Surface(
-            color = Color.Black.copy(alpha = 0.68f),
-            contentColor = Color(0xFFF4F4EE),
-            shape = RoundedCornerShape(50),
-            modifier = Modifier.size(50.dp),
+            color = Color.Transparent,
+            contentColor = DuckyPalette.text,
+            shape = CircleShape,
+            modifier = Modifier.size(48.dp).glassSurface(DuckyRadius.control, DuckyPalette.glassControl),
         ) {
             IconButton(
                 onClick = { expanded = true },
@@ -3702,9 +3940,9 @@ private fun WorkspaceMenu(
                     importing || gcodeImporting || editingBusy ||
                     profileTransferDirection != null || exportingGcode
                 ) {
-                    CircularProgressIndicator(Modifier.size(22.dp), color = WorkspaceYellow, strokeWidth = 2.dp)
+                    CircularProgressIndicator(Modifier.size(22.dp), color = WorkspaceAccent, strokeWidth = 2.dp)
                 } else {
-                    Icon(Icons.Default.Menu, contentDescription = null)
+                    Icon(WorkspaceIcons.menu, contentDescription = null)
                 }
             }
         }
@@ -3835,27 +4073,88 @@ private fun WorkspaceMenu(
                     onAddShape()
                 },
             )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.export_model)) },
-                leadingIcon = { Icon(Icons.Default.SaveAlt, null) },
-                enabled = canExportModel && !importing && !editingBusy &&
-                    !projectImporting && !projectExporting &&
-                    !slicing && !previewLoading,
-                onClick = {
-                    expanded = false
-                    onExportModel()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.export_selected_stl)) },
-                leadingIcon = { Icon(Icons.Default.SaveAlt, null) },
-                enabled = canExportSelectedStl && !importing && !editingBusy &&
-                    !projectImporting && !projectExporting && !slicing && !previewLoading,
-                onClick = {
-                    expanded = false
-                    onExportSelectedStl()
-                },
-            )
+            if (canArrange) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.arrange_objects)) },
+                    leadingIcon = { Icon(Icons.Default.GridView, null) },
+                    enabled = !editingBusy && !slicing && !previewLoading,
+                    onClick = {
+                        expanded = false
+                        onArrange()
+                    },
+                )
+            }
+            if (canExportModel) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.export_model)) },
+                    leadingIcon = { Icon(Icons.Default.SaveAlt, null) },
+                    enabled = !importing && !editingBusy &&
+                        !projectImporting && !projectExporting &&
+                        !slicing && !previewLoading,
+                    onClick = {
+                        expanded = false
+                        onExportModel()
+                    },
+                )
+            }
+            if (canExportSelectedStl) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.export_selected_stl)) },
+                    leadingIcon = { Icon(Icons.Default.SaveAlt, null) },
+                    enabled = !importing && !editingBusy &&
+                        !projectImporting && !projectExporting && !slicing && !previewLoading,
+                    onClick = {
+                        expanded = false
+                        onExportSelectedStl()
+                    },
+                )
+            }
+            if (canExport || exportingGcode) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            if (exportCurrentFile != null) {
+                                stringResource(
+                                    R.string.exporting_gcode_files,
+                                    exportCurrentFile,
+                                    exportTotalFiles,
+                                )
+                            } else {
+                                stringResource(
+                                    when {
+                                        gcodeExportCancellationRequested -> R.string.canceling_gcode_export
+                                        exportingGcode -> R.string.cancel_gcode_export
+                                        else -> R.string.export_gcode
+                                    },
+                                )
+                            },
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(if (exportingGcode) Icons.Default.Close else Icons.Default.SaveAlt, null)
+                    },
+                    enabled = if (exportingGcode) {
+                        !gcodeExportCancellationRequested
+                    } else {
+                        canExport
+                    },
+                    onClick = {
+                        expanded = false
+                        if (exportingGcode) onCancelGcodeExport() else onExport()
+                    },
+                )
+            }
+            if (canExportAll) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.export_all_gcode)) },
+                    leadingIcon = { Icon(Icons.Default.Folder, null) },
+                    onClick = {
+                        expanded = false
+                        onExportAll()
+                    },
+                )
+            }
+            HorizontalDivider(color = DuckyPalette.hairline)
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.import_profiles)) },
                 leadingIcon = { Icon(Icons.Default.FileOpen, null) },
@@ -3883,58 +4182,6 @@ private fun WorkspaceMenu(
                     onShareProfiles()
                 },
             )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.arrange_objects)) },
-                leadingIcon = { Icon(Icons.Default.GridView, null) },
-                enabled = canArrange && !editingBusy && !slicing && !previewLoading,
-                onClick = {
-                    expanded = false
-                    onArrange()
-                },
-            )
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        if (exportCurrentFile != null) {
-                            stringResource(
-                                R.string.exporting_gcode_files,
-                                exportCurrentFile,
-                                exportTotalFiles,
-                            )
-                        } else {
-                            stringResource(
-                                when {
-                                    gcodeExportCancellationRequested -> R.string.canceling_gcode_export
-                                    exportingGcode -> R.string.cancel_gcode_export
-                                    else -> R.string.export_gcode
-                                },
-                            )
-                        },
-                    )
-                },
-                leadingIcon = {
-                    Icon(if (exportingGcode) Icons.Default.Close else Icons.Default.SaveAlt, null)
-                },
-                enabled = if (exportingGcode) {
-                    !gcodeExportCancellationRequested
-                } else {
-                    canExport
-                },
-                onClick = {
-                    expanded = false
-                    if (exportingGcode) onCancelGcodeExport() else onExport()
-                },
-            )
-            if (canExportAll) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.export_all_gcode)) },
-                    leadingIcon = { Icon(Icons.Default.Folder, null) },
-                    onClick = {
-                        expanded = false
-                        onExportAll()
-                    },
-                )
-            }
         }
     }
 }
@@ -3961,88 +4208,62 @@ private fun PreviewExportSplitButton(
         stringResource(R.string.exporting_gcode_files, current, exportTotalFiles)
     }
     Box(modifier) {
-        Column(horizontalAlignment = Alignment.End) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .width(48.dp)
-                        .height(50.dp)
-                        .clickable(
-                            enabled = canExport,
-                            onClickLabel = exportOptionsLabel,
-                            role = Role.Button,
-                            onClick = { expanded = true },
-                        ),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    Surface(
-                        color = Color.Black.copy(alpha = 0.68f),
-                        contentColor = Color(0xFFF4F4EE),
-                        shape = RoundedCornerShape(topStart = 50.dp, bottomStart = 50.dp),
-                        modifier = Modifier.width(34.dp).height(50.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Default.ArrowDropDown,
-                                contentDescription = exportOptionsLabel,
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.width(2.dp))
-                Surface(
-                    color = WorkspaceYellow,
-                    contentColor = WorkspaceBlack,
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier.size(50.dp),
-                ) {
-                    IconButton(
-                        enabled = if (exporting) !cancellationRequested else canExport,
-                        onClick = { if (exporting) onCancelExport() else onExport() },
-                        modifier = Modifier.semantics {
-                            exportProgressLabel?.let { stateDescription = it }
-                        },
-                    ) {
-                        if (exporting) {
-                            Box(contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(28.dp),
-                                    color = WorkspaceBlack,
-                                    strokeWidth = 2.dp,
-                                )
-                                Icon(
-                                    Icons.Default.Close,
-                                    contentDescription = stringResource(
-                                        if (cancellationRequested) {
-                                            R.string.canceling_gcode_export
-                                        } else {
-                                            R.string.cancel_gcode_export
-                                        },
-                                    ),
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        } else {
-                            Icon(
-                                Icons.Default.SaveAlt,
-                                contentDescription = stringResource(R.string.export_gcode),
-                            )
-                        }
-                    }
-                }
+        Row(
+            modifier = Modifier.glassSurface(DuckyRadius.control, DuckyPalette.glassControl),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(48.dp)
+                    .height(50.dp)
+                    .clickable(
+                        enabled = canExport,
+                        onClickLabel = exportOptionsLabel,
+                        role = Role.Button,
+                        onClick = { expanded = true },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Default.KeyboardArrowDown, contentDescription = exportOptionsLabel)
             }
-            exportProgressLabel?.let { progress ->
-                Surface(
-                    color = Color.Black.copy(alpha = 0.72f),
-                    contentColor = Color(0xFFF4F4EE),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.padding(top = 6.dp),
+            Surface(
+                color = WorkspaceAccent,
+                contentColor = OnWorkspaceAccent,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.size(50.dp),
+            ) {
+                IconButton(
+                    enabled = if (exporting) !cancellationRequested else canExport,
+                    onClick = { if (exporting) onCancelExport() else onExport() },
+                    modifier = Modifier.semantics {
+                        exportProgressLabel?.let { stateDescription = it }
+                    },
                 ) {
-                    Text(
-                        progress,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
+                    if (exporting) {
+                        Box(contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(28.dp),
+                                color = OnWorkspaceAccent,
+                                strokeWidth = 2.dp,
+                            )
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = stringResource(
+                                    if (cancellationRequested) {
+                                        R.string.canceling_gcode_export
+                                    } else {
+                                        R.string.cancel_gcode_export
+                                    },
+                                ),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    } else {
+                        Icon(
+                            Icons.Default.SaveAlt,
+                            contentDescription = stringResource(R.string.export_gcode),
+                        )
+                    }
                 }
             }
         }
@@ -4117,16 +4338,16 @@ private fun CameraPresetButton(
     val optionsLabel = stringResource(R.string.view_options)
     Box(modifier) {
         Surface(
-            color = Color.Black.copy(alpha = 0.68f),
-            contentColor = WorkspaceYellow,
-            shape = RoundedCornerShape(50),
-            modifier = Modifier.size(48.dp),
+            color = Color.Transparent,
+            contentColor = DuckyPalette.text,
+            shape = CircleShape,
+            modifier = Modifier.size(48.dp).glassSurface(DuckyRadius.control, DuckyPalette.glassControl),
         ) {
             IconButton(
                 onClick = { expanded = true },
                 modifier = Modifier.semantics { contentDescription = optionsLabel },
             ) {
-                Icon(Icons.Default.CenterFocusStrong, contentDescription = null)
+                Icon(WorkspaceIcons.camera, contentDescription = null)
             }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -4152,69 +4373,79 @@ private fun CameraPresetButton(
 private fun WorkspaceNavigation(
     selectedTab: WorkspaceTab,
     onSelected: (WorkspaceTab) -> Unit,
+    vertical: Boolean = false,
 ) {
+    val items = workspaceNavigationItems()
     val showLabels = showWorkspaceNavigationLabels(LocalDensity.current.fontScale)
-    NavigationBar(containerColor = Color(0xFF242522)) {
-        workspaceNavigationItems().forEach { (tab, icon, label) ->
-            val labelText = stringResource(label)
-            NavigationBarItem(
-                selected = selectedTab == tab,
-                onClick = { onSelected(tab) },
-                icon = {
-                    Icon(
-                        icon,
-                        contentDescription = if (showLabels) null else labelText,
-                    )
-                },
-                label = if (showLabels) {
-                    { Text(labelText, maxLines = 1) }
-                } else {
-                    null
-                },
-                alwaysShowLabel = showLabels,
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = WorkspaceBlack,
-                    selectedTextColor = WorkspaceYellow,
-                    indicatorColor = WorkspaceYellow,
-                    unselectedIconColor = Color(0xFFD0D1CB),
-                    unselectedTextColor = Color(0xFFD0D1CB),
-                ),
-            )
-        }
+    val index = items.indexOfFirst { it.first == selectedTab }.coerceAtLeast(0)
+    val position by animateFloatAsState(
+        targetValue = index.toFloat(),
+        animationSpec = spring(dampingRatio = 0.77f, stiffness = 540f),
+        label = "Workspace tab",
+    )
+    val outer = if (vertical) {
+        Modifier.fillMaxHeight().padding(start = 12.dp, end = 2.dp)
+    } else {
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 6.dp)
     }
-}
-
-@Composable
-private fun WorkspaceNavigationRail(
-    selectedTab: WorkspaceTab,
-    onSelected: (WorkspaceTab) -> Unit,
-) {
-    NavigationRail(containerColor = Color(0xFF242522)) {
-        Spacer(Modifier.height(72.dp))
-        workspaceNavigationItems().forEach { (tab, icon, label) ->
-            NavigationRailItem(
-                selected = selectedTab == tab,
-                onClick = { onSelected(tab) },
-                icon = { Icon(icon, contentDescription = null) },
-                label = { Text(stringResource(label), maxLines = 1) },
-                colors = NavigationRailItemDefaults.colors(
-                    selectedIconColor = WorkspaceBlack,
-                    selectedTextColor = WorkspaceYellow,
-                    indicatorColor = WorkspaceYellow,
-                    unselectedIconColor = Color(0xFFD0D1CB),
-                    unselectedTextColor = Color(0xFFD0D1CB),
-                ),
+    Box(outer, contentAlignment = Alignment.Center) {
+        val height = if (showLabels) 58.dp else 50.dp
+        val bounds = if (vertical) {
+            Modifier.width(82.dp).height(height * items.size + 10.dp)
+        } else {
+            Modifier.widthIn(max = 490.dp).fillMaxWidth().height(height + 10.dp)
+        }
+        BoxWithConstraints(bounds.glassPanel(navigation = true).padding(5.dp).selectableGroup()) {
+            val extent = if (vertical) maxHeight / items.size else maxWidth / items.size
+            val itemSize = if (vertical) Modifier.fillMaxWidth().height(extent)
+                else Modifier.fillMaxHeight().width(extent)
+            Box(
+                itemSize.offset {
+                    val delta = (position * extent.toPx()).roundToInt()
+                    if (vertical) IntOffset(0, delta) else IntOffset(delta, 0)
+                }.graphicsLayer {
+                    val stretch = 1f + 0.09f * abs(sin(position * PI)).toFloat()
+                    if (vertical) scaleY = stretch else scaleX = stretch
+                }.background(Color.White.copy(alpha = 0.86f), CircleShape),
             )
+            items.forEachIndexed { i, (tab, icon, label) ->
+                val active = selectedTab == tab
+                val text = stringResource(label)
+                val tint = if (active) WorkspaceAccent else DuckyPalette.text
+                val item = if (vertical) itemSize.offset(y = extent * i) else itemSize.offset(x = extent * i)
+                Column(
+                    modifier = item.clip(CircleShape).selectable(
+                        selected = active,
+                        onClick = { onSelected(tab) },
+                        role = Role.Tab,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(icon, if (showLabels) null else text, Modifier.size(24.dp), tint = tint)
+                    if (showLabels) {
+                        Text(
+                            text,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            color = tint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
 private fun workspaceNavigationItems() = listOf(
-    Triple(WorkspaceTab.SLICE, Icons.Default.Tune, R.string.tab_slice),
-    Triple(WorkspaceTab.PREVIEW, Icons.Default.Visibility, R.string.tab_preview),
-    Triple(WorkspaceTab.DEVICE, Icons.Default.Devices, R.string.tab_device),
-    Triple(WorkspaceTab.PROJECT, Icons.Default.Folder, R.string.tab_project),
-    Triple(WorkspaceTab.SETTINGS, Icons.Default.Settings, R.string.settings),
+    Triple(WorkspaceTab.SLICE, WorkspaceIcons.layers, R.string.tab_slice),
+    Triple(WorkspaceTab.PREVIEW, WorkspaceIcons.preview, R.string.tab_preview),
+    Triple(WorkspaceTab.DEVICE, WorkspaceIcons.printer, R.string.tab_device),
+    Triple(WorkspaceTab.PROJECT, WorkspaceIcons.folder, R.string.tab_project),
+    Triple(WorkspaceTab.SETTINGS, WorkspaceIcons.settings, R.string.settings),
 )
 
 @Composable
@@ -4272,6 +4503,8 @@ private fun BedScene(
     onMultiColorPaintPreview: (String, String, List<FacetPaintTarget>, Int?) -> Unit,
     onConnectedColorFill: (String, String, Int, Int?, Float) -> Unit,
     onMultiColorPaintCommitted: (String, String, MultiColorPaint, OrcaFacetAnnotation) -> Unit,
+    emptyPlate: Boolean,
+    onImport: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -4543,6 +4776,22 @@ private fun BedScene(
     val previewPaths = remember(preview) {
         Array(PreviewDepthBands) {
             arrayOfNulls<Path>(ToolpathStyles.size * GcodeLayerPreview.MAX_TOOL_COUNT)
+        }
+    }
+    val previewFrame = preview?.frame
+    val surface = preview?.surface?.takeIf { toolpathOpacity >= ToolpathMeshBuilder.EARLY_Z_OPACITY_THRESHOLD }
+    var overview by remember(surface, yaw, pitch, visibleToolpathRoles, previewColorMode, filamentColors, toolpathDepthContrast) {
+        mutableStateOf<ImageBitmap?>(null)
+    }
+    if (surface != null && previewFrame != null && !interactionActive && overview == null) {
+        LaunchedEffect(surface, yaw, pitch, visibleToolpathRoles, previewColorMode, filamentColors, toolpathDepthContrast) {
+            val byTool = previewColorMode == PreviewColorMode.FILAMENT
+            val colors = if (byTool) filamentColors else ToolpathStyles.map { it.color.toArgb() }
+            overview = withContext(Dispatchers.Default) {
+                surface.renderOverview(
+                    previewFrame, yaw, pitch, visibleToolpathRoles, colors, byTool, toolpathDepthContrast,
+                )
+            }
         }
     }
     val movingPreviewPlan = remember(preview, effectivePreviewDetail, visibleToolpathRoles) {
@@ -5298,15 +5547,22 @@ private fun BedScene(
         ) {
         val yawRadians = yaw / 180f * PI.toFloat()
         val pitchRadians = pitch / 180f * PI.toFloat()
-        val sceneScale = min(size.width * 0.64f, size.height * 0.72f) / max(bedSizeX, bedSizeY) * zoom
-        val sceneCenter = Offset(size.width / 2f + pan.x, size.height * 0.48f + pan.y)
+        val sceneScale = if (previewFrame != null) {
+            min(size.width * 0.86f, size.height * 0.54f) / previewFrame.span * zoom
+        } else {
+            min(size.width * 0.64f, size.height * 0.72f) / max(bedSizeX, bedSizeY) * zoom
+        }
+        val sceneCenter = Offset(size.width / 2f + pan.x, size.height * (if (previewFrame != null) 0.45f else 0.48f) + pan.y)
+        val focusX = previewFrame?.x?.minus(bedOriginX) ?: (bedSizeX / 2f)
+        val focusY = previewFrame?.y?.minus(bedOriginY) ?: (bedSizeY / 2f)
+        val focusZ = previewFrame?.z ?: 0f
 
         fun project(x: Float, y: Float, z: Float = 0f): Offset {
-            val dx = x - bedSizeX / 2f
-            val dy = y - bedSizeY / 2f
+            val dx = x - focusX
+            val dy = y - focusY
             val rotatedX = dx * cos(yawRadians) - dy * sin(yawRadians)
             val rotatedY = dx * sin(yawRadians) + dy * cos(yawRadians)
-            val screenY = rotatedY * sin(pitchRadians) - z * cos(pitchRadians)
+            val screenY = rotatedY * sin(pitchRadians) - (z - focusZ) * cos(pitchRadians)
             return Offset(
                 x = sceneCenter.x + rotatedX * sceneScale,
                 y = sceneCenter.y + screenY * sceneScale,
@@ -5332,7 +5588,7 @@ private fun BedScene(
                 style = Stroke(3.dp.toPx()),
             )
             drawCircle(
-                color = WorkspaceYellow.copy(alpha = 0.96f),
+                color = WorkspaceAccent.copy(alpha = 0.96f),
                 radius = radius,
                 center = center,
                 style = Stroke(1.5.dp.toPx()),
@@ -5360,24 +5616,24 @@ private fun BedScene(
             )
             layout.handles.forEach { handle ->
                 val color = when (handle.axis) {
-                    TransformGizmoAxis.X -> Color(0xFFFF5A5F)
-                    TransformGizmoAxis.Y -> Color(0xFF55D98A)
-                    TransformGizmoAxis.Z -> Color(0xFF55A7FF)
+                    TransformGizmoAxis.X -> Color(0xFFF54553)
+                    TransformGizmoAxis.Y -> Color(0xFF0AC57A)
+                    TransformGizmoAxis.Z -> Color(0xFF087AFF)
                 }
                 drawLine(
-                    color = Color.Black.copy(alpha = 0.86f),
+                    color = Color.White.copy(alpha = 0.9f),
                     start = handle.start,
                     end = handle.end,
-                    strokeWidth = 7.dp.toPx(),
+                    strokeWidth = 5.dp.toPx(),
                 )
                 drawLine(
                     color = color,
                     start = handle.start,
                     end = handle.end,
-                    strokeWidth = 3.5.dp.toPx(),
+                    strokeWidth = 2.5.dp.toPx(),
                 )
                 drawCircle(
-                    color = Color.Black.copy(alpha = 0.9f),
+                    color = Color.White,
                     radius = 10.dp.toPx(),
                     center = handle.end,
                 )
@@ -5398,11 +5654,11 @@ private fun BedScene(
                 }
             }
             drawCircle(
-                color = Color.Black.copy(alpha = 0.9f),
+                color = Color.White,
                 radius = 9.dp.toPx(),
                 center = layout.anchor,
             )
-            drawCircle(color = WorkspaceYellow, radius = 5.5.dp.toPx(), center = layout.anchor)
+            drawCircle(color = WorkspaceAccent, radius = 5.5.dp.toPx(), center = layout.anchor)
         }
 
         if (useDepthTestedPrepare) {
@@ -5433,7 +5689,7 @@ private fun BedScene(
                     val bounds = Rect(left, top, right, bottom)
                     nextBounds[projectObject.id] = bounds
                     if (projectObject.id == selectedObjectId) {
-                        val color = WorkspaceYellow.copy(alpha = 0.82f)
+                        val color = WorkspaceAccent.copy(alpha = 0.82f)
                         val width = 1.5.dp.toPx()
                         drawLine(color, bounds.topLeft, bounds.topRight, width)
                         drawLine(color, bounds.topRight, bounds.bottomRight, width)
@@ -5460,19 +5716,19 @@ private fun BedScene(
                         val selected = index == selectedBrimPointIndex
                         val radius = max(7.dp.toPx(), brimPoint.radiusMm * sceneScale)
                         drawCircle(
-                            color = WorkspaceYellow.copy(alpha = if (selected) 0.28f else 0.16f),
+                            color = WorkspaceAccent.copy(alpha = if (selected) 0.28f else 0.16f),
                             radius = radius,
                             center = center,
                         )
                         drawCircle(
-                            color = if (selected) WorkspaceYellow else Color(0xFFF4F4EE),
+                            color = if (selected) WorkspaceAccent else DuckyPalette.text,
                             radius = radius,
                             center = center,
                             style = Stroke(if (selected) 2.dp.toPx() else 1.dp.toPx()),
                         )
                         drawCircle(Color.Black.copy(alpha = 0.9f), 6.dp.toPx(), center)
                         drawCircle(
-                            if (world[2] <= 0.05f) WorkspaceYellow else Color(0xFFFF6B6B),
+                            if (world[2] <= 0.05f) WorkspaceAccent else Color(0xFFFF6B6B),
                             3.5.dp.toPx(),
                             center,
                         )
@@ -5494,7 +5750,7 @@ private fun BedScene(
                         strokeWidth = 4.5.dp.toPx(),
                     )
                     drawLine(
-                        color = WorkspaceYellow,
+                        color = WorkspaceAccent,
                         start = projectedPoints[0],
                         end = projectedPoints[1],
                         strokeWidth = 2.dp.toPx(),
@@ -5503,7 +5759,7 @@ private fun BedScene(
                 projectedPoints.forEachIndexed { index, point ->
                     drawCircle(Color.Black.copy(alpha = 0.88f), 7.dp.toPx(), point)
                     drawCircle(
-                        if (index == 0) WorkspaceYellow else Color(0xFFF4F4EE),
+                        if (index == 0) WorkspaceAccent else DuckyPalette.text,
                         4.dp.toPx(),
                         point,
                     )
@@ -5523,20 +5779,38 @@ private fun BedScene(
             }
             close()
         }
-        drawPath(
-            bed,
-            color = if (preview == null) Color(0xFF343732) else Color(0xFF2D302D).copy(alpha = 0.7f),
-        )
+        if (emptyPlate) {
+            val bounds = bed.getBounds()
+            for (step in 1..10) {
+                translate(top = (step + 4).dp.toPx()) {
+                    drawPath(bed, Color(0x032868B2), style = Stroke((step * 2).dp.toPx()))
+                }
+            }
+            translate(top = 4.dp.toPx()) {
+                drawPath(bed, Color(0x315394D6))
+                drawPath(bed, Color(0x5684ABDC), style = Stroke(1.dp.toPx()))
+            }
+            drawPath(
+                bed,
+                Brush.linearGradient(
+                    listOf(Color(0xE6FFFFFF), Color(0xA6E9F6FF), Color(0xC6B5D8FF)),
+                    bounds.topLeft, bounds.bottomRight,
+                ),
+            )
+        } else {
+            drawPath(bed, DuckyPalette.bed)
+        }
+        val gridColor = if (emptyPlate) Color(0x385C95CC) else DuckyPalette.grid
 
         val gridStep = if (max(bedSizeX, bedSizeY) <= 230f) 20f else 30f
         var gridX = 0f
         while (gridX <= bedSizeX) {
             verticalBedSegments(gridX, effectiveBedPolygon).forEach { (start, end) ->
                 drawLine(
-                    if (preview == null) Color(0xFF555950) else Color(0xFF70746B).copy(alpha = 0.45f),
+                    gridColor,
                     project(gridX, start),
                     project(gridX, end),
-                    1.dp.toPx(),
+                    0.65.dp.toPx(),
                 )
             }
             gridX += gridStep
@@ -5545,18 +5819,18 @@ private fun BedScene(
         while (gridY <= bedSizeY) {
             horizontalBedSegments(gridY, effectiveBedPolygon).forEach { (start, end) ->
                 drawLine(
-                    if (preview == null) Color(0xFF555950) else Color(0xFF70746B).copy(alpha = 0.45f),
+                    gridColor,
                     project(start, gridY),
                     project(end, gridY),
-                    1.dp.toPx(),
+                    0.65.dp.toPx(),
                 )
             }
             gridY += gridStep
         }
         drawPath(
             bed,
-            color = if (preview == null) WorkspaceYellow.copy(alpha = 0.75f) else Color(0xFF9A9D94),
-            style = Stroke(2.dp.toPx()),
+            color = if (emptyPlate) Color.White else DuckyPalette.rim,
+            style = Stroke(1.dp.toPx()),
         )
         if (bedExcludeAreaIsValid(bedExcludeArea, bedSizeX, bedSizeY) && bedExcludeArea.size >= 6) {
             val excluded = Path().apply {
@@ -5644,6 +5918,17 @@ private fun BedScene(
                             style = Stroke(width = coreWidth),
                         )
                     }
+                }
+            }
+            if (previewFrame != null && zoom <= 2.1f) {
+                overview?.let { bitmap ->
+                    val side = (previewFrame.span * sceneScale).roundToInt().coerceAtLeast(1)
+                    drawImage(
+                        bitmap,
+                        dstOffset = IntOffset(sceneCenter.x.roundToInt() - side / 2, sceneCenter.y.roundToInt() - side / 2),
+                        dstSize = IntSize(side, side),
+                        alpha = toolpathOpacity,
+                    )
                 }
             }
         } else if (projectObjects.isNotEmpty()) {
@@ -5885,19 +6170,19 @@ private fun BedScene(
                         val selected = index == selectedBrimPointIndex
                         val radius = max(7.dp.toPx(), brimPoint.radiusMm * sceneScale)
                         drawCircle(
-                            color = WorkspaceYellow.copy(alpha = if (selected) 0.28f else 0.16f),
+                            color = WorkspaceAccent.copy(alpha = if (selected) 0.28f else 0.16f),
                             radius = radius,
                             center = center,
                         )
                         drawCircle(
-                            color = if (selected) WorkspaceYellow else Color(0xFFF4F4EE),
+                            color = if (selected) WorkspaceAccent else DuckyPalette.text,
                             radius = radius,
                             center = center,
                             style = Stroke(if (selected) 2.dp.toPx() else 1.dp.toPx()),
                         )
                         drawCircle(Color.Black.copy(alpha = 0.9f), 6.dp.toPx(), center)
                         drawCircle(
-                            if (world[2] <= 0.05f) WorkspaceYellow else Color(0xFFFF6B6B),
+                            if (world[2] <= 0.05f) WorkspaceAccent else Color(0xFFFF6B6B),
                             3.5.dp.toPx(),
                             center,
                         )
@@ -5916,7 +6201,7 @@ private fun BedScene(
                         strokeWidth = 4.5.dp.toPx(),
                     )
                     drawLine(
-                        color = WorkspaceYellow,
+                        color = WorkspaceAccent,
                         start = projectedPoints[0],
                         end = projectedPoints[1],
                         strokeWidth = 2.dp.toPx(),
@@ -5925,7 +6210,7 @@ private fun BedScene(
                 projectedPoints.forEachIndexed { index, point ->
                     drawCircle(Color.Black.copy(alpha = 0.88f), 7.dp.toPx(), point)
                     drawCircle(
-                        if (index == 0) WorkspaceYellow else Color(0xFFF4F4EE),
+                        if (index == 0) WorkspaceAccent else DuckyPalette.text,
                         4.dp.toPx(),
                         point,
                     )
@@ -5939,6 +6224,22 @@ private fun BedScene(
         }
         drawSelectedTransformGizmo()
         drawFacetBrushCursor()
+        }
+        // Only show the import shortcut on the untouched, empty isometric bed.
+        val initialView = cameraPoseForPreset(WorkspaceCameraPreset.ISOMETRIC)
+        if (emptyPlate && objectManipulationEnabled && !interactionActive &&
+            yaw == initialView.yawDegrees && pitch == initialView.elevationDegrees &&
+            pan == Offset.Zero && zoom == initialView.zoom
+        ) {
+            val label = stringResource(R.string.import_model)
+            Canvas(
+                Modifier.align(Alignment.Center)
+                    .size(124.dp)
+                    .aspectRatio(1f)
+                    .clip(RoundedCornerShape(50))
+                    .clickable(role = Role.Button, onClickLabel = label, onClick = onImport)
+                    .semantics { contentDescription = label },
+            ) { drawImportCube() }
         }
     }
 }
@@ -6107,7 +6408,10 @@ internal fun closestModelTrianglesAtPoints(
     }
 }
 
-private fun pointInsideTriangle(point: Offset, triangle: ModelScreenTriangle): Boolean {
+private fun pointInsideTriangle(
+    point: Offset,
+    triangle: ModelScreenTriangle,
+): Boolean {
     fun sign(first: Offset, second: Offset, third: Offset): Float =
         (first.x - third.x) * (second.y - third.y) -
             (second.x - third.x) * (first.y - third.y)
@@ -6394,10 +6698,13 @@ private fun BrimEarPalette(
     }
 
     Surface(
-        modifier = modifier.fillMaxWidth(0.96f).widthIn(max = 560.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = Color.Black.copy(alpha = 0.92f),
-        contentColor = Color(0xFFF4F4EE),
+        modifier = modifier
+            .fillMaxWidth(0.94f)
+            .widthIn(max = 540.dp)
+            .glassSurface(radius = DuckyRadius.control, tint = DuckyPalette.glassControl),
+        shape = RoundedCornerShape(DuckyRadius.control),
+        color = Color.Transparent,
+        contentColor = DuckyPalette.text,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -6411,13 +6718,13 @@ private fun BrimEarPalette(
                 )
                 Text(
                     stringResource(R.string.brim_point_count, points.points.size),
-                    color = Color(0xFFC8C9C2),
+                    color = DuckyPalette.textMuted,
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
             Text(
                 message ?: stringResource(R.string.brim_point_hint),
-                color = if (message == null) Color(0xFFC8C9C2) else Color(0xFFFFC66D),
+                color = if (message == null) DuckyPalette.textMuted else DuckyPalette.warning,
                 style = MaterialTheme.typography.bodySmall,
             )
             Row(
@@ -6433,8 +6740,8 @@ private fun BrimEarPalette(
                         stateDescription = stringResourceAddModeState
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (addMode) WorkspaceYellow else Color(0xFF3A3B37),
-                        contentColor = if (addMode) WorkspaceBlack else Color(0xFFF4F4EE),
+                        containerColor = if (addMode) WorkspaceAccent else DuckyPalette.raised,
+                        contentColor = if (addMode) OnWorkspaceAccent else DuckyPalette.text,
                     ),
                 ) {
                     Icon(Icons.Default.AddBox, contentDescription = null)
@@ -6483,12 +6790,12 @@ private fun BrimEarPalette(
                     Icon(
                         Icons.Default.DeleteOutline,
                         stringResource(R.string.brim_remove_point),
-                        tint = Color(0xFFFF8A80),
+                        tint = DuckyPalette.error,
                     )
                 }
             }
             if (selectedPoint != null) {
-                Slider(
+                DuckySlider(
                     value = selectedPoint.radiusMm,
                     onValueChange = { value ->
                         val index = requireNotNull(selectedIndex)
@@ -6508,10 +6815,6 @@ private fun BrimEarPalette(
                         contentDescription = stringResourceBrimRadius
                         stateDescription = stringResourceBrimRadiusValue
                     },
-                    colors = SliderDefaults.colors(
-                        thumbColor = WorkspaceYellow,
-                        activeTrackColor = WorkspaceYellow,
-                    ),
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -6546,8 +6849,8 @@ private fun BrimEarPalette(
                     onClick = onApply,
                     modifier = Modifier.weight(0.7f).heightIn(min = 52.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = WorkspaceYellow,
-                        contentColor = WorkspaceBlack,
+                        containerColor = WorkspaceAccent,
+                        contentColor = OnWorkspaceAccent,
                     ),
                 ) {
                     Text(stringResource(R.string.apply_changes))
@@ -6567,10 +6870,12 @@ private fun MeasurePalette(
     val measurement = points.takeIf { it.size == 2 }
         ?.let { measurementBetween(it[0], it[1]) }
     Surface(
-        modifier = modifier.widthIn(max = 560.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = Color.Black.copy(alpha = 0.9f),
-        contentColor = Color(0xFFF4F4EE),
+        modifier = modifier
+            .widthIn(max = 540.dp)
+            .glassSurface(radius = DuckyRadius.control, tint = DuckyPalette.glassControl),
+        shape = RoundedCornerShape(DuckyRadius.control),
+        color = Color.Transparent,
+        contentColor = DuckyPalette.text,
     ) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             Row(
@@ -6588,7 +6893,7 @@ private fun MeasurePalette(
                     Text(stringResource(R.string.measure_clear))
                 }
                 TextButton(onClick = onDone) {
-                    Text(stringResource(R.string.done), color = WorkspaceYellow)
+                    Text(stringResource(R.string.done), color = WorkspaceAccent)
                 }
             }
             when {
@@ -6596,7 +6901,7 @@ private fun MeasurePalette(
                     Text(
                         stringResource(R.string.measure_distance, measurement.distanceMm),
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                        color = WorkspaceYellow,
+                        color = WorkspaceAccent,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
@@ -6608,20 +6913,20 @@ private fun MeasurePalette(
                             measurement.deltaZmm,
                         ),
                         modifier = Modifier.padding(horizontal = 8.dp),
-                        color = Color(0xFFC8C9C2),
+                        color = DuckyPalette.textMuted,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
                 points.size == 1 -> Text(
                     stringResource(R.string.measure_second_point),
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    color = Color(0xFFC8C9C2),
+                    color = DuckyPalette.textMuted,
                     style = MaterialTheme.typography.bodySmall,
                 )
                 else -> Text(
                     stringResource(R.string.measure_hint),
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    color = Color(0xFFC8C9C2),
+                    color = DuckyPalette.textMuted,
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -6635,10 +6940,12 @@ private fun LayOnFacePalette(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.widthIn(max = 560.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = Color.Black.copy(alpha = 0.9f),
-        contentColor = Color(0xFFF4F4EE),
+        modifier = modifier
+            .widthIn(max = 540.dp)
+            .glassSurface(radius = DuckyRadius.control, tint = DuckyPalette.glassControl),
+        shape = RoundedCornerShape(DuckyRadius.control),
+        color = Color.Transparent,
+        contentColor = DuckyPalette.text,
     ) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             Row(
@@ -6653,13 +6960,13 @@ private fun LayOnFacePalette(
                     fontWeight = FontWeight.SemiBold,
                 )
                 TextButton(onClick = onDone) {
-                    Text(stringResource(R.string.cancel), color = WorkspaceYellow)
+                    Text(stringResource(R.string.cancel), color = WorkspaceAccent)
                 }
             }
             Text(
                 stringResource(R.string.lay_on_face_hint),
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -6676,10 +6983,12 @@ private fun SupportPaintPalette(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.widthIn(max = 560.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = Color.Black.copy(alpha = 0.88f),
-        contentColor = Color(0xFFF4F4EE),
+        modifier = modifier
+            .widthIn(max = 540.dp)
+            .glassSurface(radius = DuckyRadius.control, tint = DuckyPalette.glassControl),
+        shape = RoundedCornerShape(DuckyRadius.control),
+        color = Color.Transparent,
+        contentColor = DuckyPalette.text,
     ) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -6690,28 +6999,28 @@ private fun SupportPaintPalette(
                         colors = ButtonDefaults.textButtonColors(
                             containerColor = if (selectedTool == tool) {
                                 when (tool) {
-                                    SupportPaintTool.ENFORCE -> Color(0xFF296A50)
-                                    SupportPaintTool.BLOCK -> Color(0xFF793D3D)
-                                    SupportPaintTool.ERASE -> Color(0xFF555752)
+                                    SupportPaintTool.ENFORCE -> Color(0xFFC6F1DE)
+                                    SupportPaintTool.BLOCK -> Color(0xFFFFD4D6)
+                                    SupportPaintTool.ERASE -> DuckyPalette.raised
                                 }
                             } else {
                                 Color.Transparent
                             },
-                            contentColor = Color(0xFFF4F4EE),
+                            contentColor = DuckyPalette.text,
                         ),
                     ) {
                         Text(stringResource(tool.label), maxLines = 1)
                     }
                 }
                 TextButton(onClick = onDone) {
-                    Text(stringResource(R.string.done), color = WorkspaceYellow)
+                    Text(stringResource(R.string.done), color = WorkspaceAccent)
                 }
             }
             FacetBrushSizeControl(brushRadiusDp, onBrushRadiusChanged)
             Text(
                 stringResource(R.string.support_paint_hint),
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -6728,10 +7037,12 @@ private fun SeamPaintPalette(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.widthIn(max = 560.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = Color.Black.copy(alpha = 0.88f),
-        contentColor = Color(0xFFF4F4EE),
+        modifier = modifier
+            .widthIn(max = 540.dp)
+            .glassSurface(radius = DuckyRadius.control, tint = DuckyPalette.glassControl),
+        shape = RoundedCornerShape(DuckyRadius.control),
+        color = Color.Transparent,
+        contentColor = DuckyPalette.text,
     ) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -6742,28 +7053,28 @@ private fun SeamPaintPalette(
                         colors = ButtonDefaults.textButtonColors(
                             containerColor = if (selectedTool == tool) {
                                 when (tool) {
-                                    SeamPaintTool.ENFORCE -> Color(0xFF205B70)
-                                    SeamPaintTool.BLOCK -> Color(0xFF75451D)
-                                    SeamPaintTool.ERASE -> Color(0xFF555752)
+                                    SeamPaintTool.ENFORCE -> Color(0xFFC4E9FA)
+                                    SeamPaintTool.BLOCK -> Color(0xFFFFE0BD)
+                                    SeamPaintTool.ERASE -> DuckyPalette.raised
                                 }
                             } else {
                                 Color.Transparent
                             },
-                            contentColor = Color(0xFFF4F4EE),
+                            contentColor = DuckyPalette.text,
                         ),
                     ) {
                         Text(stringResource(tool.label), maxLines = 1)
                     }
                 }
                 TextButton(onClick = onDone) {
-                    Text(stringResource(R.string.done), color = WorkspaceYellow)
+                    Text(stringResource(R.string.done), color = WorkspaceAccent)
                 }
             }
             FacetBrushSizeControl(brushRadiusDp, onBrushRadiusChanged)
             Text(
                 stringResource(R.string.seam_paint_hint),
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -6789,10 +7100,12 @@ private fun MultiColorPaintPalette(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.widthIn(max = 560.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = Color.Black.copy(alpha = 0.9f),
-        contentColor = Color(0xFFF4F4EE),
+        modifier = modifier
+            .widthIn(max = 540.dp)
+            .glassSurface(radius = DuckyRadius.control, tint = DuckyPalette.glassControl),
+        shape = RoundedCornerShape(DuckyRadius.control),
+        color = Color.Transparent,
+        contentColor = DuckyPalette.text,
     ) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             Row(
@@ -6805,7 +7118,7 @@ private fun MultiColorPaintPalette(
                     fontWeight = FontWeight.SemiBold,
                 )
                 TextButton(onClick = onDone) {
-                    Text(stringResource(R.string.done), color = WorkspaceYellow)
+                    Text(stringResource(R.string.done), color = WorkspaceAccent)
                 }
             }
             Row(
@@ -6827,7 +7140,7 @@ private fun MultiColorPaintPalette(
                             } else {
                                 Color.Transparent
                             },
-                            contentColor = Color(0xFFF4F4EE),
+                            contentColor = DuckyPalette.text,
                         ),
                     ) {
                         Surface(
@@ -6849,9 +7162,9 @@ private fun MultiColorPaintPalette(
                     onClick = { onSlotSelected(null) },
                     modifier = Modifier.semantics { selected = selectedSlot == null },
                     colors = ButtonDefaults.textButtonColors(
-                        containerColor = if (selectedSlot == null) Color(0xFF555752)
+                        containerColor = if (selectedSlot == null) DuckyPalette.raised
                         else Color.Transparent,
-                        contentColor = Color(0xFFF4F4EE),
+                        contentColor = DuckyPalette.text,
                     ),
                 ) {
                     Text(stringResource(R.string.color_paint_erase))
@@ -6859,9 +7172,9 @@ private fun MultiColorPaintPalette(
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val toolColors = FilterChipDefaults.filterChipColors(
-                    labelColor = Color(0xFFF4F4EE),
-                    selectedContainerColor = WorkspaceYellow,
-                    selectedLabelColor = Color.Black,
+                    labelColor = DuckyPalette.text,
+                    selectedContainerColor = WorkspaceAccent,
+                    selectedLabelColor = DuckyPalette.onAccent,
                 )
                 FilterChip(
                     selected = !wholeFacet && !connectedFill,
@@ -6882,7 +7195,7 @@ private fun MultiColorPaintPalette(
                     label = { Text(stringResource(R.string.paint_tool_connected)) },
                 )
             }
-            TextButton(onClick = onHeightRanges) { Text(stringResource(R.string.height_range_modifiers), color = WorkspaceYellow) }
+            TextButton(onClick = onHeightRanges) { Text(stringResource(R.string.height_range_modifiers), color = WorkspaceAccent) }
             if (connectedFill) {
                 SettingSlider(
                     label = stringResource(R.string.paint_fill_angle),
@@ -6900,7 +7213,7 @@ private fun MultiColorPaintPalette(
                     else -> R.string.color_paint_hint
                 }),
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -6925,9 +7238,9 @@ private fun FacetBrushSizeControl(
             Icons.Default.Brush,
             contentDescription = null,
             modifier = Modifier.size(16.dp),
-            tint = Color(0xFFC8C9C2),
+            tint = DuckyPalette.textMuted,
         )
-        Slider(
+        DuckySlider(
             value = radiusDp,
             onValueChange = {
                 onRadiusChanged(it.coerceIn(FACET_BRUSH_MIN_RADIUS_DP, FACET_BRUSH_MAX_RADIUS_DP))
@@ -6956,23 +7269,19 @@ private fun FacetBrushSizeControl(
                     }
                 }
                 .focusable(),
-            colors = duckySliderColors(),
         )
         Icon(
             Icons.Default.Brush,
             contentDescription = null,
             modifier = Modifier.size(26.dp),
-            tint = WorkspaceYellow,
+            tint = WorkspaceAccent,
         )
     }
 }
 
 @Composable
 private fun ObjectToolRail(
-    canUndo: Boolean,
-    canRedo: Boolean,
-    onUndo: () -> Unit,
-    onRedo: () -> Unit,
+    history: (@Composable () -> Unit)?,
     canDuplicate: Boolean,
     onDuplicate: () -> Unit,
     transformGizmoMode: TransformGizmoMode,
@@ -6987,114 +7296,137 @@ private fun ObjectToolRail(
     canPaintColor: Boolean,
     onMultiColorPaint: () -> Unit,
     onSupportPaint: () -> Unit,
+    onVariableLayerHeight: () -> Unit,
     onMore: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val activeTransformMode = stringResource(R.string.active_transform_mode)
-    Surface(
-        modifier = modifier.fillMaxWidth(0.96f).widthIn(max = 560.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = Color.Black.copy(alpha = 0.82f),
-        contentColor = Color(0xFFF4F4EE),
+    var expanded by remember { mutableStateOf(false) }
+    Row(
+        modifier = modifier
+            .padding(horizontal = 12.dp)
+            .widthIn(max = if (history == null) 296.dp else 390.dp)
+            .fillMaxWidth()
+            .glassSurface(DuckyRadius.control, DuckyPalette.glassControl)
+            .padding(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
-            Row(
+        if (history != null) {
+            history()
+            Spacer(Modifier.width(1.dp).height(20.dp).background(DuckyPalette.hairline))
+        }
+        ModelTool(
+            icon = Icons.Default.OpenWith,
+            label = R.string.move_object,
+            description = R.string.model_placement,
+            enabled = !editingBusy,
+            active = transformGizmoMode == TransformGizmoMode.MOVE,
+            modifier = Modifier.weight(1f),
+            onClick = { onTransformGizmoModeChanged(TransformGizmoMode.MOVE) },
+        )
+        ModelTool(
+            icon = Icons.Default.AspectRatio,
+            label = R.string.scale,
+            enabled = !editingBusy,
+            active = transformGizmoMode == TransformGizmoMode.SCALE,
+            modifier = Modifier.weight(1f),
+            onClick = { onTransformGizmoModeChanged(TransformGizmoMode.SCALE) },
+        )
+        ModelTool(
+            icon = Icons.Default.AutoFixHigh,
+            label = R.string.auto_lay,
+            enabled = canAutoLay && !editingBusy,
+            busy = autoLaying,
+            modifier = Modifier.weight(1f),
+            onClick = onAutoLay,
+        )
+        ModelTool(
+            icon = WorkspaceIcons.adjust,
+            label = R.string.edit_model,
+            enabled = !editingBusy,
+            modifier = Modifier.weight(1f),
+            onClick = onMore,
+        )
+        Box(Modifier.weight(1f)) {
+            ModelTool(
+                icon = Icons.Default.MoreHoriz,
+                label = R.string.more_settings,
+                enabled = !editingBusy,
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                IconButton(onClick = onUndo, enabled = canUndo && !editingBusy) {
-                    Icon(Icons.AutoMirrored.Filled.Undo, stringResource(R.string.undo))
-                }
-                IconButton(onClick = onRedo, enabled = canRedo && !editingBusy) {
-                    Icon(Icons.AutoMirrored.Filled.Redo, stringResource(R.string.redo))
-                }
-                IconButton(
-                    onClick = { onTransformGizmoModeChanged(TransformGizmoMode.MOVE) },
-                    enabled = !editingBusy,
-                    modifier = Modifier.semantics {
-                        selected = transformGizmoMode == TransformGizmoMode.MOVE
-                        if (transformGizmoMode == TransformGizmoMode.MOVE) {
-                            stateDescription = activeTransformMode
-                        }
-                    },
-                ) {
-                    Icon(
-                        Icons.Default.OpenWith,
-                        stringResource(R.string.model_placement),
-                        tint = if (transformGizmoMode == TransformGizmoMode.MOVE) {
-                            WorkspaceYellow
-                        } else {
-                            Color(0xFFF4F4EE)
+                onClick = { expanded = true },
+            )
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                @Composable
+                fun action(icon: ImageVector, label: Int, enabled: Boolean = true, onClick: () -> Unit) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(label)) },
+                        leadingIcon = { Icon(icon, null) },
+                        enabled = enabled && !editingBusy,
+                        onClick = {
+                            expanded = false
+                            onClick()
                         },
                     )
                 }
-                IconButton(
-                    onClick = { onTransformGizmoModeChanged(TransformGizmoMode.SCALE) },
-                    enabled = !editingBusy,
-                    modifier = Modifier.semantics {
-                        selected = transformGizmoMode == TransformGizmoMode.SCALE
-                        if (transformGizmoMode == TransformGizmoMode.SCALE) {
-                            stateDescription = activeTransformMode
-                        }
-                    },
-                ) {
-                    Icon(
-                        Icons.Default.AspectRatio,
-                        stringResource(R.string.scale),
-                        tint = if (transformGizmoMode == TransformGizmoMode.SCALE) {
-                            WorkspaceYellow
-                        } else {
-                            Color(0xFFF4F4EE)
-                        },
-                    )
-                }
-                IconButton(onClick = onAutoLay, enabled = canAutoLay && !editingBusy) {
-                    if (autoLaying) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Default.AutoFixHigh, stringResource(R.string.auto_lay))
-                    }
-                }
-                IconButton(onClick = onLayOnFace, enabled = !editingBusy) {
-                    Icon(Icons.Default.VerticalAlignBottom, stringResource(R.string.lay_on_face))
-                }
+                action(Icons.Default.VerticalAlignBottom, R.string.lay_on_face, onClick = onLayOnFace)
+                action(Icons.Default.Straighten, R.string.measure_model, onClick = onMeasure)
+                action(Icons.Default.Layers, R.string.variable_layer_height, onClick = onVariableLayerHeight)
+                action(Icons.Default.Brush, R.string.paint_support, onClick = onSupportPaint)
+                action(Icons.Default.AddBox, R.string.manual_brim_ears, onClick = onBrimEars)
+                action(Icons.Default.Palette, R.string.paint_color, canPaintColor, onMultiColorPaint)
+                HorizontalDivider()
+                action(Icons.Default.ContentCopy, R.string.duplicate_object, canDuplicate, onDuplicate)
+                action(Icons.Default.DeleteOutline, R.string.remove_model, onClick = onRemove)
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                IconButton(onClick = onMeasure, enabled = !editingBusy) {
-                    Icon(Icons.Default.Straighten, stringResource(R.string.measure_model))
-                }
-                IconButton(onClick = onDuplicate, enabled = canDuplicate && !editingBusy) {
-                    Icon(Icons.Default.ContentCopy, stringResource(R.string.duplicate_object))
-                }
-                IconButton(onClick = onMore, enabled = !editingBusy) {
-                    Icon(Icons.Default.Tune, stringResource(R.string.more_settings))
-                }
-                IconButton(onClick = onSupportPaint, enabled = !editingBusy) {
-                    Icon(Icons.Default.Brush, stringResource(R.string.paint_support))
-                }
-                IconButton(onClick = onBrimEars, enabled = !editingBusy) {
-                    Icon(Icons.Default.AddBox, stringResource(R.string.manual_brim_ears))
-                }
-                IconButton(
-                    onClick = onMultiColorPaint,
-                    enabled = canPaintColor && !editingBusy,
-                ) {
-                    Icon(Icons.Default.Palette, stringResource(R.string.paint_color))
-                }
-                IconButton(onClick = onRemove, enabled = !editingBusy) {
-                    Icon(
-                        Icons.Default.DeleteOutline,
-                        stringResource(R.string.remove_model),
-                        tint = Color(0xFFFF8A80),
-                    )
-                }
+        }
+    }
+}
+
+@Composable
+private fun ModelTool(
+    icon: ImageVector,
+    label: Int,
+    enabled: Boolean,
+    modifier: Modifier,
+    description: Int = label,
+    active: Boolean? = null,
+    busy: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val state = stringResource(R.string.active_transform_mode)
+    val tint = when {
+        !enabled -> DuckyPalette.text.copy(alpha = 0.42f)
+        active == true -> WorkspaceAccent
+        else -> DuckyPalette.text
+    }
+    Column(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(if (active == true) WorkspaceAccent.copy(alpha = 0.11f) else Color.Transparent)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics {
+                if (active != null) selected = active
+                if (active == true) stateDescription = state
             }
+            .heightIn(min = 48.dp)
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+    ) {
+        if (busy) {
+            CircularProgressIndicator(Modifier.size(21.dp), strokeWidth = 2.dp)
+        } else {
+            Icon(icon, stringResource(description), Modifier.size(21.dp), tint = tint)
+        }
+        if (busy) {
+            Text(
+                stringResource(label),
+                style = MaterialTheme.typography.labelSmall,
+                color = tint,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -7102,7 +7434,10 @@ private fun ObjectToolRail(
 @Composable
 private fun SliceSheet(
     draftScope: String,
-    modelDimensions: List<Float>?,
+    hasModel: Boolean,
+    compactProfiles: Boolean,
+    onImport: () -> Unit,
+    onAddShape: () -> Unit,
     options: SliceOptions,
     catalog: ProfileCatalog,
     bundledCatalogUnavailable: Boolean,
@@ -7118,14 +7453,12 @@ private fun SliceSheet(
     batchProgress: PlateSliceBatchProgress?,
     sliceAllAvailable: Boolean,
     error: String?,
-    notice: String?,
     onSlice: () -> Unit,
     onSliceAll: () -> Unit,
     onCancelSlice: () -> Unit,
     onCancelProjectEdit: () -> Unit,
     onOptionsChanged: (SliceOptions) -> Unit,
     onSavePrinter: (String, SliceOptions) -> Unit,
-    completedSave: ProfileEditorSaveApplied? = null,
     onSaveFilament: (String, SliceOptions, Int) -> Unit,
     onSaveSlicing: (String, SliceOptions) -> Unit,
     onUpdatePrinter: (String, SliceOptions) -> Unit,
@@ -7138,12 +7471,17 @@ private fun SliceSheet(
     onDeleteFilament: (String) -> Unit,
     onDeleteSlicing: (String) -> Unit,
     modifier: Modifier = Modifier,
+    completedSave: ProfileEditorSaveApplied? = null,
 ) {
     var profileEditorVisible by remember { mutableStateOf(false) }
     val inlineEditing = LocalDockedProfileEditor.current && profileEditorVisible
-    WorkspaceCard(modifier, scrollable = !inlineEditing) {
+    val floating = compactProfiles && !LocalDockedProfileEditor.current && error == null &&
+        !slicing && !projectEditActive && !bundledCatalogUnavailable
+    WorkspaceCard(modifier, scrollable = !inlineEditing, floating = floating) {
         ProfileSettings(
             draftScope = draftScope,
+            compact = compactProfiles,
+            floating = floating,
             options = options,
             catalog = catalog,
             bundledCatalogUnavailable = bundledCatalogUnavailable,
@@ -7166,24 +7504,12 @@ private fun SliceSheet(
             onDeleteSlicing = onDeleteSlicing,
         )
         if (inlineEditing) return@WorkspaceCard
-        if (modelDimensions != null) {
-            Text(
-                modelDimensions.joinToString(" × ") {
-                    String.format(Locale.getDefault(), "%.1f", it)
-                } + " mm",
-                color = Color(0xFFC8C9C2),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        } else {
-            Text(stringResource(R.string.import_from_menu), color = Color(0xFFC8C9C2))
-        }
-        if (error != null) Text(error, color = Color(0xFFFF8A80))
-        if (notice != null) Text(notice, color = WorkspaceYellow)
+        if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
         if (projectEditActive) {
             Text(stringResource(R.string.editing_model), fontWeight = FontWeight.SemiBold)
             LinearProgressIndicator(
                 modifier = Modifier.fillMaxWidth(),
-                color = WorkspaceYellow,
+                color = WorkspaceAccent,
             )
             TextButton(
                 onClick = onCancelProjectEdit,
@@ -7218,7 +7544,7 @@ private fun SliceSheet(
             LinearProgressIndicator(
                 progress = { progress / 100f },
                 modifier = Modifier.fillMaxWidth(),
-                color = WorkspaceYellow,
+                color = WorkspaceAccent,
             )
             TextButton(
                 onClick = onCancelSlice,
@@ -7232,15 +7558,20 @@ private fun SliceSheet(
                 )
             }
         }
-        if (modelDimensions != null) {
+        if (slicing || projectEditActive) return@WorkspaceCard
+        val enabled = !importing && !previewLoading
+        val actionColors = ButtonDefaults.buttonColors(
+            containerColor = Color.Transparent,
+            contentColor = OnWorkspaceAccent,
+        )
+        if (hasModel) {
             Button(
                 onClick = onSlice,
-                enabled = !slicing && !importing && !previewLoading,
-                modifier = Modifier.fillMaxWidth(),
-                colors = primaryButtonColors(),
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).primaryGlass(enabled),
+                shape = CircleShape,
+                colors = actionColors,
             ) {
-                Icon(Icons.Default.Layers, null)
-                Spacer(Modifier.width(7.dp))
                 Text(stringResource(R.string.slice_model), fontWeight = FontWeight.Bold)
             }
             if (sliceAllAvailable) {
@@ -7252,6 +7583,42 @@ private fun SliceSheet(
                     Icon(Icons.Default.GridView, null)
                     Spacer(Modifier.width(7.dp))
                     Text(stringResource(R.string.slice_all_plates), fontWeight = FontWeight.Bold)
+                }
+            }
+        } else {
+            val stack = LocalDensity.current.fontScale > 1.25f
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                maxItemsInEachRow = if (stack) 1 else 2,
+            ) {
+                Button(
+                    onClick = onImport,
+                    enabled = enabled,
+                    modifier = Modifier.weight(1.25f).heightIn(min = 52.dp).primaryGlass(enabled),
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(8.dp),
+                    colors = actionColors,
+                ) {
+                    Icon(Icons.Default.Add, null, Modifier.size(22.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.import_model), fontWeight = FontWeight.Bold)
+                }
+                Button(
+                    onClick = onAddShape,
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (floating) DuckyPalette.glassControl else DuckyPalette.raised,
+                        contentColor = DuckyPalette.text,
+                    ),
+                ) {
+                    Icon(WorkspaceIcons.shape, null, Modifier.size(21.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.add_shape))
                 }
             }
         }
@@ -7267,7 +7634,9 @@ private fun PreviewSheet(
     preview: GcodeLayerPreview?,
     stale: Boolean,
     loading: Boolean,
-    error: String?,
+    failed: Boolean,
+    onCloseGcode: () -> Unit,
+    onShowAllRoles: () -> Unit,
     expanded: Boolean,
     onExpandedChanged: (Boolean) -> Unit,
     toolpathOpacity: Float,
@@ -7298,14 +7667,15 @@ private fun PreviewSheet(
 ) {
     Card(
         modifier = modifier
-            .padding(12.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .widthIn(max = 620.dp)
             .fillMaxWidth()
-            .widthIn(max = 620.dp),
+            .glassPanel(),
         colors = CardDefaults.cardColors(
-            containerColor = WorkspacePanel,
-            contentColor = Color(0xFFF4F4EE),
+            containerColor = Color.Transparent,
+            contentColor = DuckyPalette.text,
         ),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(DuckyRadius.panel),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -7325,13 +7695,19 @@ private fun PreviewSheet(
                 return@Column
             }
             if (importedDisplayName != null) {
-                Text(
-                    text = importedDisplayName,
-                    color = Color(0xFFD0D1CB),
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = importedDisplayName,
+                        modifier = Modifier.weight(1f),
+                        color = DuckyPalette.textMuted,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    TextButton(onClick = onCloseGcode, enabled = !loading) {
+                        Text(stringResource(R.string.close_gcode))
+                    }
+                }
             }
             PreviewSummaryHeader(
                 summary = summary,
@@ -7339,21 +7715,82 @@ private fun PreviewSheet(
                 loading = loading,
                 onToggle = { onExpandedChanged(!expanded) },
             )
+            if (!expanded && !stale) {
+                if (preview == null && loading) {
+                    Text(stringResource(R.string.loading_preview), color = DuckyPalette.textMuted)
+                } else if (preview != null) {
+                    PreviewLayerPicker(preview, loading, imported, onLayerRangeSelected)
+                }
+            }
             if (stale) {
                 Text(
                     stringResource(R.string.preview_changes_pending),
-                    color = Color(0xFFFFCC4D),
+                    color = DuckyPalette.warning,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            if (SliceWarningCode.NOZZLE_HARDNESS in outcome?.warnings.orEmpty()) {
+            if (preview != null && !stale && !loading && !failed) {
+                val hidden = visibleToolpathRoles.none { preview.roleSegmentCounts.getOrNull(it)?.let { n -> n > 0 } == true }
+                if (preview.segments.isEmpty() && preview.surface == null) {
+                    Text(stringResource(R.string.preview_empty_layer), color = DuckyPalette.warning)
+                } else if (visibleToolpathRoles.isEmpty() || (hidden && preview.surface == null)) {
+                    TextButton(onClick = onShowAllRoles) {
+                        Text(stringResource(R.string.preview_restore_paths))
+                    }
+                }
+            }
+            val warnings = if (stale) emptySet() else outcome?.warnings.orEmpty()
+            val correction = outcome?.topCorrection?.takeIf { !stale && it.layerIndex in 1 until outcome.layers }
+            if (correction != null) {
+                val target = correction.layerIndex
+                val inspecting = preview?.startLayer == target && preview.endLayer == target
+                TextButton(
+                    onClick = {
+                        if (inspecting) onLayerRangeSelected(0, Int.MAX_VALUE)
+                        else onLayerRangeSelected(target, target)
+                    },
+                    enabled = !loading,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        stringResource(
+                            if (inspecting) R.string.top_correction_back else R.string.top_correction_show,
+                            target + 1, correction.maxDropMicrons, correction.strokes,
+                        ),
+                    )
+                }
+            }
+            val nonPlanarMessage = when {
+                SliceWarningCode.NONPLANAR_APPLIED in warnings -> R.string.nonplanar_applied
+                SliceWarningCode.NONPLANAR_SKIPPED in warnings -> R.string.nonplanar_skipped
+                else -> null
+            }
+            if (nonPlanarMessage != null) {
+                Text(
+                    stringResource(nonPlanarMessage),
+                    color = DuckyPalette.warning,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            if (SliceWarningCode.NOZZLE_HARDNESS in warnings) {
                 Text(
                     stringResource(R.string.nozzle_hardness_warning),
-                    color = Color(0xFFFFCC4D),
+                    color = DuckyPalette.warning,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            if (error != null) Text(error, color = Color(0xFFFF8A80))
+            if (failed && !loading) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.preview_error),
+                        color = DuckyPalette.error,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { onLayerRangeSelected(0, 0) }) {
+                        Text(stringResource(R.string.preview_retry_first))
+                    }
+                }
+            }
             if (expanded) {
                 Column(
                     modifier = Modifier
@@ -7361,11 +7798,11 @@ private fun PreviewSheet(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (loading || preview == null) {
+                    if (loading) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(
                                 Modifier.size(22.dp),
-                                color = WorkspaceYellow,
+                                color = WorkspaceAccent,
                                 strokeWidth = 2.dp,
                             )
                             Spacer(Modifier.width(10.dp))
@@ -7440,7 +7877,7 @@ private fun PreviewSummaryHeader(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         color = Color.Transparent,
-        contentColor = Color(0xFFF4F4EE),
+        contentColor = DuckyPalette.text,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
@@ -7451,7 +7888,7 @@ private fun PreviewSummaryHeader(
                 Icons.Default.Schedule,
                 contentDescription = stringResource(R.string.estimated_print_time),
                 modifier = Modifier.size(18.dp),
-                tint = WorkspaceYellow,
+                tint = WorkspaceAccent,
             )
             Text(
                 durationText,
@@ -7464,27 +7901,27 @@ private fun PreviewSummaryHeader(
                 Icons.Default.Straighten,
                 contentDescription = stringResource(R.string.filament_usage),
                 modifier = Modifier.size(18.dp),
-                tint = WorkspaceYellow,
+                tint = WorkspaceAccent,
             )
             Text(
                 filamentText,
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = Color(0xFFE2E3DD),
+                color = DuckyPalette.text,
                 style = MaterialTheme.typography.labelLarge,
             )
             if (loading) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(18.dp),
-                    color = WorkspaceYellow,
+                    color = WorkspaceAccent,
                     strokeWidth = 2.dp,
                 )
             }
             Icon(
                 imageVector = if (expanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
                 contentDescription = toggleDescription,
-                tint = Color(0xFFE2E3DD),
+                tint = DuckyPalette.text,
             )
         }
     }
@@ -7566,8 +8003,8 @@ internal fun PreviewControls(
                         onClick = { onPreviewColorModeChanged(mode) },
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         shape = RoundedCornerShape(14.dp),
-                        color = if (selected) WorkspaceYellow else Color(0xFF383936),
-                        contentColor = if (selected) WorkspaceBlack else Color(0xFFE2E3DD),
+                        color = if (selected) WorkspaceAccent else DuckyPalette.raised,
+                        contentColor = if (selected) OnWorkspaceAccent else DuckyPalette.text,
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(label, fontWeight = FontWeight.SemiBold)
@@ -7588,7 +8025,7 @@ internal fun PreviewControls(
             )
             Text(
                 stringResource(R.string.z_range, preview.minZMm, preview.maxZMm),
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
             )
         }
         if (preview.layerCount > 1) {
@@ -7700,8 +8137,8 @@ internal fun PreviewControls(
                 (selectedPause != null || layerPauseEvents.values.size < LayerPauseEvents.MAX_EVENTS),
             modifier = Modifier.fillMaxWidth(),
             colors = if (selectedPause == null) primaryButtonColors() else ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF464743),
-                contentColor = Color(0xFFF4F4EE),
+                containerColor = DuckyPalette.raised,
+                contentColor = DuckyPalette.text,
             ),
         ) {
             Icon(
@@ -7729,8 +8166,8 @@ internal fun PreviewControls(
                         layerFilamentChanges.values.size < LayerFilamentChanges.MAX_EVENTS),
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF353631),
-                    contentColor = Color(0xFFF4F4EE),
+                    containerColor = DuckyPalette.raised,
+                    contentColor = DuckyPalette.text,
                 ),
             ) {
                 Icon(Icons.Default.Palette, null)
@@ -7750,7 +8187,7 @@ internal fun PreviewControls(
         } else if (layerFilamentChanges.values.isNotEmpty()) {
             Text(
                 stringResource(R.string.layer_filament_change_unavailable),
-                color = Color(0xFFFFCC4D),
+                color = DuckyPalette.warning,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -7769,8 +8206,8 @@ internal fun PreviewControls(
                     layerCustomGCodeEvents.values.size < LayerCustomGCodeEvents.MAX_EVENTS),
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF353631),
-                contentColor = Color(0xFFF4F4EE),
+                containerColor = DuckyPalette.raised,
+                contentColor = DuckyPalette.text,
             ),
         ) {
             Icon(Icons.Default.Edit, null)
@@ -7790,7 +8227,7 @@ internal fun PreviewControls(
         if (layerPauseEvents.values.isNotEmpty()) {
             Text(
                 stringResource(R.string.saved_layer_pauses, layerPauseEvents.values.size),
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
                 style = MaterialTheme.typography.bodySmall,
             )
             layerPauseEvents.values.forEach { event ->
@@ -7805,7 +8242,7 @@ internal fun PreviewControls(
                     Text(
                         stringResource(R.string.layer_pause_height, event.printZMm),
                         modifier = Modifier.weight(1f),
-                        color = Color(0xFFF4F4EE),
+                        color = DuckyPalette.text,
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     IconButton(
@@ -7825,7 +8262,7 @@ internal fun PreviewControls(
                     R.string.saved_layer_filament_changes,
                     layerFilamentChanges.values.size,
                 ),
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
                 style = MaterialTheme.typography.bodySmall,
             )
             layerFilamentChanges.values.forEach { change ->
@@ -7850,7 +8287,7 @@ internal fun PreviewControls(
                             change.filamentSlot + 1,
                         ),
                         modifier = Modifier.weight(1f),
-                        color = Color(0xFFF4F4EE),
+                        color = DuckyPalette.text,
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     IconButton(
@@ -7870,7 +8307,7 @@ internal fun PreviewControls(
                     R.string.saved_layer_custom_gcodes,
                     layerCustomGCodeEvents.values.size,
                 ),
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
                 style = MaterialTheme.typography.bodySmall,
             )
             layerCustomGCodeEvents.values.forEach { event ->
@@ -7885,7 +8322,7 @@ internal fun PreviewControls(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             stringResource(R.string.layer_custom_gcode_height, event.printZMm),
-                            color = Color(0xFFF4F4EE),
+                            color = DuckyPalette.text,
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Text(
@@ -7894,7 +8331,7 @@ internal fun PreviewControls(
                             } else {
                                 event.gcode.lineSequence().first()
                             },
-                            color = Color(0xFFAAABA6),
+                            color = DuckyPalette.textMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodySmall,
@@ -7920,7 +8357,7 @@ internal fun PreviewControls(
                     fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.labelLarge,
                 )
-                Slider(
+                DuckySlider(
                     value = toolpathOpacity,
                     onValueChange = onToolpathOpacityChanged,
                     modifier = Modifier.semantics {
@@ -7928,7 +8365,6 @@ internal fun PreviewControls(
                         stateDescription = toolpathVisibilityState
                     },
                     valueRange = 0.3f..1f,
-                    colors = duckySliderColors(),
                 )
             }
             Column(Modifier.weight(1f)) {
@@ -7940,7 +8376,7 @@ internal fun PreviewControls(
                     fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.labelLarge,
                 )
-                Slider(
+                DuckySlider(
                     value = toolpathDepthContrast,
                     onValueChange = onToolpathDepthContrastChanged,
                     modifier = Modifier.semantics {
@@ -7948,7 +8384,6 @@ internal fun PreviewControls(
                         stateDescription = toolpathDepthState
                     },
                     valueRange = 0f..1f,
-                    colors = duckySliderColors(),
                 )
             }
         }
@@ -7980,7 +8415,7 @@ internal fun PreviewControls(
                                 Text(
                                     stringResource(R.string.preview_filament_number, tool + 1),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = Color(0xFFE2E3DD),
+                                    color = DuckyPalette.text,
                                 )
                             }
                         }
@@ -8023,7 +8458,7 @@ internal fun PreviewControls(
                         Text(
                             stringResource(style.label),
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (visible) Color(0xFFE2E3DD) else Color(0xFF858681),
+                            color = if (visible) DuckyPalette.text else DuckyPalette.textMuted,
                         )
                     }
                 }
@@ -8053,7 +8488,7 @@ internal fun PreviewControls(
                             Text(
                                 stringResource(R.string.preview_filament_number, slot + 1),
                                 modifier = Modifier.weight(1f),
-                                color = Color(0xFFF4F4EE),
+                                color = DuckyPalette.text,
                             )
                             if (layerFilamentChanges.changeAt(printZMm)?.filamentSlot == slot) {
                                 Text(
@@ -8199,24 +8634,28 @@ private fun ProjectSheet(
         Text(
             stringResource(R.string.tab_project),
             modifier = Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
         )
         Text(
-            if (objects.isEmpty()) stringResource(R.string.no_model)
-            else stringResource(R.string.object_count, objects.size),
-            color = Color(0xFFC8C9C2),
+            when (objects.size) {
+                0 -> stringResource(R.string.no_model)
+                1 -> stringResource(R.string.single_object)
+                else -> stringResource(R.string.object_count, objects.size)
+            },
+            color = DuckyPalette.textMuted,
         )
         linkedProjectName?.let { name ->
             Text(
                 stringResource(R.string.linked_project_file, name),
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (linkedProjectDirty) {
                 Text(
                     stringResource(R.string.linked_project_unsaved),
-                    color = WorkspaceYellow,
+                    color = WorkspaceAccent,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -8241,8 +8680,8 @@ private fun ProjectSheet(
                             }
                         },
                         enabled = !busy && !importing && !exporting,
-                        color = Color(0xFF343531),
-                        contentColor = Color(0xFFF4F4EE),
+                        color = DuckyPalette.raised,
+                        contentColor = DuckyPalette.text,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f),
                     ) {
@@ -8301,11 +8740,11 @@ private fun ProjectSheet(
                 Surface(
                     onClick = { onObjectSelected(projectObject.id) },
                     color = if (selected) {
-                        WorkspaceYellow.copy(alpha = 0.18f)
+                        WorkspaceAccent.copy(alpha = 0.18f)
                     } else {
                         Color.Transparent
                     },
-                    contentColor = if (selected) WorkspaceYellow else Color(0xFFE2E3DD),
+                    contentColor = if (selected) WorkspaceAccent else DuckyPalette.text,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f),
                 ) {
@@ -8380,7 +8819,7 @@ private fun ProjectSheet(
                                 Icon(
                                     Icons.Default.DeleteOutline,
                                     contentDescription = null,
-                                    tint = Color(0xFFFF8A80),
+                                    tint = DuckyPalette.error,
                                 )
                             },
                             onClick = {
@@ -8394,14 +8833,14 @@ private fun ProjectSheet(
         }
         Text(
             if (outcome == null) stringResource(R.string.no_gcode) else stringResource(R.string.gcode_ready),
-            color = if (outcome == null) Color(0xFFC8C9C2) else WorkspaceYellow,
+            color = if (outcome == null) DuckyPalette.textMuted else WorkspaceAccent,
         )
         Button(
             onClick = { confirmNewProject = true },
             enabled = replacementConfirmationRequired && !busy && !importing && !exporting,
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF454640),
-                contentColor = Color(0xFFF4F4EE),
+                containerColor = DuckyPalette.raised,
+                contentColor = DuckyPalette.text,
             ),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -8409,9 +8848,9 @@ private fun ProjectSheet(
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.new_project))
         }
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Button(
                 onClick = {
@@ -8423,15 +8862,15 @@ private fun ProjectSheet(
                 },
                 enabled = if (importing) !cancellationRequested else !busy && !exporting,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF454640),
-                    contentColor = Color(0xFFF4F4EE),
+                    containerColor = DuckyPalette.raised,
+                    contentColor = DuckyPalette.text,
                 ),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
                 if (importing) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(20.dp),
-                        color = Color(0xFFF4F4EE),
+                        color = DuckyPalette.text,
                         strokeWidth = 2.dp,
                     )
                 } else {
@@ -8448,7 +8887,7 @@ private fun ProjectSheet(
                     ),
                 )
             }
-            Row(Modifier.weight(1f)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Button(
                     onClick = {
                         if (exporting) onCancelProjectExport() else onSaveProject(false)
@@ -8456,12 +8895,12 @@ private fun ProjectSheet(
                     enabled = if (exporting) !cancellationRequested else !busy && !importing,
                     colors = primaryButtonColors(),
                     shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 ) {
                     if (exporting) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
-                            color = WorkspaceBlack,
+                            color = OnWorkspaceAccent,
                             strokeWidth = 2.dp,
                         )
                     } else {
@@ -8485,7 +8924,7 @@ private fun ProjectSheet(
                         colors = primaryButtonColors(),
                         shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
                         contentPadding = PaddingValues(horizontal = 8.dp),
-                        modifier = Modifier.widthIn(min = 48.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(Icons.Default.ExpandMore, stringResource(R.string.project_save_options))
                     }
@@ -8621,8 +9060,8 @@ private fun ProjectSheet(
                                     copyObjectId = null
                                     onCopyObjectToPlate(copyTarget.id, plate.id)
                                 },
-                                color = Color(0xFF343531),
-                                contentColor = Color(0xFFF4F4EE),
+                                color = DuckyPalette.raised,
+                                contentColor = DuckyPalette.text,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
@@ -8662,8 +9101,8 @@ private fun ProjectSheet(
                                     moveObjectId = null
                                     onMoveObjectToPlate(moveTarget.id, plate.id)
                                 },
-                                color = Color(0xFF343531),
-                                contentColor = Color(0xFFF4F4EE),
+                                color = DuckyPalette.raised,
+                                contentColor = DuckyPalette.text,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
@@ -8750,25 +9189,27 @@ internal fun ProjectReplacementDialog(
 private fun WorkspaceCard(
     modifier: Modifier,
     scrollable: Boolean = true,
+    floating: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
         modifier = modifier
             .then(if (scrollable) Modifier else Modifier.fillMaxHeight())
-            .padding(12.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .widthIn(max = 620.dp)
             .fillMaxWidth()
-            .widthIn(max = 620.dp),
+            .then(if (floating) Modifier else Modifier.glassPanel()),
         colors = CardDefaults.cardColors(
-            containerColor = WorkspacePanel,
-            contentColor = Color(0xFFF4F4EE),
+            containerColor = Color.Transparent,
+            contentColor = DuckyPalette.text,
         ),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(if (floating) 0.dp else DuckyRadius.panel),
     ) {
         Column(
             modifier = Modifier
-                .padding(16.dp)
+                .padding(horizontal = if (floating) 4.dp else 18.dp, vertical = if (floating) 6.dp else 16.dp)
                 .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier.fillMaxHeight()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             content = content,
         )
     }
@@ -8776,15 +9217,15 @@ private fun WorkspaceCard(
 
 @Composable
 private fun primaryButtonColors() = ButtonDefaults.buttonColors(
-    containerColor = WorkspaceYellow,
-    contentColor = WorkspaceBlack,
+    containerColor = WorkspaceAccent,
+    contentColor = OnWorkspaceAccent,
 )
 
 @Composable
 internal fun duckySliderColors() = SliderDefaults.colors(
-    thumbColor = WorkspaceYellow,
-    activeTrackColor = WorkspaceYellow,
-    inactiveTrackColor = Color(0xFF555950),
+    thumbColor = WorkspaceAccent,
+    activeTrackColor = WorkspaceAccent,
+    inactiveTrackColor = DuckyPalette.track,
     activeTickColor = Color.Transparent,
     inactiveTickColor = Color.Transparent,
 )

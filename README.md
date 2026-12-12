@@ -23,11 +23,12 @@ jobs, previewing layers, and exporting G-code directly on your device.
 
 ## Features
 
-- On-device slicing and G-code preview
+- On-device slicing with a lightweight G-code surface overview and single-layer inspection
+- Experimental non-planar finishing on shallow top surfaces
 - Printer, filament, and slicing profiles
 - Multi-object projects, automatic arrangement, and support painting
 - Touch-first phone and tablet interface
-- Optional OctoPrint and Klipper/Moonraker connections
+- Optional OctoPrint and Klipper/Moonraker connections with read-only printer setup
 - 22 app languages, with English as the default
 
 ## Printer support
@@ -38,6 +39,35 @@ Snapmaker U1 family (0.2/0.4/0.6/0.8 mm nozzles) plus a generic Cartesian
 printer, with Generic PLA as the initial filament; other printers are selected from the bundled catalog or added by
 importing an OrcaSlicer profile bundle. This is an ARM64, Android 8+ build, so
 only `arm64-v8a` devices are supported.
+
+From a saved connection in **Printer**, read the printer settings, check the
+proposed dimensions and apply them to the active project. Setup supports
+rectangular single-extruder printers. OctoPrint supplies the current profile,
+including its origin. Choose the firmware explicitly. Klipper axis limits can
+include parking travel, so verify the usable size and the lower-left origin.
+Check temperatures, motion limits and start/end scripts before printing.
+The setup request never writes to the printer or imports macros.
+
+## Inspecting a slice
+
+**3D** shows an approximation from extruded G-code, including a bounded
+surface for large models. **First** and **Section** load a single layer for
+closer inspection. The slider reloads on release. Use the expanded panel to
+filter paths by feature or filament and inspect a layer range.
+
+For experimental top finishing, select one model, open **… → Variable layer
+height** and enable **Non-planar tops**. The setting stays in the local draft.
+Supported strokes are marked in the G-code and the suggested file name starts
+with `NP-`. The preview shows the corrected path count and maximum height
+change. Tap the layer number next to the correction to inspect that cross
+section, then tap again to return to 3D. The editor flags incompatible
+settings and the preview reports when the original paths were kept. See the
+[runtime notes](docs/NATIVE_RUNTIME.md#experimental-non-planar-top-finishing)
+for limits and clearance considerations.
+
+When previewing an imported G-code file, use **Close G-code** to return to
+the project before exporting or sending a project slice. An empty layer and
+paths hidden by display filters have separate messages.
 
 ## Install
 

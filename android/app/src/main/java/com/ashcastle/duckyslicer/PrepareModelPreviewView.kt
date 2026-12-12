@@ -626,7 +626,7 @@ internal class PrepareModelSurfaceView(
     init {
         ensureRenderThread()
         surfaceTextureListener = this
-        isOpaque = true
+        isOpaque = false
     }
 
     fun submit(
@@ -749,11 +749,7 @@ internal class PrepareModelSurfaceView(
     }
 
     override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
-        logicalSurfaceWidth = this.width.coerceAtLeast(1)
-        logicalSurfaceHeight = this.height.coerceAtLeast(1)
-        renderer.setLogicalViewportSize(logicalSurfaceWidth, logicalSurfaceHeight)
-        appliedBufferSize = null
-        applyRenderBufferSize()
+        updateSurfaceSize(this.width, this.height)
     }
 
     override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
@@ -773,11 +769,18 @@ internal class PrepareModelSurfaceView(
 
     override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
         super.onSizeChanged(width, height, oldWidth, oldHeight)
+        updateSurfaceSize(width, height)
+    }
+
+    private fun updateSurfaceSize(width: Int, height: Int) {
         logicalSurfaceWidth = width.coerceAtLeast(1)
         logicalSurfaceHeight = height.coerceAtLeast(1)
         renderer.setLogicalViewportSize(logicalSurfaceWidth, logicalSurfaceHeight)
         appliedBufferSize = null
         applyRenderBufferSize()
+        // A layout change can resize the texture without submitting a new model or camera.
+        // Queue a frame after the EGL resize so it stays aligned with the Compose handles.
+        if (!memoryPressureActive) requestTextureRender()
     }
 
     private fun releasePrepareMemory() {
@@ -1146,7 +1149,7 @@ internal class PrepareModelRenderer(
         frameReadyReported = false
         unavailable = false
         releaseGpuGeometryForMemoryPressure()
-        GLES30.glClearColor(0.098f, 0.102f, 0.094f, 1f)
+        GLES30.glClearColor(0f, 0f, 0f, 0f)
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         GLES30.glDepthFunc(GLES30.GL_LEQUAL)
         program = createProgramSafely(PREPARE_VERTEX_SHADER, PREPARE_FRAGMENT_SHADER)
@@ -1490,25 +1493,25 @@ internal class PrepareModelRenderer(
             bedFillBuffer,
             geometry.bedFill.size / PREPARE_VERTEX_FLOATS,
             GLES30.GL_TRIANGLES,
-            0.204f,
-            0.216f,
-            0.196f,
+            DuckyPalette.bed.red,
+            DuckyPalette.bed.green,
+            DuckyPalette.bed.blue,
         )
         drawBuffer(
             bedGridBuffer,
             geometry.bedGrid.size / PREPARE_VERTEX_FLOATS,
             GLES30.GL_LINES,
-            0.333f,
-            0.349f,
-            0.314f,
+            DuckyPalette.grid.red,
+            DuckyPalette.grid.green,
+            DuckyPalette.grid.blue,
         )
         drawBuffer(
             bedOutlineBuffer,
             geometry.bedOutline.size / PREPARE_VERTEX_FLOATS,
             GLES30.GL_LINE_LOOP,
-            0.965f,
-            0.788f,
-            0.271f,
+            DuckyPalette.rim.red,
+            DuckyPalette.rim.green,
+            DuckyPalette.rim.blue,
         )
         drawBuffer(
             bedExcludeOutlineBuffer,

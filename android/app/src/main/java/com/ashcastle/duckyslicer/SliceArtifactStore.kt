@@ -44,6 +44,22 @@ internal class SliceArtifactStore(
         check(usableSpace() >= minimumFreeBytes) { "Not enough free space for slicing" }
     }
 
+    /** The original remains intact on cancellation, a size limit, or an unsupported command. */
+    fun rewriteNativeOutput(source: File, rewrite: (File, File) -> Boolean): Boolean {
+        val original = source.canonicalFile
+        require(original in nativeOutputs && original.isFile)
+        if (original.length() !in 1..maximumOutputBytes || usableSpace() < minimumFreeBytes + original.length()) {
+            return false
+        }
+        val candidate = File.createTempFile(".top-", ".tmp", outputRoot)
+        try {
+            if (!rewrite(original, candidate) || candidate.length() !in 1..maximumOutputBytes) return false
+            return move(candidate, original)
+        } finally {
+            candidate.delete()
+        }
+    }
+
     fun persist(source: File): File {
         requirePolicy()
         val canonicalSource = source.canonicalFile
@@ -254,7 +270,8 @@ internal class SliceArtifactStore(
         const val MAXIMUM_RETAINED_BYTES = 1L * 1_024 * 1_024 * 1_024
         const val MINIMUM_FREE_BYTES = 512L * 1_024 * 1_024
         const val EMERGENCY_FREE_BYTES = 64L * 1_024 * 1_024
-        const val MAXIMUM_RETAINED_OUTPUTS = 8
+        // One complete batch must fit by count. The byte and free-space limits still apply.
+        const val MAXIMUM_RETAINED_OUTPUTS = MAX_PROJECT_PLATES
         private const val COPY_BUFFER_BYTES = 64 * 1_024
     }
 }

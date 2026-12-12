@@ -112,6 +112,7 @@ internal object SlicerProcessClient {
         orcaSupportAnnotationFiles: List<File?> = List(transformedModels.size) { null },
         orcaSeamAnnotationFiles: List<File?> = List(transformedModels.size) { null },
         orcaMultiColorAnnotationFiles: List<File?> = List(transformedModels.size) { null },
+        nonPlanarTop: Boolean = false,
         layerPauseEvents: LayerPauseEvents = LayerPauseEvents(),
         layerFilamentChanges: LayerFilamentChanges = LayerFilamentChanges(),
         layerCustomGCodeEvents: LayerCustomGCodeEvents = LayerCustomGCodeEvents(),
@@ -143,6 +144,7 @@ internal object SlicerProcessClient {
         cancellationRequested,
         null,
         onProgress,
+        nonPlanarTop,
     )
 
     internal fun sliceWithOutputLimitForTest(
@@ -972,6 +974,7 @@ internal object SlicerProcessClient {
         cancellationRequested: () -> Boolean,
         maximumGcodeBytesForTest: Int?,
         onProgress: (Int) -> Unit,
+        nonPlanarTop: Boolean = false,
     ): SliceOutcome {
         check(Looper.myLooper() != Looper.getMainLooper()) {
             "Slicing must run outside the application main thread"
@@ -1135,6 +1138,7 @@ internal object SlicerProcessClient {
                 ArrayList(customGCodes),
             )
             putString(SlicerProcessContract.KEY_OPTIONS, optionsText)
+            putBoolean(SlicerProcessContract.KEY_NONPLANAR_TOP, nonPlanarTop)
             putString(SlicerProcessContract.KEY_INPUT_FILENAME_BASE, inputFilenameBase)
             putIntArray(SlicerProcessContract.KEY_OBJECT_VOLUME_COUNTS, objectVolumeCounts)
             putIntArray(SlicerProcessContract.KEY_FILAMENT_SLOTS, filamentSlots)
@@ -1511,6 +1515,7 @@ internal object SlicerProcessClient {
             warnings = parseSliceWarningCodes(
                 response.getStringArrayList(SlicerProcessContract.KEY_WARNING_CODES).orEmpty(),
             ),
+            topCorrection = response.topCorrection(),
         ).also {
             check(it.isRestorableFrom(context.filesDir)) { "Slicer result is invalid" }
         }
@@ -2324,6 +2329,7 @@ class SlicerProcessService : Service() {
                                 SlicerProcessContract.KEY_WARNING_CODES,
                             ).orEmpty(),
                         ),
+                        topCorrection = result.topCorrection(),
                     ),
                 )
             } else {
@@ -2738,6 +2744,7 @@ class SlicerProcessService : Service() {
                 options,
                 inputFilenameBase,
                 maximumGcodeBytes,
+                extras.getBoolean(SlicerProcessContract.KEY_NONPLANAR_TOP),
                 onProgress,
             ),
         )
@@ -3464,10 +3471,13 @@ class SlicerProcessService : Service() {
         options: SliceOptions,
         inputFilenameBase: String,
         maximumGcodeBytes: Int,
+        nonPlanarTop: Boolean,
         onProgress: (Int) -> Unit,
     ): SliceOutcome {
         artifactStore.prepareForSlice()
-        val runtime = createNativeRuntime(onProgress)
+        val runtime = createNativeRuntime { progress ->
+            onProgress(if (nonPlanarTop) progress * 9 / 10 else progress)
+        }
         return try {
             val mapping = loadNativeObjects(runtime, models, objectVolumeCounts)
             val volumeObjectIndices = mapping.objectIndices
@@ -3630,17 +3640,46 @@ class SlicerProcessService : Service() {
             require(result.estimatedFilamentGrams.isFinite() && result.estimatedFilamentGrams >= 0f) {
                 "Slicer returned an invalid filament estimate"
             }
+            val output = File(result.gcodePath)
+            val warnings = parseSliceWarningCodes(result.warningCodes.toList()).toMutableSet()
+            var correction: TopCorrection? = null
+            if (nonPlanarTop) {
+                val compatible = options.topFinishingConflict(
+                    models.size, layerPauseEvents, layerFilamentChanges, layerCustomGCodeEvents,
+                ) == null && output.length() <= 64L * 1024 * 1024
+                val applied = compatible && artifactStore.rewriteNativeOutput(output) { original, candidate ->
+                    val checkCanceled = {
+                        if (cancelledRequestId.get() != null) throw SlicingCancelledException()
+                    }
+                    val surface = TopSurfaceMap.read(models.single(), checkCanceled)
+                        ?: return@rewriteNativeOutput false
+                    val finisher = NonPlanarTop(
+                        surface,
+                        options.printerProfile.minLayerHeight.toDouble(),
+                        options.maxSpeedZ.toDouble(),
+                        options.nozzleDiameter.toDouble(),
+                    )
+                    val changed = finisher.rewrite(original, candidate, maximumGcodeBytes.toLong(), checkCanceled) {
+                        onProgress(90 + it)
+                    }
+                    if (changed) correction = finisher.correction
+                    changed
+                }
+                if (!applied) correction = null
+                warnings += if (applied) SliceWarningCode.NONPLANAR_APPLIED else SliceWarningCode.NONPLANAR_SKIPPED
+                onProgress(100)
+            }
             SliceOutcome(
-                output = artifactStore.persist(File(result.gcodePath)),
+                output = artifactStore.persist(output),
                 layers = result.totalLayers,
                 estimatedSeconds = result.estimatedTimeSeconds,
                 filamentMm = result.estimatedFilamentMm,
                 filamentGrams = result.estimatedFilamentGrams,
-                suggestedName = safeGcodeFileName(
-                    result.suggestedFilename,
-                    inputFilenameBase,
-                ),
-                warnings = parseSliceWarningCodes(result.warningCodes.toList()),
+                suggestedName = safeGcodeFileName(result.suggestedFilename, inputFilenameBase).let { name ->
+                    if (SliceWarningCode.NONPLANAR_APPLIED in warnings) safeGcodeFileName("NP-$name") else name
+                },
+                warnings = warnings,
+                topCorrection = correction?.takeIf { it.layerIndex in 1 until result.totalLayers },
             )
         } finally {
             runtime.clearModel()
@@ -4037,6 +4076,12 @@ class SlicerProcessService : Service() {
         putString(SlicerProcessContract.KEY_OUTPUT_PATH, outcome.output.absolutePath)
         putInt(SlicerProcessContract.KEY_LAYERS, outcome.layers)
         putFloat(SlicerProcessContract.KEY_ESTIMATED_SECONDS, outcome.estimatedSeconds)
+        outcome.topCorrection?.let {
+            putIntArray(
+                SlicerProcessContract.KEY_TOP_CORRECTION,
+                intArrayOf(it.layerIndex, it.maxDropMicrons, it.strokes),
+            )
+        }
         putFloat(SlicerProcessContract.KEY_FILAMENT_MM, outcome.filamentMm)
         putFloat(SlicerProcessContract.KEY_FILAMENT_GRAMS, outcome.filamentGrams)
         putString(SlicerProcessContract.KEY_SUGGESTED_FILENAME, outcome.suggestedName)
@@ -4167,6 +4212,11 @@ class SlicerProcessService : Service() {
     )
 }
 
+private fun Bundle.topCorrection(): TopCorrection? =
+    getIntArray(SlicerProcessContract.KEY_TOP_CORRECTION)?.takeIf { it.size == 3 }?.let {
+        TopCorrection(it[0], it[1], it[2])
+    }
+
 private object SlicerProcessContract {
     const val MESSAGE_SLICE = 1
     const val MESSAGE_HEALTH = 2
@@ -4224,6 +4274,7 @@ private object SlicerProcessContract {
     const val KEY_LAYER_CUSTOM_GCODE_TYPES = "layerCustomGCodeTypes"
     const val KEY_LAYER_CUSTOM_GCODES = "layerCustomGCodes"
     const val KEY_OPTIONS = "options"
+    const val KEY_NONPLANAR_TOP = "nonPlanarTop"
     const val KEY_INPUT_FILENAME_BASE = "inputFilenameBase"
     const val KEY_MAXIMUM_GCODE_BYTES_FOR_TEST = "maximumGcodeBytesForTest"
     const val KEY_OK = "ok"
@@ -4237,6 +4288,7 @@ private object SlicerProcessContract {
     const val KEY_FILAMENT_GRAMS = "filamentGrams"
     const val KEY_SUGGESTED_FILENAME = "suggestedFilename"
     const val KEY_WARNING_CODES = "warningCodes"
+    const val KEY_TOP_CORRECTION = "topCorrection"
     const val KEY_FILAMENT_COLORS = "filamentColors"
     const val KEY_NOZZLE_VOLUME = "nozzleVolume"
     const val KEY_LONG_RETRACTIONS = "longRetractions"

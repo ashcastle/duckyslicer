@@ -180,9 +180,13 @@ const PREVIEW_HEADER_FLOATS: usize = 10 + ToolpathRole::COUNT;
 const PREVIEW_PATH_FLOATS: usize = 1;
 const TOOLPATH_SEGMENT_FLOATS: usize = 7;
 const TOOLPATH_TOOL_COUNT: usize = 16;
+const MAX_SURFACE_POINTS: usize = 40_000;
+const SURFACE_POINT_FLOATS: usize = 6;
 const PREVIEW_MAX_PAYLOAD_FLOATS: usize = PREVIEW_HEADER_FLOATS
     + MAX_PREVIEW_LAYERS
-    + MAX_PREVIEW_SEGMENTS * (TOOLPATH_SEGMENT_FLOATS + PREVIEW_PATH_FLOATS);
+    + MAX_PREVIEW_SEGMENTS * (TOOLPATH_SEGMENT_FLOATS + PREVIEW_PATH_FLOATS)
+    + 1
+    + MAX_SURFACE_POINTS * SURFACE_POINT_FLOATS;
 const PACKED_TOOLPATH_FLOATS: usize = 8;
 const TOOLPATH_ROLE_COUNT: usize = 10;
 const TOOLPATH_Z_OFFSET_MM: f32 = 0.024;
@@ -502,18 +506,44 @@ impl StlTransform {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct StlTransformFrame {
     source_center_mm: [f32; 3],
     transformed_min_z: f32,
+    print_bounds: PrintBounds,
+}
+
+// Accumulate machine-space bounds while streaming the final STL. Preview meshes
+// can omit extreme vertices, and modifiers must not enlarge the printable part.
+#[derive(Clone, Copy, Serialize)]
+struct PrintBounds {
+    min: [f32; 3],
+    max: [f32; 3],
+}
+
+impl PrintBounds {
+    fn empty() -> Self {
+        Self {
+            min: [f32::INFINITY; 3],
+            max: [f32::NEG_INFINITY; 3],
+        }
+    }
+
+    fn include(&mut self, vertex: [f32; 3]) {
+        for (axis, v) in vertex.into_iter().enumerate() {
+            self.min[axis] = self.min[axis].min(v);
+            self.max[axis] = self.max[axis].max(v);
+        }
+    }
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct StlTransformResponse {
     ok: bool,
-    source_center_mm: [f32; 3],
-    transformed_min_z: f32,
+    #[serde(flatten)]
+    frame: StlTransformFrame,
 }
 
 #[derive(Deserialize)]
@@ -539,6 +569,173 @@ struct GcodeLayerPreview {
     layer_z_values: Vec<f32>,
     segments: Vec<[f32; 7]>,
     paths: Vec<PreviewPathRange>,
+    surface: Option<PreviewSurface>,
+}
+
+struct PreviewSurface {
+    pitch: f32,
+    points: Vec<[f32; SURFACE_POINT_FLOATS]>,
+}
+
+#[derive(Default)]
+struct SurfaceVoxel {
+    sum: [f64; 3],
+    count: u32,
+    role: ToolpathRole,
+    tool: usize,
+}
+
+impl SurfaceVoxel {
+    fn add(&mut self, sum: [f64; 3], count: u32, role: ToolpathRole, tool: usize) {
+        for (total, value) in self.sum.iter_mut().zip(sum) {
+            *total += value;
+        }
+        self.count += count;
+        // At mixed boundaries prefer the exterior wall over its support or brim.
+        if (role as u8, tool) < (self.role as u8, self.tool) || self.count == count {
+            self.role = role;
+            self.tool = tool;
+        }
+    }
+
+    fn center(&self) -> [f32; 3] {
+        self.sum.map(|v| (v / self.count as f64) as f32)
+    }
+}
+
+struct SurfaceGrid {
+    pitch: f32,
+    voxels: HashMap<[i32; 3], SurfaceVoxel>,
+    samples_left: usize,
+}
+
+impl SurfaceGrid {
+    fn new() -> Self {
+        Self {
+            pitch: 0.35,
+            voxels: HashMap::new(),
+            samples_left: 4_000_000,
+        }
+    }
+
+    // A pathological extent or excessive work drops the entire optional surface,
+    // never a misleading partial shell. The line preview remains available.
+    fn sample(&mut self, segment: [f32; 7], role: ToolpathRole, tool: usize) -> bool {
+        if matches!(
+            role,
+            ToolpathRole::Infill
+                | ToolpathRole::InnerWall
+                | ToolpathRole::InternalSolid
+                | ToolpathRole::Other
+        ) {
+            return true;
+        }
+        let [x, y, end_x, end_y, z, _, _] = segment;
+        let dx = end_x - x;
+        let dy = end_y - y;
+        let length = (dx * dx + dy * dy).sqrt();
+        if !length.is_finite() || length > 4096.0 {
+            return false;
+        }
+        let steps = ((length / (0.55 * self.pitch)).ceil() as usize).max(1);
+        if steps > self.samples_left {
+            return false;
+        }
+        self.samples_left -= steps;
+        for i in 0..steps {
+            let t = (i as f32 + 0.5) / steps as f32;
+            let sample = [x + dx * t, y + dy * t, z];
+            let key = sample.map(|v| (v / self.pitch).floor() as i32);
+            self.voxels
+                .entry(key)
+                .or_default()
+                .add(sample.map(f64::from), 1, role, tool);
+            if self.voxels.len() > MAX_SURFACE_POINTS {
+                if self.pitch >= 11.2 {
+                    return false;
+                }
+                self.pitch *= 2.0;
+                let mut merged = HashMap::<_, SurfaceVoxel>::with_capacity(MAX_SURFACE_POINTS / 2);
+                for (old_key, cell) in self.voxels.drain() {
+                    let parent = old_key.map(|v| v.div_euclid(2));
+                    merged
+                        .entry(parent)
+                        .or_default()
+                        .add(cell.sum, cell.count, cell.role, cell.tool);
+                }
+                self.voxels = merged;
+            }
+        }
+        true
+    }
+
+    fn finish(self) -> Option<PreviewSurface> {
+        if self.voxels.len() < 256 {
+            return None;
+        }
+        let mut keys: Vec<_> = self.voxels.keys().copied().collect();
+        keys.sort_unstable();
+        let mut center = [0.0f64; 3];
+        for key in &keys {
+            for (sum, v) in center.iter_mut().zip(self.voxels[key].center()) {
+                *sum += v as f64;
+            }
+        }
+        let center = center.map(|v| (v / keys.len() as f64) as f32);
+        let mut points = Vec::with_capacity(keys.len());
+        for key in keys {
+            let cell = &self.voxels[&key];
+            let [x, y, z] = cell.center();
+            let outward = match cell.role {
+                ToolpathRole::TopSurface | ToolpathRole::Adhesion => [0.0, 0.0, 1.0],
+                ToolpathRole::BottomSurface => [0.0, 0.0, -1.0],
+                _ => [x - center[0], y - center[1], z - center[2]],
+            };
+            let light = self.light(key, [x, y, z], outward);
+            points.push([x, y, z, cell.role.code(), cell.tool as f32, light]);
+        }
+        Some(PreviewSurface {
+            pitch: self.pitch,
+            points,
+        })
+    }
+
+    fn light(&self, [i, j, k]: [i32; 3], [x, y, z]: [f32; 3], outward: [f32; 3]) -> f32 {
+        // Fit a tangent plane from adjacent sample centers. The largest cofactor
+        // gives a stable normal even for nearly vertical walls.
+        let (mut xx, mut yy, mut zz, mut xy, mut xz, mut yz) = (0., 0., 0., 0., 0., 0.);
+        for a in i - 1..=i + 1 {
+            for b in j - 1..=j + 1 {
+                for c in k - 1..=k + 1 {
+                    let Some(cell) = self.voxels.get(&[a, b, c]) else {
+                        continue;
+                    };
+                    let [u, v, w] = cell.center();
+                    let (u, v, w) = (u - x, v - y, w - z);
+                    xx += u * u;
+                    yy += v * v;
+                    zz += w * w;
+                    xy += u * v;
+                    xz += u * w;
+                    yz += v * w;
+                }
+            }
+        }
+        let (a, b, c) = (yy * zz - yz * yz, xx * zz - xz * xz, xx * yy - xy * xy);
+        let [nx, ny, nz] = if a.max(b).max(c) < 1e-6 {
+            outward
+        } else if a >= b && a >= c {
+            [a, xz * yz - xy * zz, xy * yz - xz * yy]
+        } else if b >= c {
+            [xz * yz - xy * zz, b, xy * xz - xx * yz]
+        } else {
+            [xy * yz - xz * yy, xy * xz - xx * yz, c]
+        };
+        let orientation = (nx * outward[0] + ny * outward[1] + nz * outward[2]).signum();
+        let magnitude = (nx * nx + ny * ny + nz * nz).sqrt().max(1e-8);
+        let diffuse = orientation * (-0.52 * nx - 0.35 * ny + 0.78 * nz) / magnitude;
+        (0.8 + 0.35 * diffuse).clamp(0.45, 1.15)
+    }
 }
 
 struct PreviewPathRange {
@@ -563,6 +760,7 @@ struct PreviewPath {
 
 #[derive(Default)]
 struct PreviewPathAccumulator {
+    surface: Option<SurfaceGrid>,
     paths: Vec<PreviewPath>,
     current: Option<PreviewPath>,
     retained_segments: usize,
@@ -571,6 +769,12 @@ struct PreviewPathAccumulator {
 
 impl PreviewPathAccumulator {
     fn push(&mut self, layer: usize, role: ToolpathRole, tool: usize, segment: [f32; 7]) {
+        // Include tessellated arcs and paths that the independent line budget may drop.
+        if let Some(grid) = &mut self.surface
+            && !grid.sample(segment, role, tool)
+        {
+            self.surface = None;
+        }
         let continues_current = self
             .current
             .as_ref()
@@ -1884,6 +2088,7 @@ fn transform_stl(
         .count()
         % 2
         == 1;
+    let mut print_bounds = PrintBounds::empty();
     for triangle in output_pass {
         let triangle = triangle.map_err(|error| EngineError::Parse(error.to_string()))?;
         validate_triangle(&triangle)?;
@@ -1905,6 +2110,7 @@ fn transform_stl(
             write_f32(&mut writer, value)?;
         }
         for vertex in vertices {
+            print_bounds.include(vertex);
             for value in vertex {
                 write_f32(&mut writer, value)?;
             }
@@ -1919,6 +2125,7 @@ fn transform_stl(
     Ok(StlTransformFrame {
         source_center_mm: source_center,
         transformed_min_z,
+        print_bounds,
     })
 }
 
@@ -2053,8 +2260,12 @@ fn transform_stl_group(
         % 2
         == 1;
     let mut temporary_outputs = Vec::with_capacity(input_paths.len());
-    for ((input_path, output_path), triangle_count) in
-        input_paths.iter().zip(output_paths).zip(triangle_counts)
+    let mut print_bounds = PrintBounds::empty();
+    for (volume_index, ((input_path, output_path), triangle_count)) in input_paths
+        .iter()
+        .zip(output_paths)
+        .zip(triangle_counts)
+        .enumerate()
     {
         let output = Path::new(output_path);
         let mut output_pass_file = open_stl_input(input_path)?;
@@ -2085,6 +2296,9 @@ fn transform_stl_group(
                 write_f32(&mut writer, value)?;
             }
             for vertex in vertices {
+                if bounds_mask[volume_index] {
+                    print_bounds.include(vertex);
+                }
                 for value in vertex {
                     write_f32(&mut writer, value)?;
                 }
@@ -2103,6 +2317,7 @@ fn transform_stl_group(
     Ok(StlTransformFrame {
         source_center_mm: source_center,
         transformed_min_z,
+        print_bounds,
     })
 }
 
@@ -2110,6 +2325,7 @@ fn transform_stl_group(
 struct GcodeAxes {
     x: Option<f32>,
     y: Option<f32>,
+    z: Option<f32>,
     e: Option<f32>,
     i: Option<f32>,
     j: Option<f32>,
@@ -2128,6 +2344,7 @@ fn parse_gcode_axes<'a>(tokens: impl Iterator<Item = &'a str>) -> GcodeAxes {
             b'E' => (&mut axes.e, 1 << 2),
             b'I' => (&mut axes.i, 1 << 3),
             b'J' => (&mut axes.j, 1 << 4),
+            b'Z' => (&mut axes.z, 1 << 5),
             _ => continue,
         };
         if seen & bit != 0 {
@@ -2256,6 +2473,7 @@ fn preview_gcode(
     let mut current_layer: Option<usize> = None;
     let mut layer_count = 0usize;
     let mut layer_z = 0.0f32;
+    let mut nonplanar_z = None;
     let mut all_layer_z_values = Vec::<f32>::new();
     let mut min_requested_z: Option<f32> = None;
     let mut max_requested_z: Option<f32> = None;
@@ -2269,7 +2487,10 @@ fn preview_gcode(
     let mut unit_scale = 1.0f32;
     let mut toolpath_role = ToolpathRole::Other;
     let mut active_tool = 0usize;
-    let mut preview_paths = PreviewPathAccumulator::default();
+    let mut preview_paths = PreviewPathAccumulator {
+        surface: (end_layer > start_layer).then(SurfaceGrid::new),
+        ..Default::default()
+    };
     let mut line_buffer = Vec::with_capacity(256);
 
     loop {
@@ -2289,6 +2510,7 @@ fn preview_gcode(
             .map_err(|_| EngineError::Parse("G-code contains invalid UTF-8".to_owned()))?;
         let trimmed = strip_gcode_line_number(line.trim_ascii());
         if matches!(trimmed, ";LAYER_CHANGE" | "; CHANGE_LAYER") {
+            nonplanar_z = None;
             preview_paths.break_path();
             let next = current_layer
                 .map(|layer| layer.checked_add(1))
@@ -2326,6 +2548,14 @@ fn preview_gcode(
                         Some(max_requested_z.map_or(parsed, |value| value.max(parsed)));
                 }
             }
+            continue;
+        }
+        if trimmed == ";DUCKY_NONPLANAR_BEGIN" {
+            nonplanar_z = Some(layer_z);
+            continue;
+        }
+        if trimmed == ";DUCKY_NONPLANAR_END" {
+            nonplanar_z = None;
             continue;
         }
         if let Some(value) = trimmed.strip_prefix(";TYPE:") {
@@ -2421,6 +2651,20 @@ fn preview_gcode(
             current_layer.filter(|layer| (start_layer..=end_layer).contains(layer));
         if extruding && motion {
             if let Some(layer) = requested_layer {
+                // The preview stores one height per segment. Only marked top strokes
+                // follow explicit Z, keeping layer selection and ordinary Z hops intact.
+                let mut segment_z = layer_z;
+                if let (Some(start_z), Some(end_z)) = (nonplanar_z, axes.z)
+                    && matches!(opcode, "G1" | "G01")
+                    && !relative_positioning
+                    && unit_scale == 1.0
+                    && end_z.abs() <= MAX_GCODE_COORDINATE_ABS_MM
+                {
+                    segment_z = (start_z + end_z) * 0.5;
+                    nonplanar_z = Some(end_z);
+                    min_requested_z = Some(min_requested_z.map_or(end_z, |z| z.min(end_z)));
+                    max_requested_z = Some(max_requested_z.map_or(end_z, |z| z.max(end_z)));
+                }
                 let emitted_arc = arc_center_offsets.is_some_and(|offset| {
                     push_arc_preview(
                         &mut preview_paths,
@@ -2446,7 +2690,7 @@ fn preview_gcode(
                             y,
                             next_x,
                             next_y,
-                            layer_z,
+                            segment_z,
                             toolpath_role.code(),
                             active_tool as f32,
                         ],
@@ -2485,6 +2729,11 @@ fn preview_gcode(
             "G-code preview is missing layer heights".to_owned(),
         ));
     }
+    let surface = preview_paths
+        .surface
+        .take()
+        .filter(|_| clamped_end_layer > clamped_start_layer)
+        .and_then(SurfaceGrid::finish);
     let completed_paths = preview_paths.finish();
     Ok(GcodeLayerPreview {
         start_layer: clamped_start_layer,
@@ -2495,6 +2744,7 @@ fn preview_gcode(
         layer_z_values: all_layer_z_values[clamped_start_layer..=clamped_end_layer].to_vec(),
         segments: completed_paths.segments,
         paths: completed_paths.paths,
+        surface,
     })
 }
 
@@ -2589,6 +2839,29 @@ fn write_preview_payload(
             "G-code preview paths do not cover every segment".to_owned(),
         ));
     }
+    // Optional tail after path ranges. The fixed header and layer/line offsets stay unchanged.
+    let surface_floats = if let Some(surface) = &preview.surface {
+        if !(1..=MAX_SURFACE_POINTS).contains(&surface.points.len())
+            || !(0.35..=11.2).contains(&surface.pitch)
+            || surface.points.iter().any(|p| {
+                p[..3]
+                    .iter()
+                    .any(|v| !v.is_finite() || v.abs() > MAX_GCODE_COORDINATE_ABS_MM)
+                    || p[3].fract() != 0.0
+                    || !(0.0..ToolpathRole::COUNT as f32).contains(&p[3])
+                    || p[4].fract() != 0.0
+                    || !(0.0..TOOLPATH_TOOL_COUNT as f32).contains(&p[4])
+                    || !(0.45..=1.15).contains(&p[5])
+            })
+        {
+            return Err(EngineError::Parse(
+                "Invalid G-code preview surface".to_owned(),
+            ));
+        }
+        1 + surface.points.len() * SURFACE_POINT_FLOATS
+    } else {
+        0
+    };
     let payload_floats = preview
         .segments
         .len()
@@ -2602,6 +2875,7 @@ fn write_preview_payload(
         })
         .and_then(|count| count.checked_add(preview.layer_z_values.len()))
         .and_then(|count| count.checked_add(PREVIEW_HEADER_FLOATS))
+        .and_then(|count| count.checked_add(surface_floats))
         .ok_or_else(|| EngineError::Parse("G-code preview size overflow".to_owned()))?;
     if output.len() < payload_floats {
         return Err(EngineError::Parse(
@@ -2636,6 +2910,14 @@ fn write_preview_payload(
     for path in preview.paths {
         output[write_index] = path.end_exclusive as f32;
         write_index += PREVIEW_PATH_FLOATS;
+    }
+    if let Some(surface) = preview.surface {
+        output[write_index] = surface.pitch;
+        write_index += 1;
+        for point in surface.points {
+            output[write_index..write_index + SURFACE_POINT_FLOATS].copy_from_slice(&point);
+            write_index += SURFACE_POINT_FLOATS;
+        }
     }
     debug_assert_eq!(write_index, payload_floats);
     Ok(write_index)
@@ -2737,11 +3019,7 @@ pub extern "system" fn Java_com_ashcastle_duckyslicer_NativeEngine_transformStl<
             let transform: StlTransform = serde_json::from_str(&transform_json)
                 .map_err(|error| EngineError::Parse(error.to_string()))?;
             let frame = transform_stl(&input_path, &output_path, &transform)?;
-            Ok(StlTransformResponse {
-                ok: true,
-                source_center_mm: frame.source_center_mm,
-                transformed_min_z: frame.transformed_min_z,
-            })
+            Ok(StlTransformResponse { ok: true, frame })
         });
         make_java_string(env, &response)
     })
@@ -2767,11 +3045,7 @@ pub extern "system" fn Java_com_ashcastle_duckyslicer_NativeEngine_transformStlG
                 request.bounds_mask.as_deref(),
                 &request.transform,
             )?;
-            Ok(StlTransformResponse {
-                ok: true,
-                source_center_mm: frame.source_center_mm,
-                transformed_min_z: frame.transformed_min_z,
-            })
+            Ok(StlTransformResponse { ok: true, frame })
         });
         make_java_string(env, &response)
     })
@@ -3654,6 +3928,122 @@ mod tests {
     }
 
     #[test]
+    fn preview_surface_samples_arcs_without_filling_holes_or_single_layers() {
+        let path = std::env::temp_dir().join(format!(
+            "duckyslicer-surface-preview-{}.gcode",
+            std::process::id(),
+        ));
+        let mut file = File::create(&path).expect("create preview fixture");
+        writeln!(file, "G90\nM83\nT2").unwrap();
+        for layer in 1..=4 {
+            writeln!(
+                file,
+                ";LAYER_CHANGE\n;Z:{}\n;TYPE:Outer wall\nG1 X10 Y0\n\
+                 G3 X10 Y0 I-10 J0 E1\n;TYPE:Sparse infill\nG1 X-10 Y0 E1",
+                layer as f32 / 2.0
+            )
+            .unwrap();
+        }
+        drop(file);
+        let path = path.to_str().unwrap();
+        let single = preview_gcode(path, 1, 1).unwrap();
+        let range = preview_gcode(path, 1, 3).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert!(single.surface.is_none());
+        let tail = PREVIEW_HEADER_FLOATS
+            + range.layer_z_values.len()
+            + range.segments.len() * TOOLPATH_SEGMENT_FLOATS
+            + range.paths.len() * PREVIEW_PATH_FLOATS;
+        let payload = preview_payload(range).unwrap();
+        assert_eq!(payload[tail], 0.35);
+        let points = payload[tail + 1..].chunks_exact(SURFACE_POINT_FLOATS);
+        assert!(points.remainder().is_empty());
+        assert!(points.len() > 256);
+        let (mut dark, mut bright) = (1.15f32, 0.45f32);
+        for point in points {
+            assert!((point[0].hypot(point[1]) - 10.0).abs() < 0.02);
+            assert!((1.0..=2.0).contains(&point[2]));
+            assert_eq!(point[3], ToolpathRole::OuterWall.code());
+            assert_eq!(point[4], 2.0);
+            assert!((0.45..=1.15).contains(&point[5]));
+            dark = dark.min(point[5]);
+            bright = bright.max(point[5]);
+        }
+        assert!(bright - dark > 0.2);
+    }
+
+    #[test]
+    fn preview_surface_coarsens_dense_grids_and_abandons_excessive_sampling() {
+        let mut grid = SurfaceGrid::new();
+        for y in -100..100 {
+            let y = y as f32 * 0.35;
+            assert!(grid.sample([-90., y, 90., y, 0.2, 3., 1.], ToolpathRole::TopSurface, 1));
+            assert!(grid.voxels.len() <= MAX_SURFACE_POINTS);
+        }
+        let surface = grid.finish().unwrap();
+        assert!(surface.pitch > 0.35);
+        assert!(surface.points.len() <= MAX_SURFACE_POINTS);
+        assert!(surface.points.iter().any(|p| p[0] < -89.));
+        assert!(surface.points.iter().any(|p| p[0] > 89.));
+
+        let mut paths = PreviewPathAccumulator {
+            surface: Some(SurfaceGrid::new()),
+            ..Default::default()
+        };
+        paths.push(
+            0,
+            ToolpathRole::OuterWall,
+            0,
+            [0., 0., 1_000_000., 0., 0.25, 0., 0.],
+        );
+        assert!(paths.surface.is_none());
+        assert_eq!(paths.finish().segments.len(), 1);
+        let mut grid = SurfaceGrid::new();
+        grid.samples_left = 10;
+        assert!(!grid.sample([0., 0., 10., 0., 0.25, 0., 0.], ToolpathRole::OuterWall, 0));
+    }
+
+    #[test]
+    fn gcode_preview_uses_stroke_midpoints_only_inside_nonplanar_markers() {
+        let path = std::env::temp_dir().join(format!(
+            "duckyslicer-nonplanar-preview-{}.gcode",
+            std::process::id(),
+        ));
+        std::fs::write(
+            &path,
+            "G90\nM83\n;LAYER_CHANGE\n;Z:0.25\n;TYPE:Top surface\n\
+             G1 X1 Y1 Z0.2 E1\n\
+             ;DUCKY_NONPLANAR_BEGIN\n\
+             G1 X2 Y1 Z0.1875 E1\nG1 X3 Y1 Z0.1875 E1\nG1 X4 Y1 Z0.25 E1\n\
+             ;DUCKY_NONPLANAR_END\nG1 X5 Y1 Z0.3 E1\n\
+             ;DUCKY_NONPLANAR_BEGIN\nG1 X6 Y1 ZNaN E1\nG1 X7 Y1 Z9999999 E1\n\
+             ;LAYER_CHANGE\n;Z:0.5\nG1 X8 Y1 Z0.4 E1\n",
+        )
+        .expect("write nonplanar G-code fixture");
+        let path = path.to_str().expect("utf8 path");
+        let first = preview_gcode(path, 0, 0).expect("parse nonplanar stroke");
+        let second = preview_gcode(path, 1, 1).expect("parse following layer");
+        std::fs::remove_file(path).expect("remove fixture");
+
+        assert_eq!(first.layer_count, 2);
+        assert_eq!(first.layer_z_values, vec![0.25]);
+        assert_eq!((first.min_z_mm, first.max_z_mm), (0.1875, 0.25));
+        assert_eq!(first.paths.len(), 1);
+        assert_eq!(
+            first.segments.iter().map(|s| s[4]).collect::<Vec<_>>(),
+            vec![0.25, 0.21875, 0.1875, 0.21875, 0.25, 0.25, 0.25],
+        );
+        let payload = preview_payload(first).expect("encode variable heights");
+        assert_eq!(
+            payload[PREVIEW_HEADER_FLOATS + 1 + TOOLPATH_SEGMENT_FLOATS + 4],
+            0.21875
+        );
+        assert_eq!(second.layer_z_values, vec![0.5]);
+        assert_eq!((second.min_z_mm, second.max_z_mm), (0.5, 0.5));
+        assert_eq!(second.segments[0][4], 0.5);
+    }
+
+    #[test]
     fn gcode_preview_accepts_orca_bambu_layer_markers() {
         let path = std::env::temp_dir().join(format!(
             "duckyslicer-bambu-preview-{}.gcode",
@@ -3720,6 +4110,7 @@ mod tests {
                 end_exclusive: 2,
                 role: ToolpathRole::OuterWall,
             }],
+            surface: None,
         };
 
         assert!(preview_payload(preview).is_err());

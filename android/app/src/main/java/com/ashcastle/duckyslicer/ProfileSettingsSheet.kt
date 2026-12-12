@@ -1,50 +1,55 @@
 package com.ashcastle.duckyslicer
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.outlined.ColorLens
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.SecondaryScrollableTabRow
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
@@ -55,12 +60,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,24 +68,31 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import java.util.Locale
 
 internal enum class ProfileSettingsKind {
     PRINTER,
@@ -312,6 +318,8 @@ internal enum class SlicingSettingsSection(val titleResource: Int) {
 @Composable
 internal fun ProfileSettings(
     draftScope: String = "",
+    compact: Boolean = false,
+    floating: Boolean = false,
     options: SliceOptions,
     catalog: ProfileCatalog,
     bundledCatalogUnavailable: Boolean,
@@ -363,7 +371,8 @@ internal fun ProfileSettings(
             draftPreferences.edit().putString(draftKey, encodedDraft).apply()
         }
     }
-    var expanded by rememberSaveable { mutableStateOf(true) }
+    var expansionChoice by rememberSaveable(compact) { mutableStateOf<Boolean?>(null) }
+    val expanded = expansionChoice ?: !compact
 
     fun open(kind: ProfileSettingsKind) {
         openEditorScope = draftScope
@@ -394,93 +403,156 @@ internal fun ProfileSettings(
 
 
     if (!LocalDockedProfileEditor.current || !editorModel.visible) {
-    val profileState = stringResource(
-        if (expanded) R.string.expanded_state else R.string.collapsed_state,
-    )
-    Surface(
-        onClick = { expanded = !expanded },
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { stateDescription = profileState },
-        color = Color.Transparent,
-        contentColor = Color(0xFFF4F4EE),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                stringResource(R.string.profiles),
-                modifier = Modifier.weight(1f).semantics { heading() },
-                fontWeight = FontWeight.Bold,
-            )
-            Icon(
-                if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                contentDescription = null,
-            )
-        }
-    }
-    if (bundledCatalogUnavailable) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
-            color = Color(0xFFF6C945).copy(alpha = 0.14f),
-            contentColor = Color(0xFFFFE48A),
-        ) {
-            Text(
-                stringResource(R.string.profile_catalog_unavailable),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-    }
-    if (expanded) {
-        ProfileRow(
-            title = stringResource(R.string.printer_profile),
-            summary = stringResource(
-                R.string.printer_profile_summary,
-                profileLabel(options.printerProfile),
-                options.bedSizeX.roundToInt(),
-                options.bedSizeY.roundToInt(),
-                options.nozzleDiameter,
-            ),
-            enabled = enabled,
-            onClick = { open(ProfileSettingsKind.PRINTER) },
+        val profileState = stringResource(
+            if (expanded) R.string.expanded_state else R.string.collapsed_state,
         )
-        HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
-        ProfileRow(
-            title = stringResource(R.string.filament_profile),
-            summary = if (options.resolvedFilamentSlots().size == 1) {
-                stringResource(
-                    R.string.filament_profile_summary,
-                    profileLabel(options.filamentProfile),
-                    options.nozzleTemp,
-                    options.bedTemp,
+        val summaryOnly = compact && !expanded
+        val panel = if (floating && expanded) {
+            Modifier.glassPanel().padding(horizontal = 18.dp, vertical = 8.dp)
+        } else Modifier
+        Column(Modifier.fillMaxWidth().animateContentSize().then(panel)) {
+            Surface(
+                onClick = { expansionChoice = !expanded },
+                modifier = Modifier.fillMaxWidth().semantics { stateDescription = profileState },
+                color = Color.Transparent,
+                contentColor = DuckyPalette.text,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (summaryOnly) {
+                        val slots = options.resolvedFilamentSlots()
+                        val filament = if (slots.size == 1) {
+                            profileLabel(options.filamentProfile)
+                        } else {
+                            stringResource(R.string.filament_slots_summary, slots.size, options.printerProfile.extruderCount)
+                        }
+                        val largeText = LocalDensity.current.fontScale > 1.3f
+                        Icon(
+                            WorkspaceIcons.adjust,
+                            if (largeText) null else stringResource(R.string.profiles),
+                            Modifier.size(19.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (largeText) stringResource(R.string.profiles) else listOf(
+                                profileLabel(options.printerProfile),
+                                filament,
+                                stringResource(R.string.millimeters_value_precise, options.layerHeight),
+                            ).joinToString(" · "),
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    } else {
+                        Text(
+                            stringResource(R.string.profiles),
+                            modifier = Modifier.weight(1f).semantics { heading() },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Icon(
+                        if (expanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = DuckyPalette.textMuted,
+                    )
+                }
+            }
+            if (bundledCatalogUnavailable) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    color = DuckyPalette.accent.copy(alpha = 0.14f),
+                    contentColor = DuckyPalette.warning,
+                ) {
+                    Text(
+                        stringResource(R.string.profile_catalog_unavailable),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            if (expanded) {
+                // The bundled names already include their nozzle or layer height.
+                val printer = options.printerProfile
+                val quality = options.quality
+                ProfileRow(
+                    icon = Icons.Outlined.Print,
+                    title = stringResource(R.string.printer_profile),
+                    summary = if (printer.nozzleDiameter == options.nozzleDiameter &&
+                        PrinterProfile.builtIns.any { it.id == printer.id }
+                    ) {
+                        stringResource(
+                            R.string.printer_bed_summary,
+                            profileLabel(printer),
+                            options.bedSizeX.roundToInt(),
+                            options.bedSizeY.roundToInt(),
+                        )
+                    } else {
+                        stringResource(
+                            R.string.printer_profile_summary,
+                            profileLabel(printer),
+                            options.bedSizeX.roundToInt(),
+                            options.bedSizeY.roundToInt(),
+                            options.nozzleDiameter,
+                        )
+                    },
+                    enabled = enabled,
+                    onClick = { open(ProfileSettingsKind.PRINTER) },
                 )
-            } else {
-                stringResource(
-                    R.string.filament_slots_summary,
-                    options.resolvedFilamentSlots().size,
-                    options.printerProfile.extruderCount,
+                HorizontalDivider(Modifier.padding(start = 36.dp), color = DuckyPalette.hairline)
+                ProfileRow(
+                    icon = Icons.Outlined.ColorLens,
+                    title = stringResource(R.string.filament_profile),
+                    summary = if (options.resolvedFilamentSlots().size == 1) {
+                        stringResource(
+                            R.string.filament_profile_summary,
+                            profileLabel(options.filamentProfile),
+                            options.nozzleTemp,
+                            options.bedTemp,
+                        )
+                    } else {
+                        stringResource(
+                            R.string.filament_slots_summary,
+                            options.resolvedFilamentSlots().size,
+                            options.printerProfile.extruderCount,
+                        )
+                    },
+                    enabled = enabled,
+                    onClick = { open(ProfileSettingsKind.FILAMENT) },
                 )
-            },
-            enabled = enabled,
-            onClick = { open(ProfileSettingsKind.FILAMENT) },
-        )
-        HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
-        ProfileRow(
-            title = stringResource(R.string.slicing_profile),
-            summary = stringResource(
-                R.string.slicing_profile_summary,
-                profileLabel(options.quality),
-                options.layerHeight,
-                (options.fillDensity * 100f).roundToInt(),
-            ),
-            enabled = enabled,
-            onClick = { open(ProfileSettingsKind.SLICING) },
-        )
-    }
-
+                HorizontalDivider(Modifier.padding(start = 36.dp), color = DuckyPalette.hairline)
+                ProfileRow(
+                    icon = Icons.Outlined.Layers,
+                    title = stringResource(R.string.slicing_profile),
+                    summary = if (quality.layerHeightMm == options.layerHeight &&
+                        QualityProfile.builtIns.any { it.id == quality.id }
+                    ) {
+                        stringResource(
+                            R.string.quality_infill_summary,
+                            profileLabel(quality),
+                            (options.fillDensity * 100f).roundToInt(),
+                        )
+                    } else {
+                        stringResource(
+                            R.string.slicing_profile_summary,
+                            profileLabel(quality),
+                            options.layerHeight,
+                            (options.fillDensity * 100f).roundToInt(),
+                        )
+                    },
+                    enabled = enabled,
+                    onClick = { open(ProfileSettingsKind.SLICING) },
+                )
+            }
+        }
     }
     val activeEditor = editor.takeIf { editorModel.visible }
     when (activeEditor?.kind) {
@@ -572,7 +644,13 @@ internal fun ProfileSettings(
 }
 
 @Composable
-private fun ProfileRow(title: String, summary: String, enabled: Boolean, onClick: () -> Unit) {
+private fun ProfileRow(
+    icon: ImageVector,
+    title: String,
+    summary: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
     val editDetailsLabel = stringResource(R.string.edit_details)
     Row(
         modifier = Modifier
@@ -584,14 +662,16 @@ private fun ProfileRow(title: String, summary: String, enabled: Boolean, onClick
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(vertical = 5.dp),
+            .padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, style = MaterialTheme.typography.labelLarge)
-            Text(summary, color = Color(0xFFC8C9C2), style = MaterialTheme.typography.bodySmall)
+        Icon(icon, null, Modifier.size(22.dp), tint = DuckyPalette.textMuted)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            Text(summary, color = DuckyPalette.textMuted, style = MaterialTheme.typography.bodySmall)
         }
-        Icon(Icons.Default.ChevronRight, contentDescription = null)
+        Icon(Icons.Default.ChevronRight, null, Modifier.size(20.dp), tint = DuckyPalette.textMuted)
     }
 }
 
@@ -4598,16 +4678,16 @@ private fun SlicingSettingsTabs(
         selectedTabIndex = SlicingSettingsSection.entries.indexOf(selected),
         edgePadding = 0.dp,
         containerColor = Color.Transparent,
-        contentColor = Color(0xFFF6C945),
-        divider = { HorizontalDivider(color = Color.White.copy(alpha = 0.12f)) },
+        contentColor = DuckyPalette.accent,
+        divider = { HorizontalDivider(color = DuckyPalette.hairline) },
     ) {
         SlicingSettingsSection.entries.forEach { section ->
             Tab(
                 selected = selected == section,
                 onClick = { onSelected(section) },
                 text = { Text(stringResource(section.titleResource)) },
-                selectedContentColor = Color(0xFFF6C945),
-                unselectedContentColor = Color(0xFFC8C9C2),
+                selectedContentColor = DuckyPalette.accent,
+                unselectedContentColor = DuckyPalette.textMuted,
             )
         }
     }
@@ -4622,7 +4702,7 @@ internal fun SettingsGroupTitle(title: String) {
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.Bold,
     )
-    HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+    HorizontalDivider(color = DuckyPalette.hairline)
 }
 
 @Composable
@@ -4691,7 +4771,7 @@ internal fun CurrentProfileButton(
             Text(stringResource(R.string.profile_list), fontWeight = FontWeight.SemiBold)
             Text(
                 profile,
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
             )
@@ -4725,7 +4805,13 @@ internal fun <T> ProfileChooserSheet(
     var pendingDeletion by remember { mutableStateOf<T?>(null) }
     var pendingRename by remember { mutableStateOf<T?>(null) }
     var renameValue by remember { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = DuckyPalette.glassSheet,
+        contentColor = DuckyPalette.text,
+        dragHandle = { GlassSheetHandle() },
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -4931,7 +5017,13 @@ internal fun SettingsSheet(
     if (LocalDockedProfileEditor.current) {
         Surface { sheetContent() }
     } else {
-        ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) { sheetContent() }
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = sheetState,
+            containerColor = DuckyPalette.glassSheet,
+            contentColor = DuckyPalette.text,
+            dragHandle = { GlassSheetHandle() },
+        ) { sheetContent() }
     }
 }
 
@@ -4941,7 +5033,7 @@ private fun ProfileDirtyActionBar(
     onApply: () -> Unit,
 ) {
     Surface(
-        color = Color(0xFF20211F),
+        color = DuckyPalette.surface,
         tonalElevation = 6.dp,
         shadowElevation = 8.dp,
         modifier = Modifier.fillMaxWidth(),
@@ -5086,7 +5178,7 @@ internal fun <T> SearchableGroupedProfileChoices(
             item(contentType = "empty") {
                 Text(
                     stringResource(R.string.no_profiles_found),
-                    color = Color(0xFFC8C9C2),
+                    color = DuckyPalette.textMuted,
                     modifier = Modifier.padding(vertical = 8.dp),
                 )
             }
@@ -5155,7 +5247,7 @@ internal fun <T> SearchableGroupedProfileChoices(
                                     selected = selectedEntry,
                                     onClick = null,
                                     colors = RadioButtonDefaults.colors(
-                                        selectedColor = Color(0xFFF6C945),
+                                        selectedColor = DuckyPalette.accent,
                                     ),
                                 )
                                 Text(label(entry), maxLines = 1)
@@ -5179,7 +5271,7 @@ internal fun <T> SearchableGroupedProfileChoices(
                                             R.string.delete_profile_named,
                                             label(entry),
                                         ),
-                                        tint = Color(0xFFFF8A80),
+                                        tint = DuckyPalette.error,
                                     )
                                 }
                             }
@@ -5187,7 +5279,7 @@ internal fun <T> SearchableGroupedProfileChoices(
                     }
                 }
                 item(key = "divider:${group.key}", contentType = "divider") {
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+                    HorizontalDivider(color = DuckyPalette.hairline)
                 }
             }
         }
@@ -5198,7 +5290,7 @@ internal fun <T> SearchableGroupedProfileChoices(
 internal fun SaveProfileField(onSave: (String) -> Unit, onDismiss: () -> Unit) {
     if (LocalSettingsQuery.current.isNotBlank()) return
     var name by rememberSaveable { mutableStateOf("") }
-    HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+    HorizontalDivider(color = DuckyPalette.hairline)
     OutlinedTextField(
         value = name,
         onValueChange = { name = it },
@@ -5280,7 +5372,7 @@ internal fun SettingSlider(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(label, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
             TextButton(enabled = enabled, onClick = { editing = true }) {
-                Text(exactValueText, color = if (enabled) Color(0xFFF6C945) else Color(0xFF92938D))
+                Text(exactValueText, color = if (enabled) DuckyPalette.accent else DuckyPalette.textMuted)
             }
             IconButton(enabled = enabled, onClick = { showSlider = !showSlider }) {
                 Icon(if (showSlider) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -5288,7 +5380,7 @@ internal fun SettingSlider(
             }
         }
         if (showSlider) {
-        Slider(
+        DuckySlider(
             value = value.coerceIn(range.start, range.endInclusive),
             onValueChange = onValueChange,
             enabled = enabled,
@@ -5298,7 +5390,6 @@ internal fun SettingSlider(
             },
             valueRange = range,
             steps = steps,
-            colors = duckySliderColors(),
         )
         }
     }

@@ -192,6 +192,7 @@ def valid_sources() -> dict[str, str]:
             "remoteOperationModel.cancelActiveRequest() "
             "ViewModelProvider(this)[ProfileLibraryViewModel::class.java] "
             "profileLibraryModel.state.collectAsStateWithLifecycle() "
+            "bundledCatalogUnavailable = profileLibraryState.catalogLoaded && profileLibraryState.bundledCatalogUnavailable "
             "completion.optionsForSession(session.sessionRevision) "
             "profileLibraryModel.recordSelection(options) "
             "profileLibraryModel.flushRecentPersistence() "
@@ -250,7 +251,8 @@ def valid_sources() -> dict[str, str]:
             "R.string.cancel_profile_export R.string.slice_all_plates "
             "R.string.slicing_all_plates_progress "
             "projectPlates.count { it.objects.isNotEmpty() } >= 2 "
-            "bundledCatalogUnavailable = profileCatalog.usesBundledFallback()"
+            "bundledCatalogUnavailable: Boolean = profileCatalog.usesBundledFallback()"
+            " bundledCatalogUnavailable = bundledCatalogUnavailable"
         ),
         "DeviceSheet.kt": (
             ".selectable( selected = true enabled = !busy ), "
@@ -674,6 +676,14 @@ class VerifyRuntimeResilienceTest(unittest.TestCase):
             "discard bundled profile catalog failure",
         )
         with self.assertRaisesRegex(VerificationError, "profile library lifecycle"):
+            verify_resilience(sources)
+
+    def test_rejects_dropped_catalog_warning_in_workspace(self) -> None:
+        sources = valid_sources()
+        sources["WorkspaceScreen.kt"] = sources["WorkspaceScreen.kt"].replace(
+            "bundledCatalogUnavailable = bundledCatalogUnavailable", "bundledCatalogUnavailable = false"
+        )
+        with self.assertRaisesRegex(VerificationError, "warning UI"):
             verify_resilience(sources)
 
     def test_rejects_profile_import_committing_before_completion_claim(self) -> None:

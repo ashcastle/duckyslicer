@@ -750,7 +750,6 @@ def verify_preview_boundary(sources: dict[str, str]) -> None:
         "compatibilityPreviewSegmentBudget(effectivePreviewDetail, refined = true)",
         "if (selectedTab == WorkspaceTab.PREVIEW)",
         "PreviewExportSplitButton(",
-        "Icons.Default.ArrowDropDown",
         "Icons.Default.SaveAlt",
         "onSend = onRemoteUpload",
         "var previewControlsExpanded by rememberSaveable",
@@ -813,8 +812,9 @@ def verify_preview_boundary(sources: dict[str, str]) -> None:
         "change.position - down.position",
         "currentTransformCommitCallback(dragStartTransform)",
         "drawSelectedTransformGizmo()",
-        "selected = transformGizmoMode == TransformGizmoMode.MOVE",
-        "selected = transformGizmoMode == TransformGizmoMode.SCALE",
+        "active = transformGizmoMode == TransformGizmoMode.MOVE",
+        "active = transformGizmoMode == TransformGizmoMode.SCALE",
+        "if (active != null) selected = active",
     ):
         if marker not in workspace:
             raise VerificationError(f"direct transform gizmo is not connected to the UI: {marker}")
@@ -859,13 +859,15 @@ def verify_preview_boundary(sources: dict[str, str]) -> None:
         ".height(50.dp)",
         ".clickable(",
         "role = Role.Button",
-        "modifier = Modifier.width(34.dp).height(50.dp)",
+        "onClickLabel = exportOptionsLabel",
+        "Icon(Icons.Default.KeyboardArrowDown, contentDescription = exportOptionsLabel)",
+        "modifier = Modifier.size(50.dp)",
     ):
         if marker not in export_controls:
             raise VerificationError(
                 f"preview export split button accessibility is missing: {marker}"
             )
-    if export_controls.find(".width(48.dp)") > export_controls.find(".width(34.dp)"):
+    if export_controls.find(".width(48.dp)") > export_controls.find("Icon(Icons.Default.KeyboardArrowDown"):
         raise VerificationError("preview export hit target must wrap the compact visual control")
 
     preview_controls = workspace.split("internal fun PreviewControls(", 1)[-1].split(
@@ -909,11 +911,11 @@ def verify_preview_boundary(sources: dict[str, str]) -> None:
         "useWorkspaceNavigationRail(maxWidth.value, maxHeight.value)",
         "minOf(widthDp, heightDp) >= TabletShortestSideDp",
         "WorkspaceTopOverlayClearanceDp = 142f",
-        "workspacePanelMaxHeightDp(maxHeight.value).dp",
+        "workspacePanelMaxHeightDp(availableHeight.value).dp",
         "BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxSize()",
         "showWorkspaceNavigationLabels(LocalDensity.current.fontScale)",
-        "contentDescription = if (showLabels) null else labelText",
-        "alwaysShowLabel = showLabels",
+        "Icon(icon, if (showLabels) null else text,",
+        "if (showLabels) {",
         "workspaceEditingBusy(\n        autoLaying,\n        arranging,\n        slicing,\n        displayedPreviewLoading,",
     ):
         if marker not in workspace:
@@ -923,8 +925,19 @@ def verify_preview_boundary(sources: dict[str, str]) -> None:
         raise VerificationError("height-limited workspace cards must remain scrollable")
 
     app_settings = sources["AppSettingsSheet.kt"]
-    if app_settings.count("FlowRow(") < 2:
+    selector = app_settings.partition("private fun <T> SettingsSelector(")[2].split("@Composable", 1)[0]
+    if not all(
+        marker in selector for marker in (
+            "FlowRow(",
+            "val large = LocalDensity.current.fontScale > 1.25f",
+            "maxItemsInEachRow = if (large) 2 else choices.size",
+            "role = Role.RadioButton",
+        )
+    ):
         raise VerificationError("preview setting chips must wrap at large font scales")
+    for choices in ("PreviewRenderingMode.entries", "PreviewDetail.entries"):
+        if f"SettingsSelector( choices = {choices}," not in " ".join(app_settings.split()):
+            raise VerificationError(f"wrapping preview setting selector is missing: {choices}")
     for marker in (
         "val toolpathVisibilityLabel = stringResource(R.string.toolpath_visibility_control)",
         "val toolpathDepthLabel = stringResource(R.string.toolpath_depth_contrast_control)",

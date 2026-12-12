@@ -162,6 +162,9 @@ internal object ForegroundSliceStore {
             put("filamentGrams", outcome.filamentGrams.toDouble())
             put("suggestedName", outcome.suggestedName)
             put("warningCodes", JSONArray(outcome.warnings.map(SliceWarningCode::storageValue)))
+            outcome.topCorrection?.let {
+                put("topCorrection", JSONArray().put(it.layerIndex).put(it.maxDropMicrons).put(it.strokes))
+            }
         }
     }.toString()
 
@@ -203,6 +206,9 @@ internal object ForegroundSliceStore {
                     )
                 } else {
                     emptySet()
+                },
+                topCorrection = value.optJSONArray("topCorrection")?.let {
+                    TopCorrection(it.getInt(0), it.getInt(1), it.getInt(2))
                 },
             ).also {
                 require(it.isRestorableFrom(context.filesDir)) {

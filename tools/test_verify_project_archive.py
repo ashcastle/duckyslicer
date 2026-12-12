@@ -334,7 +334,7 @@ def valid_sources() -> dict[str, str]:
             "onRenamePlate onMovePlate R.string.duplicate_plate R.string.rename_plate "
             "R.string.move_plate_previous R.string.move_plate_next R.string.plates "
             "R.string.plate_actions "
-            'stateDescription = "${selectedIndex + 1}/${plates.size}" confirmReplacement '
+            'val positionLabel = "${selectedIndex + 1}/${plates.size}" stateDescription = positionLabel confirmReplacement '
             "R.string.replace_project_title R.string.replace_project_body "
             "R.string.replace_project_unsaved_body R.string.new_project_unsaved_body "
             "projectImporting: Boolean projectTransferCancellationRequested: Boolean "
@@ -812,6 +812,14 @@ class VerifyProjectArchiveTest(unittest.TestCase):
             "",
         )
         with self.assertRaisesRegex(VerificationError, "explicit project, profile, G-code, and model MIME SEND"):
+            verify_project_archive(sources)
+
+    def test_rejects_plate_position_without_accessible_state(self) -> None:
+        sources = valid_sources()
+        sources["WorkspaceScreen.kt"] = sources["WorkspaceScreen.kt"].replace(
+            "stateDescription = positionLabel", ""
+        )
+        with self.assertRaisesRegex(VerificationError, "stateDescription"):
             verify_project_archive(sources)
 
     def test_rejects_project_share_without_single_stream_parser(self) -> None:

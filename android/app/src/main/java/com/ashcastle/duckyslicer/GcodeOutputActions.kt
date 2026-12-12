@@ -27,6 +27,7 @@ internal fun rememberGcodeOutputActions(
     model: GcodeExportViewModel,
     onStarted: () -> Unit,
     onShareFailed: () -> Unit,
+    onSaveFailed: () -> Unit,
 ): GcodeOutputActions {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -38,8 +39,12 @@ internal fun rememberGcodeOutputActions(
     ) { uri ->
         val requested = pendingSingle
         pendingSingle = null
-        if (uri != null && requested != null && model.export(uri, requested.outcome)) {
-            onStarted()
+        if (uri != null && requested != null) {
+            if (requested == selectedResult && selectedPlateHasObjects && model.export(uri, requested.outcome)) {
+                onStarted()
+            } else {
+                onSaveFailed()
+            }
         }
     }
     val folderPicker = rememberLauncherForActivityResult(
@@ -47,8 +52,8 @@ internal fun rememberGcodeOutputActions(
     ) { uri ->
         val requested = pendingBatch
         pendingBatch = null
-        if (uri != null && requested != null && model.exportAll(uri, requested)) {
-            onStarted()
+        if (uri != null && requested != null) {
+            if (requested == batch && model.exportAll(uri, requested)) onStarted() else onSaveFailed()
         }
     }
     return GcodeOutputActions(
@@ -57,11 +62,17 @@ internal fun rememberGcodeOutputActions(
                 if (allPlates) {
                     batch?.let { requested ->
                         pendingBatch = requested
-                        folderPicker.launch(null)
+                        runCatching { folderPicker.launch(null) }.onFailure {
+                            pendingBatch = null
+                            onSaveFailed()
+                        }
                     }
                 } else if (selectedResult != null && selectedPlateHasObjects) {
                     pendingSingle = selectedResult
-                    savePicker.launch(selectedResult.outcome.suggestedName)
+                    runCatching { savePicker.launch(selectedResult.outcome.suggestedName) }.onFailure {
+                        pendingSingle = null
+                        onSaveFailed()
+                    }
                 }
             }
         },

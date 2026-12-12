@@ -57,6 +57,10 @@ data class GcodeLayerPreview(
     val roleSegmentCounts: IntArray,
     val layerZValues: FloatArray = FloatArray(0),
 ) {
+    internal var surface: PreviewSurface? = null
+        private set
+    internal val frame: PreviewFrame? by lazy(LazyThreadSafetyMode.PUBLICATION) { PreviewFrame.from(this) }
+
     private val visibleLayerZValues: FloatArray by lazy(LazyThreadSafetyMode.PUBLICATION) {
         val values = HashSet<Float>((endLayer - startLayer + 1).coerceAtLeast(0))
         var offset = 0
@@ -540,7 +544,7 @@ data class GcodeLayerPreview(
             val segmentStart = HEADER_FLOATS + layerZCount
             val segmentEnd = segmentStart + totalSegments * SEGMENT_STRIDE
             val expectedPayloadFloats = segmentEnd + pathCount * PATH_STRIDE
-            check(usedFloats == expectedPayloadFloats) { "preview_size_invalid" }
+            val surface = PreviewSurface.read(floats, expectedPayloadFloats, usedFloats - expectedPayloadFloats)
             val segments = FloatArray(totalSegments * SEGMENT_STRIDE)
             val layerZValues = FloatArray(layerZCount)
             floats.position(HEADER_FLOATS)
@@ -599,6 +603,8 @@ data class GcodeLayerPreview(
                 layerZValues = layerZValues,
             ).also { preview ->
                 preview.cachedPathIndex = pathIndex
+                preview.surface = surface
+                preview.frame // Compute bounds on the preview worker before the first camera frame.
             }
         }
 
@@ -636,9 +642,8 @@ data class GcodeLayerPreview(
             val segmentStart = HEADER_FLOATS + layerZCount
             val segmentEnd = segmentStart + totalSegments * SEGMENT_STRIDE
             val expectedPayloadFloats = segmentEnd + pathCount * PATH_STRIDE
-            check(raw.size <= MAX_PAYLOAD_FLOATS && raw.size == expectedPayloadFloats) {
-                "preview_size_invalid"
-            }
+            check(raw.size <= MAX_PAYLOAD_FLOATS) { "preview_size_invalid" }
+            val surface = PreviewSurface.read(FloatBuffer.wrap(raw), expectedPayloadFloats, raw.size - expectedPayloadFloats)
             val layerZValues = raw.copyOfRange(HEADER_FLOATS, segmentStart)
             checkValidLayerZValues(layerZValues)
             val segments = raw.copyOfRange(segmentStart, segmentEnd)
@@ -717,6 +722,8 @@ data class GcodeLayerPreview(
                 layerZValues = layerZValues,
             ).also { preview ->
                 preview.cachedPathIndex = pathIndex
+                preview.surface = surface
+                preview.frame // Compute bounds on the preview worker before the first camera frame.
             }
         }
 
@@ -738,7 +745,7 @@ data class GcodeLayerPreview(
         private const val MAX_LAYER_COUNT = 1_000_000
         internal const val MAX_PAYLOAD_FLOATS = HEADER_FLOATS +
             MAX_LAYER_COUNT +
-            MAX_SEGMENTS * (SEGMENT_STRIDE + PATH_STRIDE)
+            MAX_SEGMENTS * (SEGMENT_STRIDE + PATH_STRIDE) + PreviewSurface.MAX_FLOATS
         internal const val MAX_PAYLOAD_BYTES = MAX_PAYLOAD_FLOATS * Float.SIZE_BYTES
         private const val PAYLOAD_MAGIC = 17_491f
         private const val PAYLOAD_VERSION = 4f

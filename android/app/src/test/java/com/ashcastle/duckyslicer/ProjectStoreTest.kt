@@ -157,6 +157,7 @@ class ProjectStoreTest {
                     multiColorPaint = MultiColorPaint().paint(0, 0),
                     variableLayerHeights = VariableLayerHeights(
                         adaptiveQuality = 0.35f,
+                        nonPlanarTop = true,
                     ),
                     processOverrides = ObjectProcessOverrides(
                         wallLoops = 5,

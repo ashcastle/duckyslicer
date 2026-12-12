@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import fnmatch
 import hashlib
+import re
 import tarfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -12,6 +13,20 @@ from pathlib import Path, PurePosixPath
 
 class NativeLicenseError(ValueError):
     """The native runtime cannot be mapped to reviewed license material."""
+
+
+def discover_vendored_directories(ninja_dependencies: str) -> frozenset[str]:
+    observed: set[str] = set()
+    valid_target = False
+    for line in ninja_dependencies.splitlines():
+        if line and not line[0].isspace():
+            valid_target = line.rstrip().endswith("(VALID)")
+            continue
+        if valid_target:
+            match = re.search(r"orcaslicer/deps_src/([^/\\\s]+)", line)
+            if match:
+                observed.add(match.group(1))
+    return frozenset(observed)
 
 
 @dataclass(frozen=True)

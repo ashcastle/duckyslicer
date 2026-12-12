@@ -12,13 +12,19 @@ plugins {
 val repositoryRoot = rootDir.parentFile
 val nativeNdkDirectory = androidComponents.sdkComponents.ndkDirectory
 val generatedNativeOutput = layout.buildDirectory.dir("generated/native-libs")
+val generatedSharedRuntime = layout.buildDirectory.dir("generated/shared-runtime")
+val generatedDebugEngine = layout.buildDirectory.dir("generated/slicer-runtime/debug")
+val generatedReleaseEngine = layout.buildDirectory.dir("generated/slicer-runtime/release")
 val generatedProfileAssets = layout.buildDirectory.dir("generated/profile-assets")
 val generatedLegalAssets = layout.buildDirectory.dir("generated/legal-assets")
 val generatedOfflineLegalAssets = layout.buildDirectory.dir("generated/offline-legal-assets")
 val generatedTranslationResources = layout.buildDirectory.dir("generated/android-translations/res")
-val slicerRuntimeBuilder = repositoryRoot.resolve("native/slicer-runtime/build.sh")
+val slicerRuntimePreparer = repositoryRoot.resolve("tools/prepare_slicer_runtime.py")
 val slicerRuntimeOutput = repositoryRoot.resolve(
     "build/native-slicer/output/arm64-v8a/libprusaslicer-jni.so",
+)
+val lightSlicerRuntimeOutput = repositoryRoot.resolve(
+    "build/native-slicer/light/arm64-v8a/libprusaslicer-jni.so",
 )
 val orcaProfileRoot = repositoryRoot.resolve(
     "build/native-slicer/source/app/src/main/cpp/orcaslicer/resources/profiles",
@@ -58,55 +64,55 @@ val ndkSharedRuntime = nativeNdkDirectory.map { ndk ->
 
 val buildSlicerRuntime = tasks.register<Exec>("buildSlicerRuntime") {
     group = "build"
-    description = "Builds the pinned slicer runtime from source for arm64-v8a."
+    description = "Reuses the verified engine, rebuilding only when native inputs change."
     workingDir(repositoryRoot)
     doFirst {
-        environment("ANDROID_NDK_HOME", nativeNdkDirectory.get().asFile.absolutePath)
+        commandLine("python3", slicerRuntimePreparer.absolutePath,
+            "--ndk", nativeNdkDirectory.get().asFile.absolutePath)
     }
-    commandLine(slicerRuntimeBuilder.absolutePath)
-    inputs.file(slicerRuntimeBuilder)
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/versions.env"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/runtime.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/project-3mf.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/profile-options.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/machine-motion-options.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/engine-profile-options.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/engine-nozzle-volume.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/engine-branding.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/engine-purge-volume-calculator.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/engine-support-flow-ratios.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/engine-resonance-profile.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/adaptive-pressure-advance.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/adaptive-layer-height.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/nozzle-hardness-safety.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/nozzle-height-safety.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/gcode-thumbnail.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/nozzle-volume.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/prime-tower-chamfer.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/flush-multiplier.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/filament-colors.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/layer-pauses.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/extra-solid-infills.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/resonance-avoidance.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/printer-structure.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/auto-arrange-rotations.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/arrange-preferred-position.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/silent-mode-machine-limits.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/machine-minimum-rates.patch"))
-    inputs.file(repositoryRoot.resolve("native/slicer-runtime/process-notes.patch"))
-    inputs.dir(repositoryRoot.resolve("native/slicer-runtime/overlay"))
+    inputs.file(slicerRuntimePreparer)
+    inputs.files(fileTree(repositoryRoot.resolve("native/slicer-runtime")) {
+        include("build.sh", "versions.env", "*.patch", "overlay/**")
+    })
     inputs.file(repositoryRoot.resolve(".gitmodules"))
     inputs.property("androidNdkVersion", "28.2.13676358")
+    listOf(
+        "runtime" to "third_party/android-slicer-runtime",
+        "engine" to "third_party/android-slicer-runtime/app/src/main/cpp/orcaslicer",
+    ).forEach { (name, path) ->
+        inputs.property("${name}Revision", providers.exec {
+            workingDir(repositoryRoot)
+            commandLine("git", "-C", path, "rev-parse", "HEAD")
+        }.standardOutput.asText)
+        inputs.property("${name}SourceState", providers.exec {
+            workingDir(repositoryRoot)
+            commandLine("git", "-C", path, "status", "--porcelain", "--untracked-files=no")
+        }.standardOutput.asText)
+    }
     outputs.file(slicerRuntimeOutput)
+    outputs.file(lightSlicerRuntimeOutput)
+    outputs.file(repositoryRoot.resolve("build/native-slicer/cache/runtime-arm64-v8a.json"))
+    outputs.dir(repositoryRoot.resolve("build/native-slicer/symbols"))
 }
 
 val prepareNativeRuntime = tasks.register<Sync>("prepareNativeRuntime") {
     group = "build"
-    description = "Stages source-built 16 KB-compatible native libraries."
+    description = "Stages the shared Android C++ runtime without duplicating full engine symbols."
     dependsOn(buildSlicerRuntime)
-    into(generatedNativeOutput.map { it.dir("arm64-v8a") })
-    from(slicerRuntimeOutput)
-    from(ndkSharedRuntime)
+    into(generatedSharedRuntime)
+    into("arm64-v8a") { from(ndkSharedRuntime) }
+}
+
+val prepareDebugSlicerRuntime = tasks.register<Sync>("prepareDebugSlicerRuntime") {
+    dependsOn(buildSlicerRuntime)
+    into(generatedDebugEngine)
+    into("arm64-v8a") { from(lightSlicerRuntimeOutput) }
+}
+
+val prepareReleaseSlicerRuntime = tasks.register<Sync>("prepareReleaseSlicerRuntime") {
+    dependsOn(buildSlicerRuntime)
+    into(generatedReleaseEngine)
+    into("arm64-v8a") { from(slicerRuntimeOutput) }
 }
 
 val generateOrcaProfileCatalog = tasks.register<Exec>("generateOrcaProfileCatalog") {
@@ -243,6 +249,8 @@ fun registerOfflineLicenseBundle(variant: String, dependencyInventory: TaskProvi
         )
         inputs.file(offlineLicenseGenerator)
         inputs.file(nativeLicensePolicy)
+        inputs.file(slicerRuntimePreparer)
+        inputs.file(repositoryRoot.resolve("build/native-slicer/cache/runtime-arm64-v8a.json"))
         inputs.file(repositoryRoot.resolve("THIRD_PARTY_NOTICES.md"))
         inputs.file(repositoryRoot.resolve("native/slicer-runtime/versions.env"))
         inputs.file(repositoryRoot.resolve("rust/duckyslicer-jni/Cargo.lock"))
@@ -388,6 +396,15 @@ android {
         clear()
         add(generatedNativeOutput.get().asFile.absolutePath)
     }
+    sourceSets.getByName("main").jniLibs.directories.add(
+        generatedSharedRuntime.get().asFile.absolutePath,
+    )
+    sourceSets.getByName("debug").jniLibs.directories.add(
+        generatedDebugEngine.get().asFile.absolutePath,
+    )
+    sourceSets.getByName("release").jniLibs.directories.add(
+        generatedReleaseEngine.get().asFile.absolutePath,
+    )
     sourceSets.getByName("main").assets.directories.add(
         generatedProfileAssets.get().asFile.absolutePath,
     )
@@ -447,6 +464,9 @@ tasks.matching { task -> task.name == "generateBaselineProfile" }.configureEach 
 }
 
 tasks.configureEach {
+    // AGP 9 source sets accept paths, so wire their producing tasks explicitly.
+    if (name == "mergeDebugJniLibFolders") dependsOn(prepareDebugSlicerRuntime)
+    if (name == "mergeReleaseJniLibFolders") dependsOn(prepareReleaseSlicerRuntime)
     if (name.contains("resources", ignoreCase = true) || name.contains("lint", ignoreCase = true)) {
         dependsOn(generateAndroidTranslations)
     }

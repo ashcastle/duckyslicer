@@ -1,0 +1,16 @@
+<resources>
+    <string name="remote_setup_read">Get settings from printer</string>
+    <string name="remote_setup_title">Review printer settings</string>
+    <string name="remote_setup_current">Current · %1$s\n%2$s × %3$s × %4$s mm · %5$s mm nozzle</string>
+    <string name="remote_setup_axis">Filament %4$s mm · Axis limits %1$s × %2$s × %3$s mm\nTravel may extend beyond the bed. Enter the actual printable dimensions.</string>
+    <string name="remote_setup_verified">I verified the print volume and lower-left origin.</string>
+    <string name="remote_setup_volume">%1$s × %2$s × %3$s mm · %4$s</string>
+    <string name="remote_setup_corner">Lower-left origin</string>
+    <string name="remote_setup_center">Center origin</string>
+    <string name="remote_setup_process">%1$s · %2$s mm layers · %3$s mm/s</string>
+    <string name="remote_setup_material">Select one compatible filament with the correct diameter and no custom G-code first.</string>
+    <string name="remote_setup_limits">Profile limits use the lower of the defaults and available Klipper limits.\nXY %1$s mm/s · %2$s mm/s²\nZ %3$s mm/s · %4$s mm/s²</string>
+    <string name="remote_setup_note">Only this project changes. The new printer has empty machine scripts. Check speeds, temperatures and start/end G-code before printing.</string>
+    <string name="remote_setup_applied">Printer settings applied to the project.</string>
+    <string name="remote_setup_unsupported">Could not verify an active rectangular printer with one extruder, a known origin and valid nozzle size. Check the printer profile or configure it manually.</string>
+</resources>

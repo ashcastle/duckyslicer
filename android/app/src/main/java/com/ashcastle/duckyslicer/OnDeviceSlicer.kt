@@ -19,10 +19,19 @@ data class SliceOutcome(
     val filamentGrams: Float,
     val suggestedName: String = "model.gcode",
     val warnings: Set<SliceWarningCode> = emptySet(),
+    val topCorrection: TopCorrection? = null,
+) : Serializable
+
+data class TopCorrection(
+    val layerIndex: Int,
+    val maxDropMicrons: Int,
+    val strokes: Int,
 ) : Serializable
 
 enum class SliceWarningCode(val storageValue: String) {
     NOZZLE_HARDNESS("nozzle_hardness"),
+    NONPLANAR_APPLIED("nonplanar_applied"),
+    NONPLANAR_SKIPPED("nonplanar_skipped"),
     ;
 
     companion object {
@@ -52,6 +61,9 @@ internal fun SliceOutcome.isRestorableFrom(filesRoot: File): Boolean = runCatchi
         filamentMm.isFinite() && filamentMm >= 0f &&
         filamentGrams.isFinite() && filamentGrams >= 0f &&
         warnings.size <= MAX_SLICE_WARNING_CODES &&
+        (topCorrection == null || (SliceWarningCode.NONPLANAR_APPLIED in warnings &&
+            topCorrection.layerIndex in 1 until layers && topCorrection.maxDropMicrons in 1..80 &&
+            topCorrection.strokes in 1..500_000)) &&
         suggestedName == safeGcodeFileName(suggestedName)
 }.getOrDefault(false)
 
@@ -3089,6 +3101,9 @@ object OnDeviceSlicer {
         }) { "Multi-color paint references unavailable geometry or filament" }
         val layerHeightRange = options.printerProfile.minLayerHeight..
             options.printerProfile.maxLayerHeight
+        require(options.layerHeight in layerHeightRange && options.firstLayerHeight in layerHeightRange) {
+            "Layer height is unavailable for this nozzle"
+        }
         require(objects.all { projectObject ->
             projectObject.variableLayerHeights.ranges.all { range ->
                 range.layerHeightMm in layerHeightRange
@@ -3096,7 +3111,7 @@ object OnDeviceSlicer {
         }) { "Variable layer height is unavailable for this nozzle" }
         require(objects.all { projectObject ->
             projectObject.processOverrides.layerHeightMm?.let {
-                it in 0.04f..options.printerProfile.maxLayerHeight
+                it in layerHeightRange
             } != false
         }) { "Object layer height is unavailable for this nozzle" }
         require(objects.all { projectObject ->
@@ -3110,128 +3125,93 @@ object OnDeviceSlicer {
         return withTransformedModels(
             objects,
             options,
+            checkPrintVolume = true,
             cancellationRequested = cancellationRequested,
         ) { transformedModels ->
             val volumes = objects.flatMap(ProjectObject::volumes)
-            val supportPaintFiles = volumes.mapIndexed { index, volume ->
-                volume.supportPaint
-                    .takeIf { it.facets.isNotEmpty() }
-                    ?.let {
-                        File.createTempFile(
-                            "slice-support-$index-",
-                            ".bin",
-                            File(volume.model.localPath).parentFile,
-                        ).also(it::writeSidecar)
-                    }
-            }
-            val seamPaintFiles = volumes.mapIndexed { index, volume ->
-                volume.seamPaint
-                    .takeIf { it.facets.isNotEmpty() }
-                    ?.let {
-                        File.createTempFile(
-                            "slice-seam-$index-",
-                            ".bin",
-                            File(volume.model.localPath).parentFile,
-                        ).also(it::writeSidecar)
-                    }
-            }
-            val orcaSupportAnnotationFiles = volumes.mapIndexed { index, volume ->
-                volume.orcaFacetAnnotations.support
-                    .takeIf { it.triangles.isNotEmpty() }
-                    ?.let {
-                        File.createTempFile(
-                            "slice-orca-support-$index-",
-                            ".bin",
-                            File(volume.model.localPath).parentFile,
-                        ).also(it::writeSidecar)
-                    }
-            }
-            val orcaSeamAnnotationFiles = volumes.mapIndexed { index, volume ->
-                volume.orcaFacetAnnotations.seam
-                    .takeIf { it.triangles.isNotEmpty() }
-                    ?.let {
-                        File.createTempFile(
-                            "slice-orca-seam-$index-",
-                            ".bin",
-                            File(volume.model.localPath).parentFile,
-                        ).also(it::writeSidecar)
-                    }
-            }
-            val variableLayerHeightFiles = objects.mapIndexed { index, projectObject ->
-                projectObject.variableLayerHeights
-                    .takeIf(VariableLayerHeights::isConfigured)
-                    ?.let {
-                        File.createTempFile(
-                            "slice-layers-$index-",
-                            ".bin",
-                            File(projectObject.primaryModelPart.model.localPath).parentFile,
-                        ).also(it::writeSidecar)
-                    }
-            }
-            val multiColorPaintFiles = volumes.mapIndexed { index, volume ->
-                volume.multiColorPaint
-                    .takeIf { it.facets.isNotEmpty() }
-                    ?.let {
-                        File.createTempFile(
-                            "slice-colors-$index-",
-                            ".bin",
-                            File(volume.model.localPath).parentFile,
-                        ).also(it::writeSidecar)
-                    }
-            }
-            val orcaMultiColorAnnotationFiles = volumes.mapIndexed { index, volume ->
-                volume.orcaFacetAnnotations.multiColor
-                    .takeIf { it.triangles.isNotEmpty() }
-                    ?.let {
-                        File.createTempFile(
-                            "slice-orca-colors-$index-",
-                            ".bin",
-                            File(volume.model.localPath).parentFile,
-                        ).also(it::writeSidecar)
-                    }
-            }
-            val processOverrideFiles = objects.mapIndexed { index, projectObject ->
-                projectObject.processOverrides
-                    .takeUnless(ObjectProcessOverrides::isEmpty)
-                    ?.let {
-                        File.createTempFile(
-                            "slice-process-$index-",
-                            ".bin",
-                            File(projectObject.primaryModelPart.model.localPath).parentFile,
-                        ).also(it::writeSidecar)
-                    }
-            }
-            val heightRangeModifierFiles = objects.mapIndexed { index, projectObject ->
-                projectObject.heightRangeModifiers
-                    .resolvedForSlicing(projectObject.processOverrides.layerHeightMm ?: options.layerHeight)
-                    .takeIf { it.ranges.isNotEmpty() }
-                    ?.let {
-                        File.createTempFile(
-                            "slice-height-ranges-$index-",
-                            ".bin",
-                            File(projectObject.primaryModelPart.model.localPath).parentFile,
-                        ).also(it::writeSidecar)
-                    }
-            }
-            val brimPointFiles = transformedModels.brimPoints.mapIndexed { index, points ->
-                points.takeIf { it.points.isNotEmpty() }?.let {
-                    File.createTempFile(
-                        "slice-brim-$index-",
-                        ".bin",
-                        File(objects[index].primaryModelPart.model.localPath).parentFile,
-                    ).also(it::writeSidecar)
-                }
-            }
-            val volumeConfigFiles = volumes.mapIndexed { index, volume ->
-                volume.config.takeUnless { it.isEmpty }?.let {
-                    File.createTempFile(
-                        "slice-volume-config-$index-",
-                        ".bin",
-                        File(volume.model.localPath).parentFile,
-                    ).also(it::writeSidecar)
-                }
+            val staged = ArrayList<File>()
+            fun stagedSidecar(prefix: String, source: String, write: (File) -> Unit): File {
+                if (cancellationRequested()) throw SlicingCancelledException()
+                val file = File.createTempFile(prefix, ".bin", File(source).parentFile)
+                staged.add(file)
+                write(file)
+                return file
             }
             try {
+                val supportPaintFiles = volumes.mapIndexed { index, volume ->
+                    volume.supportPaint
+                        .takeIf { it.facets.isNotEmpty() }
+                        ?.let {
+                            stagedSidecar("slice-support-$index-", volume.model.localPath, it::writeSidecar)
+                        }
+                }
+                val seamPaintFiles = volumes.mapIndexed { index, volume ->
+                    volume.seamPaint
+                        .takeIf { it.facets.isNotEmpty() }
+                        ?.let {
+                            stagedSidecar("slice-seam-$index-", volume.model.localPath, it::writeSidecar)
+                        }
+                }
+                val orcaSupportAnnotationFiles = volumes.mapIndexed { index, volume ->
+                    volume.orcaFacetAnnotations.support
+                        .takeIf { it.triangles.isNotEmpty() }
+                        ?.let {
+                            stagedSidecar("slice-orca-support-$index-", volume.model.localPath, it::writeSidecar)
+                        }
+                }
+                val orcaSeamAnnotationFiles = volumes.mapIndexed { index, volume ->
+                    volume.orcaFacetAnnotations.seam
+                        .takeIf { it.triangles.isNotEmpty() }
+                        ?.let {
+                            stagedSidecar("slice-orca-seam-$index-", volume.model.localPath, it::writeSidecar)
+                        }
+                }
+                val variableLayerHeightFiles = objects.mapIndexed { index, projectObject ->
+                    projectObject.variableLayerHeights
+                        .takeIf(VariableLayerHeights::isConfigured)
+                        ?.let {
+                            stagedSidecar("slice-layers-$index-", projectObject.primaryModelPart.model.localPath, it::writeSidecar)
+                        }
+                }
+                val multiColorPaintFiles = volumes.mapIndexed { index, volume ->
+                    volume.multiColorPaint
+                        .takeIf { it.facets.isNotEmpty() }
+                        ?.let {
+                            stagedSidecar("slice-colors-$index-", volume.model.localPath, it::writeSidecar)
+                        }
+                }
+                val orcaMultiColorAnnotationFiles = volumes.mapIndexed { index, volume ->
+                    volume.orcaFacetAnnotations.multiColor
+                        .takeIf { it.triangles.isNotEmpty() }
+                        ?.let {
+                            stagedSidecar("slice-orca-colors-$index-", volume.model.localPath, it::writeSidecar)
+                        }
+                }
+                val processOverrideFiles = objects.mapIndexed { index, projectObject ->
+                    projectObject.processOverrides
+                        .takeUnless(ObjectProcessOverrides::isEmpty)
+                        ?.let {
+                            stagedSidecar("slice-process-$index-", projectObject.primaryModelPart.model.localPath, it::writeSidecar)
+                        }
+                }
+                val heightRangeModifierFiles = objects.mapIndexed { index, projectObject ->
+                    projectObject.heightRangeModifiers
+                        .resolvedForSlicing(projectObject.processOverrides.layerHeightMm ?: options.layerHeight)
+                        .takeIf { it.ranges.isNotEmpty() }
+                        ?.let {
+                            stagedSidecar("slice-height-ranges-$index-", projectObject.primaryModelPart.model.localPath, it::writeSidecar)
+                        }
+                }
+                val brimPointFiles = transformedModels.brimPoints.mapIndexed { index, points ->
+                    points.takeIf { it.points.isNotEmpty() }?.let {
+                        stagedSidecar("slice-brim-$index-", objects[index].primaryModelPart.model.localPath, it::writeSidecar)
+                    }
+                }
+                val volumeConfigFiles = volumes.mapIndexed { index, volume ->
+                    volume.config.takeUnless { it.isEmpty }?.let {
+                        stagedSidecar("slice-volume-config-$index-", volume.model.localPath, it::writeSidecar)
+                    }
+                }
                 SlicerProcessClient.slice(
                     transformedModels.files,
                     supportPaintFiles,
@@ -3259,22 +3239,13 @@ object OnDeviceSlicer {
                     layerPauseEvents = layerPauseEvents,
                     layerFilamentChanges = layerFilamentChanges,
                     layerCustomGCodeEvents = layerCustomGCodeEvents,
+                    nonPlanarTop = objects.any { it.variableLayerHeights.nonPlanarTop },
                     foregroundSession = foregroundSession,
                     cancellationRequested = cancellationRequested,
                     onProgress = onProgress,
                 )
             } finally {
-                supportPaintFiles.filterNotNull().forEach(File::delete)
-                seamPaintFiles.filterNotNull().forEach(File::delete)
-                multiColorPaintFiles.filterNotNull().forEach(File::delete)
-                orcaSupportAnnotationFiles.filterNotNull().forEach(File::delete)
-                orcaSeamAnnotationFiles.filterNotNull().forEach(File::delete)
-                orcaMultiColorAnnotationFiles.filterNotNull().forEach(File::delete)
-                variableLayerHeightFiles.filterNotNull().forEach(File::delete)
-                processOverrideFiles.filterNotNull().forEach(File::delete)
-                heightRangeModifierFiles.filterNotNull().forEach(File::delete)
-                brimPointFiles.filterNotNull().forEach(File::delete)
-                volumeConfigFiles.filterNotNull().forEach(File::delete)
+                staged.forEach(File::delete)
             }
         }
     }
@@ -3496,6 +3467,7 @@ object OnDeviceSlicer {
         objects: List<ProjectObject>,
         options: SliceOptions,
         includePlacement: Boolean = true,
+        checkPrintVolume: Boolean = false,
         cancellationRequested: () -> Boolean = { false },
         block: (TransformedProjectModels) -> Result,
     ): Result {
@@ -3561,6 +3533,9 @@ object OnDeviceSlicer {
                     )
                 }
                 check(transformed.optBoolean("ok")) { "Model transform failed" }
+                if (checkPrintVolume) {
+                    checkPrintBounds(transformed.getJSONObject("printBounds"), options, index)
+                }
                 val sourceCenter = transformed.getJSONArray("sourceCenterMm")
                 val sourceCenterMm = FloatArray(3) { axis ->
                     sourceCenter.getDouble(axis).toFloat()

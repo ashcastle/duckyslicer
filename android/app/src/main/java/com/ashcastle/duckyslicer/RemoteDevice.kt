@@ -597,6 +597,22 @@ class RemoteDeviceClient(
         return status
     }
 
+    internal fun readAutoSetup(
+        profile: RemoteDeviceProfile,
+        credential: String,
+        cancellation: RemoteRequestCancellation,
+    ): RemoteAutoSetup? {
+        val path = when (profile.kind) {
+            RemoteDeviceKind.OCTOPRINT -> "/api/printerprofiles"
+            RemoteDeviceKind.KLIPPER ->
+                "/printer/objects/query?configfile=settings&toolhead=axis_minimum,axis_maximum"
+        }
+        val response = request(profile, credential, "GET", path, cancellation = cancellation)
+        val setup = parseRemoteAutoSetup(profile, response)
+        cancellation.complete()
+        return setup
+    }
+
     fun upload(
         profile: RemoteDeviceProfile,
         credential: String,

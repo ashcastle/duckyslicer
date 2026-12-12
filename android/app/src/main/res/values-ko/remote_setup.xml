@@ -1,0 +1,16 @@
+<resources>
+    <string name="remote_setup_read">프린터에서 설정 가져오기</string>
+    <string name="remote_setup_title">프린터 설정 확인</string>
+    <string name="remote_setup_current">현재 · %1$s\n%2$s × %3$s × %4$s mm · 노즐 %5$s mm</string>
+    <string name="remote_setup_axis">필라멘트 %4$s mm · 축 이동 한계 %1$s × %2$s × %3$s mm\n축이 베드 밖까지 이동할 수 있어요. 실제 출력 가능한 크기를 입력하세요.</string>
+    <string name="remote_setup_verified">출력 크기와 왼쪽 아래 원점을 확인했어요.</string>
+    <string name="remote_setup_volume">%1$s × %2$s × %3$s mm · %4$s</string>
+    <string name="remote_setup_corner">왼쪽 아래 원점</string>
+    <string name="remote_setup_center">중앙 원점</string>
+    <string name="remote_setup_process">%1$s · 레이어 %2$s mm · %3$s mm/s</string>
+    <string name="remote_setup_material">직경이 맞고 사용자 지정 G-code가 없는 호환 필라멘트 한 개를 먼저 선택하세요.</string>
+    <string name="remote_setup_limits">기본값과 Klipper에서 확인한 한계 중 낮은 값을 적용해요.\nXY %1$s mm/s · %2$s mm/s²\nZ %3$s mm/s · %4$s mm/s²</string>
+    <string name="remote_setup_note">현재 프로젝트에만 적용하며 새 프린터의 기기 스크립트는 비워 둡니다. 출력 전에 속도, 온도, 시작·종료 G-code를 확인하세요.</string>
+    <string name="remote_setup_applied">프로젝트에 프린터 설정을 적용했어요.</string>
+    <string name="remote_setup_unsupported">활성 프로필의 베드 모양, 원점, 노즐 크기와 압출기 수를 확인하세요. 직사각형 베드와 압출기 한 개를 사용하는 프린터만 자동 설정할 수 있어요.</string>
+</resources>

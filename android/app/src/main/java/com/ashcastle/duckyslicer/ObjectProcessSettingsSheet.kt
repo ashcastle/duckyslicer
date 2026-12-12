@@ -24,8 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -44,7 +42,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -55,8 +52,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 
-private val ObjectSettingsYellow = Color(0xFFF6C945)
-private val ObjectSettingsPanel = Color(0xFF343530)
+private val ObjectSettingsAccent = DuckyPalette.accent
+private val ObjectSettingsPanel = DuckyPalette.raised
 
 internal val HeightRangesEditorSaver = Saver<HeightRangeModifiers, String>(
     save = { it.toProjectJson().toString() },
@@ -97,8 +94,9 @@ internal fun ObjectProcessSettingsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF282925),
-        contentColor = Color(0xFFF4F4EE),
+        containerColor = DuckyPalette.glassSheet,
+        contentColor = DuckyPalette.text,
+        dragHandle = { GlassSheetHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -123,7 +121,7 @@ internal fun ObjectProcessSettingsSheet(
                 )
                 Text(
                     text = stringResource(R.string.object_process_settings_summary),
-                    color = Color(0xFFC8C9C3),
+                    color = DuckyPalette.textMuted,
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Row(
@@ -296,8 +294,9 @@ internal fun HeightRangeModifiersSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF282925),
-        contentColor = Color(0xFFF4F4EE),
+        containerColor = DuckyPalette.glassSheet,
+        contentColor = DuckyPalette.text,
+        dragHandle = { GlassSheetHandle() },
     ) {
         Column(
             modifier = Modifier
@@ -322,7 +321,7 @@ internal fun HeightRangeModifiersSheet(
                 )
                 Text(
                     text = stringResource(R.string.height_range_modifiers_summary),
-                    color = Color(0xFFC8C9C3),
+                    color = DuckyPalette.textMuted,
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 staged.ranges.forEachIndexed { index, range ->
@@ -384,8 +383,8 @@ internal fun HeightRangeModifiersSheet(
                         enabled = staged.ranges.size < HeightRangeModifiers.MAX_RANGES,
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF3A3B37),
-                            contentColor = Color(0xFFF4F4EE),
+                            containerColor = DuckyPalette.raised,
+                            contentColor = DuckyPalette.text,
                         ),
                     ) {
                         Text(stringResource(R.string.add_height_range))
@@ -398,7 +397,7 @@ internal fun HeightRangeModifiersSheet(
                             selectedRange.endInclusive,
                         ),
                         style = MaterialTheme.typography.titleMedium,
-                        color = ObjectSettingsYellow,
+                        color = ObjectSettingsAccent,
                     )
                     SettingSlider(
                         label = stringResource(R.string.height_color_start),
@@ -427,7 +426,7 @@ internal fun HeightRangeModifiersSheet(
                         }
                     }
                     if (selectedFilamentSlot != null) Text(stringResource(R.string.height_color_layer_hint),
-                        color = Color(0xFFC8C9C3), style = MaterialTheme.typography.bodySmall)
+                        color = DuckyPalette.textMuted, style = MaterialTheme.typography.bodySmall)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -455,7 +454,7 @@ internal fun HeightRangeModifiersSheet(
                     if (rangeError) {
                         Text(
                             stringResource(R.string.height_range_invalid),
-                            color = Color(0xFFFF8A80),
+                            color = DuckyPalette.error,
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -649,7 +648,7 @@ private fun NullableFloatObjectSetting(
                             else R.string.object_setting_override_value,
                             valueText(shownValue),
                         ),
-                        color = if (value == null) Color(0xFFB8BAB4) else ObjectSettingsYellow,
+                        color = if (value == null) DuckyPalette.textMuted else ObjectSettingsAccent,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -662,17 +661,12 @@ private fun NullableFloatObjectSetting(
                     },
                 )
             }
-            Slider(
+            DuckySlider(
                 value = shownValue,
                 onValueChange = { if (value != null) onValueChanged(it) },
                 enabled = value != null,
                 valueRange = range,
                 steps = steps,
-                colors = SliderDefaults.colors(
-                    thumbColor = ObjectSettingsYellow,
-                    activeTrackColor = ObjectSettingsYellow,
-                    inactiveTrackColor = Color(0xFF555650),
-                ),
             )
         }
     }
@@ -707,7 +701,7 @@ private fun BooleanObjectSetting(
                                 else R.string.object_setting_off,
                             ),
                         ),
-                        color = if (value == null) Color(0xFFB8BAB4) else ObjectSettingsYellow,
+                        color = if (value == null) DuckyPalette.textMuted else ObjectSettingsAccent,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -723,7 +717,7 @@ private fun BooleanObjectSetting(
                 Text(
                     stringResource(R.string.enable_for_object),
                     modifier = Modifier.weight(1f),
-                    color = if (value == null) Color(0xFF777872) else Color(0xFFF4F4EE),
+                    color = if (value == null) DuckyPalette.textMuted else DuckyPalette.text,
                 )
                 Switch(
                     checked = value ?: inheritedValue,
@@ -746,7 +740,7 @@ private fun ObjectSettingsDirtyBar(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = Color(0xFF20211F),
+        color = DuckyPalette.surface,
         tonalElevation = 6.dp,
         shadowElevation = 8.dp,
     ) {

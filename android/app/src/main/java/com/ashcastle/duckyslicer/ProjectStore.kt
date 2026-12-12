@@ -1111,6 +1111,7 @@ internal class ProjectStore(
     }.isSuccess
 
     private fun VariableLayerHeights.toStoredJson() = JSONObject()
+        .put("nonPlanarTop", nonPlanarTop)
         .put("mode", if (adaptiveQuality != null) "adaptive" else "manual")
         .put("quality", adaptiveQuality?.toDouble() ?: JSONObject.NULL)
         .put(
@@ -1183,6 +1184,7 @@ internal class ProjectStore(
         val ranges = getJSONArray("ranges").toVariableLayerHeights().ranges
         return VariableLayerHeights(
             ranges = ranges,
+            nonPlanarTop = opt("nonPlanarTop") == true,
             adaptiveQuality = if (mode == "adaptive") {
                 getDouble("quality").toFloat()
             } else {

@@ -32,6 +32,8 @@ data class VariableLayerRange(
 data class VariableLayerHeights(
     val ranges: List<VariableLayerRange> = emptyList(),
     val adaptiveQuality: Float? = null,
+    // Local opt-in. Kept out of the Orca layer-height sidecar and imported project archives.
+    val nonPlanarTop: Boolean = false,
 ) {
     init {
         require(adaptiveQuality == null || adaptiveQuality.isFinite() && adaptiveQuality in 0f..1f) {

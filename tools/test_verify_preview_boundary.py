@@ -72,8 +72,10 @@ def valid_sources() -> dict[str, str]:
             "PREPARE_INTERACTION_SURFACE_SCALE = 0.72f"
         ),
         "AppSettingsSheet.kt": (
-            "FlowRow( PreviewRenderingMode.entries.forEach "
-            "FlowRow( PreviewDetail.entries.forEach "
+            "SettingsSelector( choices = PreviewRenderingMode.entries, "
+            "SettingsSelector( choices = PreviewDetail.entries, "
+            "private fun <T> SettingsSelector( val large = LocalDensity.current.fontScale > 1.25f "
+            "FlowRow( maxItemsInEachRow = if (large) 2 else choices.size role = Role.RadioButton @Composable "
             "val toolpathVisibilityLabel = stringResource(R.string.toolpath_visibility_control) "
             "val toolpathDepthLabel = stringResource(R.string.toolpath_depth_contrast_control) "
             "val connectionTimeoutLabel = stringResource(R.string.connection_timeout_control) "
@@ -282,7 +284,7 @@ def valid_sources() -> dict[str, str]:
             "compatibilityPreviewSegmentBudget(effectivePreviewDetail, refined = false) "
             "compatibilityPreviewSegmentBudget(effectivePreviewDetail, refined = true) "
             "if (selectedTab == WorkspaceTab.PREVIEW) PreviewExportSplitButton( "
-            "Icons.Default.ArrowDropDown Icons.Default.SaveAlt onSend = onRemoteUpload "
+            "Icons.Default.SaveAlt onSend = onRemoteUpload "
             "var previewControlsExpanded by rememberSaveable PreviewSummaryHeader( "
             "Icons.Default.ExpandLess Icons.Default.ExpandMore "
             "summary.filamentGrams summary.filamentMeters"
@@ -312,7 +314,8 @@ def valid_sources() -> dict[str, str]:
             " private fun TransformSlider( modifier = Modifier.semantics "
             "contentDescription = label stateDescription = valueText @Composable"
             " private fun PreviewExportSplitButton( .width(48.dp) .height(50.dp) "
-            ".clickable( role = Role.Button modifier = Modifier.width(34.dp).height(50.dp) "
+            ".clickable( role = Role.Button onClickLabel = exportOptionsLabel"
+            " Icon(Icons.Default.KeyboardArrowDown, contentDescription = exportOptionsLabel) modifier = Modifier.size(50.dp) "
             "@Composable internal fun PreviewControls( .heightIn(min = 48.dp) .toggleable( "
             "Modifier.clearAndSetSemantics { } ProgressBarRangeInfo( "
             "setProgress { requestedValue -> setProgress { requestedValue -> "
@@ -325,12 +328,12 @@ def valid_sources() -> dict[str, str]:
             "useWorkspaceNavigationRail(maxWidth.value, maxHeight.value) "
             "minOf(widthDp, heightDp) >= TabletShortestSideDp "
             "WorkspaceTopOverlayClearanceDp = 142f "
-            "workspacePanelMaxHeightDp(maxHeight.value).dp "
+            "workspacePanelMaxHeightDp(availableHeight.value).dp "
             "BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxSize()) "
             "private fun WorkspaceCard( .verticalScroll(rememberScrollState()) @Composable"
             " showWorkspaceNavigationLabels(LocalDensity.current.fontScale) "
-            "contentDescription = if (showLabels) null else labelText "
-            "alwaysShowLabel = showLabels "
+            "Icon(icon, if (showLabels) null else text, "
+            "if (showLabels) { "
             "workspaceEditingBusy(\n        autoLaying,\n        arranging,\n        slicing,\n        displayedPreviewLoading,"
             " displayedFilamentColors "
             "importedGcodeState.document.filamentColors.previewFilamentColors() "
@@ -360,8 +363,9 @@ def valid_sources() -> dict[str, str]:
             " change.position - down.position"
             " currentTransformCommitCallback(dragStartTransform)"
             " drawSelectedTransformGizmo()"
-            " selected = transformGizmoMode == TransformGizmoMode.MOVE"
-            " selected = transformGizmoMode == TransformGizmoMode.SCALE"
+            " active = transformGizmoMode == TransformGizmoMode.MOVE"
+            " active = transformGizmoMode == TransformGizmoMode.SCALE"
+            " if (active != null) selected = active"
             " onLayOnFace: (String, FloatArray) -> Boolean"
             " if (onLayOnFace(objectId, triangle)) layingOnFace = false"
         ),
@@ -1093,6 +1097,14 @@ class VerifyPreviewBoundaryTest(unittest.TestCase):
         with self.assertRaisesRegex(VerificationError, r"width\(48\.dp\)"):
             verify_preview_boundary(sources)
 
+    def test_requires_accessible_export_options_and_transform_selection(self) -> None:
+        for marker in ("onClickLabel = exportOptionsLabel", "if (active != null) selected = active"):
+            with self.subTest(marker=marker):
+                sources = valid_sources()
+                sources["WorkspaceScreen.kt"] = sources["WorkspaceScreen.kt"].replace(marker, "")
+                with self.assertRaises(VerificationError):
+                    verify_preview_boundary(sources)
+
     def test_rejects_undersized_toolpath_role_toggle(self) -> None:
         sources = valid_sources()
         sources["WorkspaceScreen.kt"] = sources["WorkspaceScreen.kt"].replace(
@@ -1121,7 +1133,7 @@ class VerifyPreviewBoundaryTest(unittest.TestCase):
     def test_rejects_workspace_sheet_that_can_cover_top_actions(self) -> None:
         sources = valid_sources()
         sources["WorkspaceScreen.kt"] = sources["WorkspaceScreen.kt"].replace(
-            "workspacePanelMaxHeightDp(maxHeight.value).dp",
+            "workspacePanelMaxHeightDp(availableHeight.value).dp",
             "maxHeight",
         )
         with self.assertRaisesRegex(VerificationError, "workspacePanelMaxHeightDp"):
@@ -1174,9 +1186,9 @@ class VerifyPreviewBoundaryTest(unittest.TestCase):
     def test_rejects_clipped_large_font_navigation_labels(self) -> None:
         sources = valid_sources()
         sources["WorkspaceScreen.kt"] = sources["WorkspaceScreen.kt"].replace(
-            "alwaysShowLabel = showLabels", "alwaysShowLabel = true"
+            "if (showLabels) {", "if (true) {"
         )
-        with self.assertRaisesRegex(VerificationError, "alwaysShowLabel"):
+        with self.assertRaisesRegex(VerificationError, "showLabels"):
             verify_preview_boundary(sources)
 
     def test_rejects_configuration_loss_of_completed_slice(self) -> None:

@@ -27,6 +27,33 @@ class RemoteDeviceClientTest {
     }
 
     @Test
+    fun autoSetupUsesOnlyTheSelectedReadEndpointAndSupportsCancellation() {
+        val client = RemoteDeviceClient(2_000)
+        withServer(OCTO_SETUP) { baseUrl, request ->
+            val profile = RemoteDeviceProfile("o", "Workshop", RemoteDeviceKind.OCTOPRINT, baseUrl)
+            val setup = client.readAutoSetup(profile, "test-key", RemoteRequestCancellation())
+            assertEquals("o", setup?.profileId)
+            assertTrue(request.get().startsWith("GET /api/printerprofiles HTTP/1.1"))
+            assertTrue(request.get().contains("X-Api-Key: test-key", ignoreCase = true))
+        }
+        withServer(KLIPPER_SETUP) { baseUrl, request ->
+            val profile = RemoteDeviceProfile("k", "Workshop", RemoteDeviceKind.KLIPPER, baseUrl)
+            val canceled = RemoteRequestCancellation().apply { cancel() }
+            assertThrows(RemoteRequestCancelledException::class.java) {
+                client.readAutoSetup(profile, "test-key", canceled)
+            }
+            val setup = client.readAutoSetup(profile, "test-key", RemoteRequestCancellation())
+            assertEquals("k", setup?.profileId)
+            assertTrue(
+                request.get().startsWith(
+                    "GET /printer/objects/query?configfile=settings&toolhead=axis_minimum,axis_maximum HTTP/1.1",
+                ),
+            )
+            assertTrue(request.get().contains("X-Api-Key: test-key", ignoreCase = true))
+        }
+    }
+
+    @Test
     fun octoPrintStatusUploadAndStartFollowTheRemoteContract() {
         withServer(
             listOf(

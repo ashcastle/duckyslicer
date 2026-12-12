@@ -2,20 +2,19 @@ package com.ashcastle.duckyslicer
 
 import android.content.Intent
 import android.content.res.Resources
-import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.ReportDrawnWhen
-import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,16 +30,35 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.UUID
+import android.graphics.Color as AndroidColor
 
-private val DuckyColors = darkColorScheme(
-    primary = Color(0xFFF6C945),
-    onPrimary = Color(0xFF202124),
-    secondary = Color(0xFFD99A00),
-    background = Color(0xFF1D1D1B),
-    onBackground = Color(0xFFF7F5EF),
-    surface = Color(0xFF2A2A27),
-    onSurface = Color(0xFFF7F5EF),
-)
+private val DuckyColors =
+    lightColorScheme(
+        primary = DuckyPalette.accent,
+        onPrimary = DuckyPalette.onAccent,
+        secondary = DuckyPalette.accent,
+        background = DuckyPalette.canvas,
+        onBackground = DuckyPalette.text,
+        surface = DuckyPalette.surface,
+        surfaceContainerLowest = Color.White,
+        surfaceContainerLow = DuckyPalette.surface,
+        surfaceContainer = Color(0xFFF0F4FA),
+        surfaceContainerHigh = Color(0xFFFAFCFF),
+        surfaceContainerHighest = DuckyPalette.raised,
+        primaryContainer = Color(0xFFDCEBFF),
+        onPrimaryContainer = DuckyPalette.accent,
+        secondaryContainer = DuckyPalette.raised,
+        onSecondaryContainer = DuckyPalette.text,
+        inverseSurface = Color(0xFF253244),
+        inverseOnSurface = Color.White,
+        inversePrimary = Color(0xFFA4CDFF),
+        onSurface = DuckyPalette.text,
+        surfaceVariant = DuckyPalette.raised,
+        onSurfaceVariant = DuckyPalette.textMuted,
+        outline = Color(0xFF8996A8),
+        outlineVariant = DuckyPalette.hairline,
+        error = DuckyPalette.error,
+    )
 
 internal const val GCODE_DOCUMENT_MIME_TYPE = "application/octet-stream"
 internal const val THREE_MF_DOCUMENT_MIME_TYPE = "model/3mf"
@@ -52,24 +70,27 @@ private const val DEFAULT_PROFILE_BUNDLE_NAME = "DuckySlicer-profiles$PROFILE_BU
 private fun remoteOperationMessageText(
     resources: Resources,
     message: RemoteOperationMessage?,
-): String? = when (message) {
-    RemoteOperationMessage.CONNECTED -> resources.getString(R.string.device_connected)
-    RemoteOperationMessage.UPLOADED -> resources.getString(R.string.gcode_sent)
-    RemoteOperationMessage.STARTED -> resources.getString(R.string.print_started)
-    RemoteOperationMessage.PAUSED -> resources.getString(R.string.print_paused)
-    RemoteOperationMessage.RESUMED -> resources.getString(R.string.print_resumed)
-    RemoteOperationMessage.CANCELED -> resources.getString(R.string.print_canceled)
-    RemoteOperationMessage.UPLOAD_CANCELED -> resources.getString(R.string.upload_canceled)
-    RemoteOperationMessage.REQUEST_CANCELED -> resources.getString(R.string.remote_request_canceled)
-    RemoteOperationMessage.PROFILE_SAVED -> resources.getString(R.string.device_saved)
-    RemoteOperationMessage.PROFILE_DELETED -> resources.getString(R.string.device_deleted)
-    RemoteOperationMessage.ACCESS_DENIED -> resources.getString(R.string.device_access_denied)
-    RemoteOperationMessage.CONNECTION_FAILED -> resources.getString(R.string.device_connection_error)
-    RemoteOperationMessage.COMMAND_FAILED -> resources.getString(R.string.device_command_error)
-    RemoteOperationMessage.PROFILE_SAVE_FAILED -> resources.getString(R.string.device_save_error)
-    RemoteOperationMessage.STORAGE_UNAVAILABLE -> resources.getString(R.string.saved_data_unavailable)
-    null -> null
-}
+): String? =
+    when (message) {
+        RemoteOperationMessage.CONNECTED -> resources.getString(R.string.device_connected)
+        RemoteOperationMessage.UPLOADED -> resources.getString(R.string.gcode_sent)
+        RemoteOperationMessage.STARTED -> resources.getString(R.string.print_started)
+        RemoteOperationMessage.PAUSED -> resources.getString(R.string.print_paused)
+        RemoteOperationMessage.RESUMED -> resources.getString(R.string.print_resumed)
+        RemoteOperationMessage.CANCELED -> resources.getString(R.string.print_canceled)
+        RemoteOperationMessage.UPLOAD_CANCELED -> resources.getString(R.string.upload_canceled)
+        RemoteOperationMessage.REQUEST_CANCELED -> resources.getString(R.string.remote_request_canceled)
+        RemoteOperationMessage.PROFILE_SAVED -> resources.getString(R.string.device_saved)
+        RemoteOperationMessage.PROFILE_DELETED -> resources.getString(R.string.device_deleted)
+        RemoteOperationMessage.SETUP_APPLIED -> resources.getString(R.string.remote_setup_applied)
+        RemoteOperationMessage.SETUP_UNSUPPORTED -> resources.getString(R.string.remote_setup_unsupported)
+        RemoteOperationMessage.ACCESS_DENIED -> resources.getString(R.string.device_access_denied)
+        RemoteOperationMessage.CONNECTION_FAILED -> resources.getString(R.string.device_connection_error)
+        RemoteOperationMessage.COMMAND_FAILED -> resources.getString(R.string.device_command_error)
+        RemoteOperationMessage.PROFILE_SAVE_FAILED -> resources.getString(R.string.device_save_error)
+        RemoteOperationMessage.STORAGE_UNAVAILABLE -> resources.getString(R.string.saved_data_unavailable)
+        null -> null
+    }
 
 data class ModelInfo(
     val fileName: String,
@@ -121,21 +142,26 @@ data class ModelInfo(
             val detailPreviewTriangleCount = raw[10].exactModelIntegerOrNull()
             check(
                 detailPreviewTriangleCount != null &&
-                    (detailPreviewTriangleCount == 0 ||
-                        detailPreviewTriangleCount in
-                        previewTriangleCount..MODEL_MAX_DETAIL_PREVIEW_TRIANGLES),
+                    (
+                        detailPreviewTriangleCount == 0 ||
+                            detailPreviewTriangleCount in
+                            previewTriangleCount..MODEL_MAX_DETAIL_PREVIEW_TRIANGLES
+                    ),
             ) { "model_invalid" }
             val coarsePreviewTriangleCount = raw[11].exactModelIntegerOrNull()
             check(
                 coarsePreviewTriangleCount != null &&
-                    (coarsePreviewTriangleCount == 0 ||
-                        coarsePreviewTriangleCount in
-                        1..minOf(previewTriangleCount, MODEL_MAX_COARSE_PREVIEW_TRIANGLES)),
+                    (
+                        coarsePreviewTriangleCount == 0 ||
+                            coarsePreviewTriangleCount in
+                            1..minOf(previewTriangleCount, MODEL_MAX_COARSE_PREVIEW_TRIANGLES)
+                    ),
             ) { "model_invalid" }
-            val expectedFloats = MODEL_PREVIEW_HEADER_FLOATS.toLong() +
-                previewTriangleCount.toLong() * MODEL_PREVIEW_FLOATS_PER_TRIANGLE +
-                detailPreviewTriangleCount.toLong() * MODEL_PREVIEW_VERTEX_FLOATS +
-                coarsePreviewTriangleCount.toLong() * MODEL_PREVIEW_VERTEX_FLOATS
+            val expectedFloats =
+                MODEL_PREVIEW_HEADER_FLOATS.toLong() +
+                    previewTriangleCount.toLong() * MODEL_PREVIEW_FLOATS_PER_TRIANGLE +
+                    detailPreviewTriangleCount.toLong() * MODEL_PREVIEW_VERTEX_FLOATS +
+                    coarsePreviewTriangleCount.toLong() * MODEL_PREVIEW_VERTEX_FLOATS
             check(expectedFloats == raw.size.toLong()) { "model_invalid" }
             val vertexStart = MODEL_PREVIEW_HEADER_FLOATS
             val vertexEnd = vertexStart + previewTriangleCount * MODEL_PREVIEW_VERTEX_FLOATS
@@ -145,48 +171,57 @@ data class ModelInfo(
                     value.isFinite() && kotlin.math.abs(value) <= MODEL_MAX_COORDINATE_ABS_MM
                 },
             ) { "model_invalid" }
-            val previewTriangleIndices = IntArray(previewTriangleCount) { index ->
-                val sourceIndex = raw[vertexEnd + index].exactModelIntegerOrNull()
-                check(sourceIndex != null && sourceIndex in 0 until sourceTriangleCount) {
-                    "model_invalid"
+            val previewTriangleIndices =
+                IntArray(previewTriangleCount) { index ->
+                    val sourceIndex = raw[vertexEnd + index].exactModelIntegerOrNull()
+                    check(sourceIndex != null && sourceIndex in 0 until sourceTriangleCount) {
+                        "model_invalid"
+                    }
+                    sourceIndex
                 }
-                sourceIndex
-            }
             val detailVertexStart = vertexEnd + previewTriangleCount
             val detailVertexEnd =
                 detailVertexStart + detailPreviewTriangleCount * MODEL_PREVIEW_VERTEX_FLOATS
-            val detailPreviewTriangles = if (detailPreviewTriangleCount == 0) {
-                previewTriangles
-            } else {
-                raw.copyOfRange(
-                    detailVertexStart,
-                    detailVertexEnd,
-                ).also { values ->
-                    check(
-                        values.all { value ->
-                            value.isFinite() &&
-                                kotlin.math.abs(value) <= MODEL_MAX_COORDINATE_ABS_MM
-                        },
-                    ) { "model_invalid" }
+            val detailPreviewTriangles =
+                if (detailPreviewTriangleCount == 0) {
+                    previewTriangles
+                } else {
+                    raw
+                        .copyOfRange(
+                            detailVertexStart,
+                            detailVertexEnd,
+                        ).also { values ->
+                            check(
+                                values.all { value ->
+                                    value.isFinite() &&
+                                        kotlin.math.abs(value) <= MODEL_MAX_COORDINATE_ABS_MM
+                                },
+                            ) { "model_invalid" }
+                        }
                 }
-            }
-            val coarsePreviewTriangles = if (coarsePreviewTriangleCount == 0) {
-                previewTriangles
-            } else {
-                raw.copyOfRange(
-                    detailVertexEnd,
-                    detailVertexEnd + coarsePreviewTriangleCount * MODEL_PREVIEW_VERTEX_FLOATS,
-                ).also { values ->
-                    check(
-                        values.all { value ->
-                            value.isFinite() &&
-                                kotlin.math.abs(value) <= MODEL_MAX_COORDINATE_ABS_MM
-                        },
-                    ) { "model_invalid" }
+            val coarsePreviewTriangles =
+                if (coarsePreviewTriangleCount == 0) {
+                    previewTriangles
+                } else {
+                    raw
+                        .copyOfRange(
+                            detailVertexEnd,
+                            detailVertexEnd + coarsePreviewTriangleCount * MODEL_PREVIEW_VERTEX_FLOATS,
+                        ).also { values ->
+                            check(
+                                values.all { value ->
+                                    value.isFinite() &&
+                                        kotlin.math.abs(value) <= MODEL_MAX_COORDINATE_ABS_MM
+                                },
+                            ) { "model_invalid" }
+                        }
                 }
-            }
             return ModelInfo(
-                fileName = java.io.File(localPath).name.ifBlank { "model.stl" },
+                fileName =
+                    java.io
+                        .File(localPath)
+                        .name
+                        .ifBlank { "model.stl" },
                 triangles = sourceTriangleCount,
                 dimensions = List(3) { axis -> maxMm[axis] - minMm[axis] },
                 localPath = localPath,
@@ -198,7 +233,6 @@ data class ModelInfo(
                 detailPreviewTriangles = detailPreviewTriangles,
             )
         }
-
     }
 }
 
@@ -227,20 +261,27 @@ private fun uniqueModelVertices(vertices: FloatArray): FloatArray {
     return if (output == vertices.size) vertices else unique.copyOf(output)
 }
 
-private class ModelVertexBitSet(maximumSize: Int) {
-    private val capacity = run {
-        val requested = (maximumSize.toLong() * 3L / 2L + 1L).coerceAtLeast(2L)
-        var value = 2
-        while (value.toLong() < requested) value = value shl 1
-        value
-    }
+private class ModelVertexBitSet(
+    maximumSize: Int,
+) {
+    private val capacity =
+        run {
+            val requested = (maximumSize.toLong() * 3L / 2L + 1L).coerceAtLeast(2L)
+            var value = 2
+            while (value.toLong() < requested) value = value shl 1
+            value
+        }
     private val mask = capacity - 1
     private val occupied = BooleanArray(capacity)
     private val xs = IntArray(capacity)
     private val ys = IntArray(capacity)
     private val zs = IntArray(capacity)
 
-    fun add(x: Int, y: Int, z: Int): Boolean {
+    fun add(
+        x: Int,
+        y: Int,
+        z: Int,
+    ): Boolean {
         var hash = x * -0x7a143595 xor y * -0x3d4d51cb xor z * 0x165667b1
         hash = hash xor (hash ushr 16)
         var index = hash and mask
@@ -307,11 +348,11 @@ class MainActivity : ComponentActivity() {
             externalGcodeModel.enqueue(intent)
         }
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            statusBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
         )
         setContent {
-            MaterialTheme(colorScheme = DuckyColors) {
+            MaterialTheme(colorScheme = DuckyColors, shapes = DuckyShapes) {
                 val externalModelRequest by
                     externalModelModel.request.collectAsStateWithLifecycle()
                 val externalProjectRequest by
@@ -397,10 +438,11 @@ private fun duplicateActivePlate(
         return false
     }
 
-    val next = current.duplicateSelectedPlate(
-        newPlateId = UUID.randomUUID().toString(),
-        newObjectIds = List(source.objects.size) { UUID.randomUUID().toString() },
-    )
+    val next =
+        current.duplicateSelectedPlate(
+            newPlateId = UUID.randomUUID().toString(),
+            newObjectIds = List(source.objects.size) { UUID.randomUUID().toString() },
+        )
     if (!projectTransferModel.updateHistory(current, next)) return false
     sliceOperationModel.clearCompleted()
     remoteOperationModel.invalidateUpload()
@@ -446,10 +488,11 @@ private fun saveProjectDocument(
         )
         return
     }
-    val started = projectTransferModel.saveLinkedProject(
-        current.history.current,
-        current.plateOptions,
-    )
+    val started =
+        projectTransferModel.saveLinkedProject(
+            current.history.current,
+            current.plateOptions,
+        )
     val latest = projectTransferModel.state.value
     if (
         !started && !latest.busy &&
@@ -464,9 +507,10 @@ private fun saveProjectDocument(
 private fun projectSaveAction(
     projectTransferModel: ProjectTransferViewModel,
     documentPicker: ActivityResultLauncher<String>,
-): (Boolean) -> Unit = { saveAs ->
-    saveProjectDocument(projectTransferModel, documentPicker, saveAs)
-}
+): (Boolean) -> Unit =
+    { saveAs ->
+        saveProjectDocument(projectTransferModel, documentPicker, saveAs)
+    }
 
 private class FacetPaintActions(
     private val projectTransferModel: ProjectTransferViewModel,
@@ -487,26 +531,29 @@ private class FacetPaintActions(
             targets.all { it.facetIndex in 0 until volume.model.triangles }
         ) {
             val previousAnnotation = volume.orcaFacetAnnotations.support
-            val nextAnnotation = previousAnnotation.paintAll(
-                targets,
-                state?.code ?: 0,
-            ) { facetIndex ->
-                volume.supportPaint.facets[facetIndex]?.code ?: 0
-            }
-            val nextPaint = exactPaintFacetsToClear(
-                previousAnnotation,
-                nextAnnotation,
-                targets,
-            ).fold(volume.supportPaint) { paint, facetIndex ->
-                paint.paint(facetIndex, null)
-            }
-            val nextHistory = current.updateExactSupportPaint(
-                objectId,
-                volumeId,
-                nextPaint,
-                nextAnnotation,
-                recordHistory = false,
-            )
+            val nextAnnotation =
+                previousAnnotation.paintAll(
+                    targets,
+                    state?.code ?: 0,
+                ) { facetIndex ->
+                    volume.supportPaint.facets[facetIndex]?.code ?: 0
+                }
+            val nextPaint =
+                exactPaintFacetsToClear(
+                    previousAnnotation,
+                    nextAnnotation,
+                    targets,
+                ).fold(volume.supportPaint) { paint, facetIndex ->
+                    paint.paint(facetIndex, null)
+                }
+            val nextHistory =
+                current.updateExactSupportPaint(
+                    objectId,
+                    volumeId,
+                    nextPaint,
+                    nextAnnotation,
+                    recordHistory = false,
+                )
             if (
                 nextHistory != current &&
                 projectTransferModel.updateHistory(current, nextHistory)
@@ -549,26 +596,29 @@ private class FacetPaintActions(
             targets.all { it.facetIndex in 0 until volume.model.triangles }
         ) {
             val previousAnnotation = volume.orcaFacetAnnotations.seam
-            val nextAnnotation = previousAnnotation.paintAll(
-                targets,
-                state?.code ?: 0,
-            ) { facetIndex ->
-                volume.seamPaint.facets[facetIndex]?.code ?: 0
-            }
-            val nextPaint = exactPaintFacetsToClear(
-                previousAnnotation,
-                nextAnnotation,
-                targets,
-            ).fold(volume.seamPaint) { paint, facetIndex ->
-                paint.paint(facetIndex, null)
-            }
-            val nextHistory = current.updateExactSeamPaint(
-                objectId,
-                volumeId,
-                nextPaint,
-                nextAnnotation,
-                recordHistory = false,
-            )
+            val nextAnnotation =
+                previousAnnotation.paintAll(
+                    targets,
+                    state?.code ?: 0,
+                ) { facetIndex ->
+                    volume.seamPaint.facets[facetIndex]?.code ?: 0
+                }
+            val nextPaint =
+                exactPaintFacetsToClear(
+                    previousAnnotation,
+                    nextAnnotation,
+                    targets,
+                ).fold(volume.seamPaint) { paint, facetIndex ->
+                    paint.paint(facetIndex, null)
+                }
+            val nextHistory =
+                current.updateExactSeamPaint(
+                    objectId,
+                    volumeId,
+                    nextPaint,
+                    nextAnnotation,
+                    recordHistory = false,
+                )
             if (
                 nextHistory != current &&
                 projectTransferModel.updateHistory(current, nextHistory)
@@ -615,26 +665,29 @@ private class FacetPaintActions(
             (slot == null || slot in availableSlots)
         ) {
             val previousAnnotation = volume.orcaFacetAnnotations.multiColor
-            val nextAnnotation = previousAnnotation.paintAll(
-                targets,
-                slot?.plus(1) ?: 0,
-            ) { facetIndex ->
-                volume.multiColorPaint.facets[facetIndex]?.plus(1) ?: 0
-            }
-            val nextPaint = exactPaintFacetsToClear(
-                previousAnnotation,
-                nextAnnotation,
-                targets,
-            ).fold(volume.multiColorPaint) { paint, facetIndex ->
-                paint.paint(facetIndex, null)
-            }
-            val nextHistory = current.updateExactMultiColorPaint(
-                objectId,
-                volumeId,
-                nextPaint,
-                nextAnnotation,
-                recordHistory = false,
-            )
+            val nextAnnotation =
+                previousAnnotation.paintAll(
+                    targets,
+                    slot?.plus(1) ?: 0,
+                ) { facetIndex ->
+                    volume.multiColorPaint.facets[facetIndex]?.plus(1) ?: 0
+                }
+            val nextPaint =
+                exactPaintFacetsToClear(
+                    previousAnnotation,
+                    nextAnnotation,
+                    targets,
+                ).fold(volume.multiColorPaint) { paint, facetIndex ->
+                    paint.paint(facetIndex, null)
+                }
+            val nextHistory =
+                current.updateExactMultiColorPaint(
+                    objectId,
+                    volumeId,
+                    nextPaint,
+                    nextAnnotation,
+                    recordHistory = false,
+                )
             if (
                 nextHistory != current &&
                 projectTransferModel.updateHistory(current, nextHistory)
@@ -668,40 +721,42 @@ private fun rememberProjectDocumentCreator(
     projectTransferModel: ProjectTransferViewModel,
     enabled: Boolean,
     onExportStarted: () -> Unit,
-): ActivityResultLauncher<String> = rememberLauncherForActivityResult(
-    ActivityResultContracts.CreateDocument(PROJECT_ARCHIVE_MIME_TYPE),
-) { uri ->
-    if (uri != null && enabled) {
-        val state = projectTransferModel.state.value
-        if (
-            projectTransferModel.exportProject(
-                uri,
-                state.history.current,
-                state.plateOptions,
-            )
-        ) {
-            onExportStarted()
+): ActivityResultLauncher<String> =
+    rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(PROJECT_ARCHIVE_MIME_TYPE),
+    ) { uri ->
+        if (uri != null && enabled) {
+            val state = projectTransferModel.state.value
+            if (
+                projectTransferModel.exportProject(
+                    uri,
+                    state.history.current,
+                    state.plateOptions,
+                )
+            ) {
+                onExportStarted()
+            }
         }
     }
-}
 
 @Composable
 private fun rememberModelDocumentCreator(
     projectTransferModel: ProjectTransferViewModel,
     enabled: Boolean,
     onExportStarted: () -> Unit,
-): ActivityResultLauncher<String> = rememberLauncherForActivityResult(
-    ActivityResultContracts.CreateDocument(THREE_MF_DOCUMENT_MIME_TYPE),
-) { uri ->
-    if (uri != null && enabled) {
-        val state = projectTransferModel.state.value
-        val snapshot = state.history.current
-        val options = state.plateOptions[snapshot.selectedPlateId] ?: state.sliceOptions
-        if (projectTransferModel.exportThreeMf(uri, snapshot, options)) {
-            onExportStarted()
+): ActivityResultLauncher<String> =
+    rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(THREE_MF_DOCUMENT_MIME_TYPE),
+    ) { uri ->
+        if (uri != null && enabled) {
+            val state = projectTransferModel.state.value
+            val snapshot = state.history.current
+            val options = state.plateOptions[snapshot.selectedPlateId] ?: state.sliceOptions
+            if (projectTransferModel.exportThreeMf(uri, snapshot, options)) {
+                onExportStarted()
+            }
         }
     }
-}
 
 @Composable
 private fun ExternalProjectImportEffect(
@@ -737,27 +792,35 @@ private fun ExternalProjectImportEffect(
 private class LayerEventActions(
     private val projectTransferModel: ProjectTransferViewModel,
 ) {
-    fun addPause(printZMm: Float): Boolean = update {
-        it.putLayerPause(LayerPauseEvent(printZMm))
-    }
+    fun addPause(printZMm: Float): Boolean =
+        update {
+            it.putLayerPause(LayerPauseEvent(printZMm))
+        }
 
     fun removePause(printZMm: Float): Boolean = update { it.removeLayerPause(printZMm) }
 
-    fun putFilamentChange(printZMm: Float, filamentSlot: Int): Boolean = update {
-        it.putLayerFilamentChange(LayerFilamentChange(printZMm, filamentSlot))
-    }
+    fun putFilamentChange(
+        printZMm: Float,
+        filamentSlot: Int,
+    ): Boolean =
+        update {
+            it.putLayerFilamentChange(LayerFilamentChange(printZMm, filamentSlot))
+        }
 
-    fun removeFilamentChange(printZMm: Float): Boolean = update {
-        it.removeLayerFilamentChange(printZMm)
-    }
+    fun removeFilamentChange(printZMm: Float): Boolean =
+        update {
+            it.removeLayerFilamentChange(printZMm)
+        }
 
-    fun putCustomGCode(event: LayerCustomGCodeEvent): Boolean = update {
-        it.putLayerCustomGCode(event)
-    }
+    fun putCustomGCode(event: LayerCustomGCodeEvent): Boolean =
+        update {
+            it.putLayerCustomGCode(event)
+        }
 
-    fun removeCustomGCode(printZMm: Float): Boolean = update {
-        it.removeLayerCustomGCode(printZMm)
-    }
+    fun removeCustomGCode(printZMm: Float): Boolean =
+        update {
+            it.removeLayerCustomGCode(printZMm)
+        }
 
     private fun update(transform: (ProjectHistoryState) -> ProjectHistoryState): Boolean {
         val current = projectTransferModel.state.value.history
@@ -828,12 +891,13 @@ private fun DuckySlicerScreen(
             notice = null
         }
     }
-    val profileActions = ProfileLibraryActions(
-        model = profileLibraryModel,
-        sessionRevision = { projectTransferModel.state.value.sessionRevision },
-        accept = acceptProfileSave,
-        acceptDelete = acceptProfileDelete,
-    )
+    val profileActions =
+        ProfileLibraryActions(
+            model = profileLibraryModel,
+            sessionRevision = { projectTransferModel.state.value.sessionRevision },
+            accept = acceptProfileSave,
+            acceptDelete = acceptProfileDelete,
+        )
     var externalProjectConfirmation by remember { mutableStateOf<ExternalProjectRequest?>(null) }
     var plateSliceResults by rememberSaveable { mutableStateOf(PlateSliceResults()) }
     var pendingStlExportObjectId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -844,30 +908,37 @@ private fun DuckySlicerScreen(
     var previewRangeEnd by rememberSaveable { mutableStateOf(Int.MAX_VALUE) }
     var stalePreviewResult by remember { mutableStateOf<PlateSliceResult?>(null) }
     val sliceOperationState by sliceOperationModel.state.collectAsStateWithLifecycle()
+    val gcodeImportModel = LocalGcodePreviewImportModel.current
+    val externalGcode by gcodeImportModel.state.collectAsStateWithLifecycle()
     val plateSliceBatchState by plateSliceBatchModel.state.collectAsStateWithLifecycle()
     val operationSlicing = sliceOperationState.slicing
     val slicing = operationSlicing || plateSliceBatchState.active
-    val sliceCancellationRequested = sliceOperationState.cancellationRequested ||
-        plateSliceBatchState.cancellationRequested
-    val sliceProgress = if (plateSliceBatchState.active) {
-        val currentProgress = if (plateSliceBatchState.currentPlateId == null) {
-            0
+    val sliceCancellationRequested =
+        sliceOperationState.cancellationRequested ||
+            plateSliceBatchState.cancellationRequested
+    val sliceProgress =
+        if (plateSliceBatchState.active) {
+            val currentProgress =
+                if (plateSliceBatchState.currentPlateId == null) {
+                    0
+                } else {
+                    sliceOperationState.progress
+                }
+            (
+                (plateSliceBatchState.completedCount * 100 + currentProgress) /
+                    plateSliceBatchState.plateIds.size
+            ).coerceIn(0, 100)
         } else {
             sliceOperationState.progress
         }
-        (
-            (plateSliceBatchState.completedCount * 100 + currentProgress) /
-                plateSliceBatchState.plateIds.size
-            ).coerceIn(0, 100)
-    } else {
-        sliceOperationState.progress
-    }
-    val plateSliceBatchProgress = plateSliceBatchState.currentNumber?.let { current ->
-        PlateSliceBatchProgress(current, plateSliceBatchState.plateIds.size)
-    }
+    val plateSliceBatchProgress =
+        plateSliceBatchState.currentNumber?.let { current ->
+            PlateSliceBatchProgress(current, plateSliceBatchState.plateIds.size)
+        }
     val projectTransferState by projectTransferModel.state.collectAsStateWithLifecycle()
-    val projectTransferBusy = projectTransferState.busy ||
-        projectTransferState.completion != null || projectTransferState.editCompletion != null
+    val projectTransferBusy =
+        projectTransferState.busy ||
+            projectTransferState.completion != null || projectTransferState.editCompletion != null
     val projectEditActive = projectTransferState.activeEdit != null
     val projectEditCancellationRequested =
         projectTransferState.activeEdit?.cancellationRequested == true
@@ -877,20 +948,24 @@ private fun DuckySlicerScreen(
         projectTransferState.activeTransferDirection == ProjectTransferDirection.EXPORT
     val projectTransferCancellationRequested =
         projectTransferState.transferCancellationRequested
-    val visibleEdit = projectTransferState.activeEdit?.kind
-        ?: projectTransferState.editCompletion?.kind
-    val importing = visibleEdit == ProjectEditKind.MODEL_IMPORT ||
-        visibleEdit == ProjectEditKind.PRIMITIVE ||
-        visibleEdit == ProjectEditKind.AUXILIARY_VOLUME
+    val visibleEdit =
+        projectTransferState.activeEdit?.kind
+            ?: projectTransferState.editCompletion?.kind
+    val importing =
+        visibleEdit == ProjectEditKind.MODEL_IMPORT ||
+            visibleEdit == ProjectEditKind.PRIMITIVE ||
+            visibleEdit == ProjectEditKind.AUXILIARY_VOLUME
     val autoLaying = visibleEdit == ProjectEditKind.AUTO_LAY
     val arranging = visibleEdit == ProjectEditKind.ARRANGE
-    val splitting = visibleEdit == ProjectEditKind.SPLIT ||
-        visibleEdit == ProjectEditKind.SPLIT_PARTS
+    val splitting =
+        visibleEdit == ProjectEditKind.SPLIT ||
+            visibleEdit == ProjectEditKind.SPLIT_PARTS
     val cutting = visibleEdit == ProjectEditKind.CUT
     val simplifying = visibleEdit == ProjectEditKind.SIMPLIFY
     val previewLoading = sliceOperationState.previewLoading
-    val projectFileBusy = !projectTransferState.restored ||
-        (projectTransferBusy && visibleEdit == null)
+    val projectFileBusy =
+        !projectTransferState.restored ||
+            (projectTransferBusy && visibleEdit == null)
     val projectHistory = projectTransferState.history
     val projectRestored = projectTransferState.restored
     val remoteOperationState by remoteOperationModel.state.collectAsStateWithLifecycle()
@@ -908,35 +983,50 @@ private fun DuckySlicerScreen(
     val projectObjects = projectHistory.current.objects
     val selectedProjectObject = projectHistory.current.selectedObject
     val sliceOutcome = plateSliceResults.outcomeFor(selectedPlateId)
-    val gcodeExportBatch = plateSliceResults.completeExportBatch(projectHistory.current)
-    val gcodeOutputActions = rememberGcodeOutputActions(
-        selectedResult = plateSliceResults.resultFor(selectedPlateId),
-        batch = gcodeExportBatch,
-        selectedPlateHasObjects = projectObjects.isNotEmpty(),
-        exporting = exportingGcode,
-        model = gcodeExportModel,
-        onStarted = {
-            error = null
-            notice = null
-        },
-        onShareFailed = {
-            error = gcodeShareError
-            notice = null
-        },
+    val previewFailed = sliceOperationState.terminalStatus == SliceTerminalStatus.PREVIEW_FAILED &&
+        sliceOperationState.plateId == selectedPlateId && sliceOperationState.outcome?.output == sliceOutcome?.output
+    val failedPlateId = sliceOperationState.plateId
+    val failedPlateNumber = projectPlates.indexOfFirst { it.id == failedPlateId }
+        .takeIf { it >= 0 && projectPlates.size > 1 }?.plus(1)
+    val problemMessage = sliceOperationState.problem?.describe(
+        resources, failedPlateNumber, failedPlateId?.let(projectTransferState.plateOptions::get),
     )
+    val gcodeExportBatch = plateSliceResults.completeExportBatch(projectHistory.current)
+    val gcodeOutputActions =
+        rememberGcodeOutputActions(
+            selectedResult = plateSliceResults.resultFor(selectedPlateId),
+            batch = gcodeExportBatch,
+            selectedPlateHasObjects = projectObjects.isNotEmpty(),
+            exporting = exportingGcode,
+            model = gcodeExportModel,
+            onStarted = {
+                error = null
+                notice = null
+            },
+            onShareFailed = {
+                error = gcodeShareError
+                notice = null
+            },
+            onSaveFailed = {
+                error = resources.getString(R.string.save_error)
+                notice = null
+            },
+        )
     val modelTransform = selectedProjectObject?.transform ?: ModelTransform()
     val profileCatalog = profileLibraryState.catalog
     val profileRecents = profileLibraryState.recents
     val profileRecentsLoaded = profileLibraryState.recentsLoaded
-    val profileBusy = profileLibraryState.busy || profileLibraryState.completion != null ||
-        profileLibraryState.deletionCompletion != null ||
-        profileLibraryState.transferCompletion != null
+    val profileBusy =
+        profileLibraryState.busy || profileLibraryState.completion != null ||
+            profileLibraryState.deletionCompletion != null ||
+            profileLibraryState.transferCompletion != null
     val profileTransferDirection = profileLibraryState.activeTransferDirection
     val profileTransferCancellationRequested =
         profileLibraryState.transferCancellationRequested
-    val supportEvents = remember(context.applicationContext) {
-        SupportEventJournal(context.applicationContext)
-    }
+    val supportEvents =
+        remember(context.applicationContext) {
+            SupportEventJournal(context.applicationContext)
+        }
     val appSettings = appSettingsState.settings
     val remoteDevices = remoteOperationState.profiles
     val selectedRemoteDeviceId = remoteOperationState.selectedProfileId
@@ -951,6 +1041,7 @@ private fun DuckySlicerScreen(
     val remoteMessage = remoteOperationMessageText(resources, remoteOperationMessage)
     val remoteMessageIsError = remoteOperationMessage?.isError ?: false
     val remoteBusy = remoteOperationState.busy
+    val remoteSetupRevision = projectTransferState.sessionRevision
     val documentExportEnabled =
         projectRestored && !projectTransferBusy && !importing && !autoLaying &&
             !arranging && !splitting && !cutting && !slicing && !previewLoading
@@ -980,10 +1071,11 @@ private fun DuckySlicerScreen(
         remoteOperationModel.invalidateUpload()
     }
 
-    val facetPaintActions = FacetPaintActions(projectTransferModel) {
-        clearCompletedSlice()
-        notice = null
-    }
+    val facetPaintActions =
+        FacetPaintActions(projectTransferModel) {
+            clearCompletedSlice()
+            notice = null
+        }
 
     fun invalidateSliceAfterPreviewEdit() {
         stalePreviewResult = plateSliceResults.resultFor(selectedPlateId) ?: stalePreviewResult
@@ -991,9 +1083,11 @@ private fun DuckySlicerScreen(
         plateSliceResults = plateSliceResults.clear(selectedPlateId)
         remoteOperationModel.invalidateUpload()
     }
-    val layerEventActions = remember(projectTransferModel) {
-        LayerEventActions(projectTransferModel)
-    }
+    val layerEventActions =
+        remember(projectTransferModel) {
+            LayerEventActions(projectTransferModel)
+        }
+
     fun finishLayerEventUpdate(changed: Boolean) {
         if (changed) {
             invalidateSliceAfterPreviewEdit()
@@ -1002,18 +1096,19 @@ private fun DuckySlicerScreen(
         }
     }
 
-    val projectShareActions = rememberProjectArchiveShareActions(
-        model = projectTransferModel,
-        completion = projectTransferState.completion,
-        snapshot = projectHistory.current,
-        plateOptions = projectTransferState.plateOptions,
-        busy = projectTransferState.busy,
-        enabled = documentExportEnabled,
-        onPresentation = { nextNotice, nextError ->
-            notice = nextNotice
-            error = nextError
-        },
-    )
+    val projectShareActions =
+        rememberProjectArchiveShareActions(
+            model = projectTransferModel,
+            completion = projectTransferState.completion,
+            snapshot = projectHistory.current,
+            plateOptions = projectTransferState.plateOptions,
+            busy = projectTransferState.busy,
+            enabled = documentExportEnabled,
+            onPresentation = { nextNotice, nextError ->
+                notice = nextNotice
+                error = nextError
+            },
+        )
 
     ProjectTransferCompletionEffect(
         completion = projectTransferState.completion,
@@ -1049,19 +1144,25 @@ private fun DuckySlicerScreen(
         selectedTab = selectedTab,
         selectedPlateId = selectedPlateId,
         projectPlateIds = projectPlates.mapTo(HashSet(), ProjectPlate::id),
+        completeBatchAvailable = gcodeExportBatch != null,
         results = plateSliceResults,
         operationState = sliceOperationState,
         batchState = plateSliceBatchState,
         operationModel = sliceOperationModel,
         batchModel = plateSliceBatchModel,
         supportEvents = supportEvents,
-        messages = SliceLifecycleMessages(
-            canceled = sliceCanceledNotice,
-            failed = sliceError,
-            previewFailed = previewError,
-            allPlatesCompleted = allPlatesSlicedNotice,
-        ),
-        onInvalidSelectedResult = ::clearCompletedSlice,
+        messages =
+            SliceLifecycleMessages(
+                canceled = sliceCanceledNotice,
+                failed = problemMessage ?: sliceError,
+                previewFailed = previewError,
+                allPlatesCompleted = allPlatesSlicedNotice,
+                batchStorage = resources.getString(R.string.slice_batch_storage),
+            ),
+        onInvalidSelectedResult = {
+            clearCompletedSlice()
+            error = resources.getString(R.string.slice_file_gone)
+        },
         onResultsChanged = { plateSliceResults = it },
         onPreviewChanged = {
             layerPreview = it
@@ -1079,9 +1180,12 @@ private fun DuckySlicerScreen(
         },
         onRemoteResultInvalidated = remoteOperationModel::invalidateUpload,
     )
-    val keepScreenAwake = appSettings.keepScreenAwakeWhileWorking &&
-        (importing || projectTransferBusy || autoLaying || arranging || splitting || cutting || slicing ||
-            previewLoading || exportingGcode || remoteBusy || profileBusy)
+    val keepScreenAwake =
+        appSettings.keepScreenAwakeWhileWorking &&
+            (
+                importing || projectTransferBusy || autoLaying || arranging || splitting || cutting || slicing ||
+                    previewLoading || exportingGcode || remoteBusy || profileBusy
+            )
     WorkspaceStatusEffects(
         gcodeExportState = gcodeExportState,
         gcodeExportModel = gcodeExportModel,
@@ -1099,13 +1203,15 @@ private fun DuckySlicerScreen(
             error = nextError
         },
     )
+
     fun applyOptions(options: SliceOptions) {
         val session = projectTransferModel.state.value
         val previous = session.sliceOptions
         if (options != previous) {
-            val nextHistory = session.history.constrainFilamentSlots(
-                options.resolvedFilamentSlots().size,
-            )
+            val nextHistory =
+                session.history.constrainFilamentSlots(
+                    options.resolvedFilamentSlots().size,
+                )
             if (
                 projectTransferModel.updateSession(
                     expectedHistory = session.history,
@@ -1129,9 +1235,14 @@ private fun DuckySlicerScreen(
             val previous = session.sliceOptions
             applyOptions(saved)
             if (projectTransferModel.state.value.sliceOptions == saved) {
-                completedProfileSave = ProfileEditorSaveApplied(completion.id,
-                    "${snapshot.draftIdentity}/${snapshot.selectedPlateId}",
-                    previous, completion.sourceOptions, saved)
+                completedProfileSave =
+                    ProfileEditorSaveApplied(
+                        completion.id,
+                        "${snapshot.draftIdentity}/${snapshot.selectedPlateId}",
+                        previous,
+                        completion.sourceOptions,
+                        saved,
+                    )
             }
         }
         notice = profileSavedNotice
@@ -1146,17 +1257,19 @@ private fun DuckySlicerScreen(
         profileLibraryModel.consumeDeletionCompletion(completion.id)
     }
 
-    val profileShareActions = rememberProfileBundleShareActions(
-        model = profileLibraryModel,
-        completion = profileLibraryState.transferCompletion,
-        busy = profileBusy,
-        enabled = !profileBusy && projectRestored && !projectTransferBusy && !importing &&
-            !autoLaying && !arranging && !splitting && !cutting && !slicing && !previewLoading,
-        onPresentation = { nextNotice, nextError ->
-            notice = nextNotice
-            error = nextError
-        },
-    )
+    val profileShareActions =
+        rememberProfileBundleShareActions(
+            model = profileLibraryModel,
+            completion = profileLibraryState.transferCompletion,
+            busy = profileBusy,
+            enabled =
+                !profileBusy && projectRestored && !projectTransferBusy && !importing &&
+                    !autoLaying && !arranging && !splitting && !cutting && !slicing && !previewLoading,
+            onPresentation = { nextNotice, nextError ->
+                notice = nextNotice
+                error = nextError
+            },
+        )
 
     ProfileTransferCompletionEffect(
         completion = profileLibraryState.transferCompletion,
@@ -1171,14 +1284,21 @@ private fun DuckySlicerScreen(
     )
 
     ProfileImportReviewDialog(profileLibraryState.importReview, profileLibraryModel::approveImport)
-    OrcaModelSettingsReviewDialog(projectTransferState.modelSettingsReview,
+    OrcaModelSettingsReviewDialog(
+        projectTransferState.modelSettingsReview,
         onChoose = projectTransferModel::approveModelSettings,
-        onCancel = { projectTransferModel.cancelActiveEdit() })
-    OrcaImportReviewDialog(profileLibraryState.orcaImportReview,
+        onCancel = { projectTransferModel.cancelActiveEdit() },
+    )
+    OrcaImportReviewDialog(
+        profileLibraryState.orcaImportReview,
         onConfirm = profileLibraryModel::approveOrcaImport,
-        onCancel = { profileLibraryModel.cancelTransfer() })
+        onCancel = { profileLibraryModel.cancelTransfer() },
+    )
 
-    fun applyModelTransform(transform: ModelTransform, recordHistory: Boolean = true) {
+    fun applyModelTransform(
+        transform: ModelTransform,
+        recordHistory: Boolean = true,
+    ) {
         val current = projectTransferModel.state.value.history
         val nextHistory = current.updateSelectedTransform(transform, recordHistory)
         if (nextHistory != current && projectTransferModel.updateHistory(current, nextHistory)) {
@@ -1191,7 +1311,9 @@ private fun DuckySlicerScreen(
         if (
             projectTransferBusy || importing || slicing || previewLoading ||
             projectHistory.current.selectedObject == null
-        ) return
+        ) {
+            return
+        }
         if (projectTransferModel.autoLaySelectedModel()) {
             error = null
             notice = null
@@ -1205,8 +1327,9 @@ private fun DuckySlicerScreen(
         return runCatching {
             val transform = target.withFaceOnBed(triangle)
             val nextHistory = current.updateTransform(objectId, transform)
-            val applied = nextHistory == current ||
-                projectTransferModel.updateHistory(current, nextHistory)
+            val applied =
+                nextHistory == current ||
+                    projectTransferModel.updateHistory(current, nextHistory)
             check(applied) { "Selected face transform was not applied" }
             nextHistory != current
         }.fold(
@@ -1232,7 +1355,9 @@ private fun DuckySlicerScreen(
         if (
             projectHistory.current.objects.size < 2 || projectTransferBusy || importing ||
             slicing || previewLoading
-        ) return
+        ) {
+            return
+        }
         if (projectTransferModel.arrangeProjectObjects()) {
             clearCompletedSlice()
             error = null
@@ -1244,7 +1369,9 @@ private fun DuckySlicerScreen(
         if (
             projectHistory.current.selectedObject == null || projectTransferBusy || importing ||
             slicing || previewLoading
-        ) return
+        ) {
+            return
+        }
         val maximumObjects =
             ProjectStore.MAX_PROJECT_OBJECTS - projectHistory.current.allObjects.size + 1
         if (maximumObjects < 2) {
@@ -1261,9 +1388,13 @@ private fun DuckySlicerScreen(
 
     fun splitSelectedVolume(volumeId: String) {
         if (
-            projectHistory.current.selectedObject?.volumes?.none { it.id == volumeId } != false ||
+            projectHistory.current.selectedObject
+                ?.volumes
+                ?.none { it.id == volumeId } != false ||
             projectTransferBusy || importing || slicing || previewLoading
-        ) return
+        ) {
+            return
+        }
         if (projectTransferModel.splitSelectedVolume(volumeId)) {
             clearCompletedSlice()
             error = null
@@ -1278,7 +1409,9 @@ private fun DuckySlicerScreen(
         if (
             projectHistory.current.selectedObject == null || projectTransferBusy || importing ||
             slicing || previewLoading
-        ) return
+        ) {
+            return
+        }
         val maximumObjects =
             ProjectStore.MAX_PROJECT_OBJECTS - projectHistory.current.allObjects.size + 1
         if (maximumObjects < 2) {
@@ -1299,7 +1432,9 @@ private fun DuckySlicerScreen(
         if (
             selectedVolume == null || projectTransferBusy || importing || slicing ||
             previewLoading || selectedVolume.model.triangles < MINIMUM_SIMPLIFIABLE_TRIANGLES
-        ) return
+        ) {
+            return
+        }
         if (projectTransferModel.simplifySelectedModel(keepPercent)) {
             clearCompletedSlice()
             error = null
@@ -1307,10 +1442,15 @@ private fun DuckySlicerScreen(
         }
     }
 
-    fun addPrimitive(primitive: OrcaPrimitive, sizeMm: Float) {
+    fun addPrimitive(
+        primitive: OrcaPrimitive,
+        sizeMm: Float,
+    ) {
         if (
             projectTransferBusy || !projectRestored || slicing || previewLoading
-        ) return
+        ) {
+            return
+        }
         if (projectHistory.current.allObjects.size >= ProjectStore.MAX_PROJECT_OBJECTS) {
             error = shapeError
             notice = null
@@ -1330,21 +1470,25 @@ private fun DuckySlicerScreen(
             selected.volumes.size >= MAX_PROJECT_VOLUMES_PER_OBJECT ||
             projectHistory.current.allObjects.sumOf { it.volumes.size } >=
             ProjectStore.MAX_PROJECT_VOLUMES
-        ) return
-        val roleLabel = resources.getString(
-            when (draft.role) {
-                ProjectVolumeRole.NEGATIVE_VOLUME -> R.string.region_cutout
-                ProjectVolumeRole.PARAMETER_MODIFIER -> R.string.region_settings
-                ProjectVolumeRole.SUPPORT_BLOCKER -> R.string.region_support_blocker
-                ProjectVolumeRole.SUPPORT_ENFORCER -> R.string.region_support_enforcer
-                ProjectVolumeRole.MODEL_PART -> return
-            },
-        )
-        val displayName = resources.getString(
-            R.string.auxiliary_shape_name,
-            roleLabel,
-            resources.getString(draft.primitive.label),
-        )
+        ) {
+            return
+        }
+        val roleLabel =
+            resources.getString(
+                when (draft.role) {
+                    ProjectVolumeRole.NEGATIVE_VOLUME -> R.string.region_cutout
+                    ProjectVolumeRole.PARAMETER_MODIFIER -> R.string.region_settings
+                    ProjectVolumeRole.SUPPORT_BLOCKER -> R.string.region_support_blocker
+                    ProjectVolumeRole.SUPPORT_ENFORCER -> R.string.region_support_enforcer
+                    ProjectVolumeRole.MODEL_PART -> return
+                },
+            )
+        val displayName =
+            resources.getString(
+                R.string.auxiliary_shape_name,
+                roleLabel,
+                resources.getString(draft.primitive.label),
+            )
         if (projectTransferModel.createAuxiliaryPrimitive(draft, displayName)) {
             error = null
             notice = null
@@ -1357,33 +1501,37 @@ private fun DuckySlicerScreen(
         if (
             volume.role == ProjectVolumeRole.MODEL_PART || projectTransferBusy ||
             !projectRestored || slicing || previewLoading
-        ) return
-        val displayName = resources.getString(
-            when (volume.role) {
-                ProjectVolumeRole.NEGATIVE_VOLUME -> R.string.region_cutout
-                ProjectVolumeRole.PARAMETER_MODIFIER -> R.string.region_settings
-                ProjectVolumeRole.SUPPORT_BLOCKER -> R.string.region_support_blocker
-                ProjectVolumeRole.SUPPORT_ENFORCER -> R.string.region_support_enforcer
-                ProjectVolumeRole.MODEL_PART -> return
-            },
-        )
+        ) {
+            return
+        }
+        val displayName =
+            resources.getString(
+                when (volume.role) {
+                    ProjectVolumeRole.NEGATIVE_VOLUME -> R.string.region_cutout
+                    ProjectVolumeRole.PARAMETER_MODIFIER -> R.string.region_settings
+                    ProjectVolumeRole.SUPPORT_BLOCKER -> R.string.region_support_blocker
+                    ProjectVolumeRole.SUPPORT_ENFORCER -> R.string.region_support_enforcer
+                    ProjectVolumeRole.MODEL_PART -> return
+                },
+            )
         if (projectTransferModel.editAuxiliaryVolume(draft, displayName)) {
             error = null
             notice = null
         }
     }
 
-    val filePicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris ->
-        if (
-            uris.isNotEmpty() && projectRestored && !projectTransferBusy && !slicing &&
-            !previewLoading && projectTransferModel.importModels(uris)
-        ) {
-            error = null
-            notice = null
+    val filePicker =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenMultipleDocuments(),
+        ) { uris ->
+            if (
+                uris.isNotEmpty() && projectRestored && !projectTransferBusy && !slicing &&
+                !previewLoading && projectTransferModel.importModels(uris)
+            ) {
+                error = null
+                notice = null
+            }
         }
-    }
 
     LaunchedEffect(
         externalModelRequest?.id,
@@ -1405,7 +1553,9 @@ private fun DuckySlicerScreen(
             !projectRestored || projectTransferBusy || importing || autoLaying || arranging ||
             splitting || cutting || slicing || previewLoading ||
             projectTransferState.editCompletion != null
-        ) return@LaunchedEffect
+        ) {
+            return@LaunchedEffect
+        }
         if (projectTransferModel.importModels(request.uris)) {
             val operation = projectTransferModel.state.value.activeEdit
             if (
@@ -1471,9 +1621,10 @@ private fun DuckySlicerScreen(
 
     ExternalProjectImportEffect(
         request = externalProjectRequest,
-        enabled = projectRestored && !projectTransferBusy && !importing && !autoLaying &&
-            !arranging && !splitting && !cutting && !slicing && !previewLoading &&
-            projectTransferState.completion == null,
+        enabled =
+            projectRestored && !projectTransferBusy && !importing && !autoLaying &&
+                !arranging && !splitting && !cutting && !slicing && !previewLoading &&
+                projectTransferState.completion == null,
         replacementConfirmationRequired = requiresProjectReplacementConfirmation(
             plates = projectHistory.current.plates,
             linkedDocumentDirty = projectTransferState.linkedDocumentDirty,
@@ -1484,49 +1635,53 @@ private fun DuckySlicerScreen(
         onConfirmationRequired = { externalProjectConfirmation = it },
     )
 
-    val projectSavePicker = rememberProjectDocumentCreator(
-        projectTransferModel = projectTransferModel,
-        enabled = documentExportEnabled,
-        onExportStarted = {
-            error = null
-            notice = null
-        },
-    )
-    val modelExportPicker = rememberModelDocumentCreator(
-        projectTransferModel = projectTransferModel,
-        enabled = documentExportEnabled,
-        onExportStarted = {
-            error = null
-            notice = null
-        },
-    )
-
-    val stlExportPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument(STL_DOCUMENT_MIME_TYPE),
-    ) { uri ->
-        val objectId = pendingStlExportObjectId
-        pendingStlExportObjectId = null
-        if (
-            uri != null && objectId != null && projectRestored && !projectTransferBusy &&
-            !importing && !autoLaying && !arranging && !splitting && !cutting &&
-            !slicing && !previewLoading
-        ) {
-            val state = projectTransferModel.state.value
-            val snapshot = state.history.current
-            val projectObject = snapshot.allObjects.firstOrNull { it.id == objectId }
-            val objectPlate = snapshot.plates.firstOrNull { plate ->
-                plate.objects.any { it.id == objectId }
-            }
-            val options = objectPlate?.let { state.plateOptions[it.id] } ?: state.sliceOptions
-            if (
-                projectObject != null &&
-                projectTransferModel.exportStl(uri, projectObject, options)
-            ) {
+    val projectSavePicker =
+        rememberProjectDocumentCreator(
+            projectTransferModel = projectTransferModel,
+            enabled = documentExportEnabled,
+            onExportStarted = {
                 error = null
                 notice = null
+            },
+        )
+    val modelExportPicker =
+        rememberModelDocumentCreator(
+            projectTransferModel = projectTransferModel,
+            enabled = documentExportEnabled,
+            onExportStarted = {
+                error = null
+                notice = null
+            },
+        )
+
+    val stlExportPicker =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument(STL_DOCUMENT_MIME_TYPE),
+        ) { uri ->
+            val objectId = pendingStlExportObjectId
+            pendingStlExportObjectId = null
+            if (
+                uri != null && objectId != null && projectRestored && !projectTransferBusy &&
+                !importing && !autoLaying && !arranging && !splitting && !cutting &&
+                !slicing && !previewLoading
+            ) {
+                val state = projectTransferModel.state.value
+                val snapshot = state.history.current
+                val projectObject = snapshot.allObjects.firstOrNull { it.id == objectId }
+                val objectPlate =
+                    snapshot.plates.firstOrNull { plate ->
+                        plate.objects.any { it.id == objectId }
+                    }
+                val options = objectPlate?.let { state.plateOptions[it.id] } ?: state.sliceOptions
+                if (
+                    projectObject != null &&
+                    projectTransferModel.exportStl(uri, projectObject, options)
+                ) {
+                    error = null
+                    notice = null
+                }
             }
         }
-    }
 
     fun importProfiles(uri: Uri): Boolean {
         if (
@@ -1541,11 +1696,12 @@ private fun DuckySlicerScreen(
         return false
     }
 
-    val profileImportPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        uri?.let(::importProfiles)
-    }
+    val profileImportPicker =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            uri?.let(::importProfiles)
+        }
 
     LaunchedEffect(
         externalProfileRequest?.id,
@@ -1569,39 +1725,46 @@ private fun DuckySlicerScreen(
         }
     }
 
-    val profileExportPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument(PROFILE_BUNDLE_MIME_TYPE),
-    ) { uri ->
-        if (
-            uri != null && !profileBusy && projectRestored && !projectTransferBusy &&
-            !importing && !autoLaying && !arranging && !splitting && !cutting &&
-            !slicing && !previewLoading && profileLibraryModel.exportBundle(uri)
-        ) {
-            error = null
-            notice = null
+    val profileExportPicker =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument(PROFILE_BUNDLE_MIME_TYPE),
+        ) { uri ->
+            if (
+                uri != null && !profileBusy && projectRestored && !projectTransferBusy &&
+                !importing && !autoLaying && !arranging && !splitting && !cutting &&
+                !slicing && !previewLoading && profileLibraryModel.exportBundle(uri)
+            ) {
+                error = null
+                notice = null
+            }
         }
-    }
 
     val loadPreviewRange: (Int, Int) -> Unit = { startLayer, endLayer ->
         val requested = plateSliceResults.resultFor(selectedPlateId)
         if (requested != null && !slicing && !autoLaying && !arranging && !splitting && !cutting) {
-            sliceOperationModel.loadPreview(
+            val started = sliceOperationModel.loadPreview(
                 requested.plateId,
                 requested.outcome,
                 startLayer,
                 endLayer,
             )
+            if (started && error == previewError) error = null
+            if (!started && !requested.outcome.isRestorableFrom(context.filesDir)) {
+                clearCompletedSlice()
+                error = resources.getString(R.string.slice_file_gone)
+            }
         }
     }
     LaunchedEffect(
         selectedTab,
         sliceOutcome?.output?.absolutePath,
+        externalGcode.document?.output,
     ) {
         val completed = sliceOutcome
         if (
             selectedTab == WorkspaceTab.PREVIEW &&
             completed?.isRestorableFrom(context.filesDir) == true &&
-            layerPreview == null
+            layerPreview == null && !previewFailed && externalGcode.document == null
         ) {
             val sameResult = previewRangePath == completed.output.absolutePath
             loadPreviewRange(
@@ -1613,8 +1776,9 @@ private fun DuckySlicerScreen(
 
     val sliceStartControls = rememberSliceStartControls(
         ready = projectRestored && !projectTransferBusy,
-        blocked = slicing || importing || autoLaying || arranging || splitting || cutting ||
-            previewLoading,
+        blocked =
+            slicing || importing || autoLaying || arranging || splitting || cutting ||
+                previewLoading,
         snapshot = projectHistory.current,
         plateOptions = projectTransferState.plateOptions,
         results = plateSliceResults,
@@ -1645,524 +1809,567 @@ private fun DuckySlicerScreen(
     )
 
     WorkspaceContent {
-    WorkspaceScreen(
-        draftScope = projectHistory.current.draftIdentity,
-        completedProfileSave = completedProfileSave,
-        selectedTab = selectedTab,
-        projectPlates = projectPlates,
-        selectedPlateId = selectedPlateId,
-        projectObjects = projectObjects,
-        selectedObjectId = projectHistory.current.selectedObjectId,
-        layerPauseEvents = projectHistory.current.activePlate.layerPauseEvents,
-        layerFilamentChanges = projectHistory.current.activePlate.layerFilamentChanges,
-        layerCustomGCodeEvents = projectHistory.current.activePlate.layerCustomGCodeEvents,
-        sliceOptions = sliceOptions,
-        profileCatalog = profileCatalog,
-        profileRecents = profileRecents,
-        appSettings = appSettings,
-        remoteDevices = remoteDevices,
-        selectedRemoteDeviceId = selectedRemoteDeviceId,
-        remoteStatus = remoteStatus,
-        remoteUpload = remoteUpload,
-        remoteBusy = remoteBusy,
-        remoteUploadProgress = remoteUploadProgress,
-        remoteRequestActive = remoteRequestActive,
-        remoteUploadActive = remoteUploadActive,
-        remoteRequestCancellationRequested = remoteRequestCancellationRequested,
-        remoteMessage = remoteMessage,
-        remoteMessageIsError = remoteMessageIsError,
-        profileBusy = profileBusy,
-        profileTransferDirection = profileTransferDirection,
-        profileTransferCancellationRequested = profileTransferCancellationRequested,
-        appSettingsSaveFailed = appSettingsState.message == AppSettingsMessage.SAVE_FAILED,
-        supportReportExportState = supportReportExportState,
-        sliceOutcome = sliceOutcome,
-        previewOutcome = sliceOutcome ?: stalePreviewResult?.outcome,
-        layerPreview = layerPreview,
-        previewStale = sliceOutcome == null && stalePreviewResult != null,
-        importing = importing || projectFileBusy,
-        autoLaying = autoLaying,
-        arranging = arranging,
-        splitting = splitting,
-        cutting = cutting,
-        simplifying = simplifying,
-        projectEditActive = projectEditActive,
-        projectEditCancellationRequested = projectEditCancellationRequested,
-        projectImporting = projectImporting,
-        projectExporting = projectExporting,
-        projectTransferCancellationRequested = projectTransferCancellationRequested,
-        linkedProjectName = projectTransferState.linkedDocument?.displayName,
-        linkedProjectDirty = projectTransferState.linkedDocumentDirty,
-        recentProjectDocuments = projectTransferState.recentDocuments.filterNot { document ->
-            document.uri == projectTransferState.linkedDocument?.uri
-        },
-        slicing = slicing,
-        sliceCancellationRequested = sliceCancellationRequested,
-        sliceProgress = SliceProgress(sliceProgress, plateSliceBatchProgress),
-        previewLoading = previewLoading,
-        gcodeExportState = gcodeExportState,
-        canExportAllGcode = gcodeExportBatch != null,
-        error = error,
-        notice = notice,
-        onTabSelected = { tab ->
-            selectedTab = tab
-            if (
-                tab == WorkspaceTab.PREVIEW &&
-                sliceOutcome != null && layerPreview == null
-            ) {
-                loadPreviewRange(0, Int.MAX_VALUE)
-            }
-        },
-        onChoose = {
-            filePicker.launch(
-                arrayOf(
-                    "model/stl",
-                    "model/3mf",
-                    "model/obj",
-                    "application/sla",
-                    "application/vnd.ms-package.3dmanufacturing-3dmodel+xml",
-                    "application/x-tgif",
-                    "*/*",
-                ),
-            )
-        },
-        onImportProfiles = {
-            profileImportPicker.launch(
-                arrayOf(PROFILE_BUNDLE_MIME_TYPE, "application/json", "*/*"),
-            )
-        },
-        onExportProfiles = { profileExportPicker.launch(DEFAULT_PROFILE_BUNDLE_NAME) },
-        onShareProfiles = profileShareActions.start,
-        onCancelProfileTransfer = profileLibraryModel::cancelTransfer,
-        onCreatePrimitive = ::addPrimitive,
-        onCreateAuxiliaryPrimitive = ::addAuxiliaryPrimitive,
-        onEditAuxiliaryVolume = ::editAuxiliaryVolume,
-        onNewProject = {
-            if (projectTransferModel.newProject()) {
-                clearAllCompletedSlices()
-                notice = newProjectStartedNotice
-                error = null
-            }
-        },
-        onOpenProject = {
-            projectOpenPicker.launch(
-                arrayOf(PROJECT_ARCHIVE_MIME_TYPE, "application/zip"),
-            )
-        },
-        onOpenRecentProject = ::importRecentProject,
-        onForgetRecentProject = ::forgetRecentProject,
-        onSaveProject = projectSaveAction(projectTransferModel, projectSavePicker),
-        onShareProject = projectShareActions.start,
-        onExportModel = {
-            val sourceName = projectHistory.current.selectedObject
-                ?.primaryModelPart?.model?.fileName
-                ?: projectObjects.firstOrNull()?.primaryModelPart?.model?.fileName
-            val suggestedName = sourceName?.let {
-                "${threeMfDisplayName(it, "DuckySlicer-model")}.3mf"
-            } ?: DEFAULT_THREE_MF_NAME
-            modelExportPicker.launch(suggestedName)
-        },
-        onExportSelectedStl = {
-            projectHistory.current.selectedObject?.let { selected ->
-                pendingStlExportObjectId = selected.id
-                stlExportPicker.launch(
-                    "${threeMfDisplayName(selected.primaryModelPart.model.fileName, "model")}.stl",
+        WorkspaceScreen(
+            draftScope = projectHistory.current.draftIdentity,
+            completedProfileSave = completedProfileSave,
+            selectedTab = selectedTab,
+            projectPlates = projectPlates,
+            selectedPlateId = selectedPlateId,
+            projectObjects = projectObjects,
+            selectedObjectId = projectHistory.current.selectedObjectId,
+            layerPauseEvents = projectHistory.current.activePlate.layerPauseEvents,
+            layerFilamentChanges = projectHistory.current.activePlate.layerFilamentChanges,
+            layerCustomGCodeEvents = projectHistory.current.activePlate.layerCustomGCodeEvents,
+            sliceOptions = sliceOptions,
+            profileCatalog = profileCatalog,
+            bundledCatalogUnavailable = profileLibraryState.catalogLoaded && profileLibraryState.bundledCatalogUnavailable,
+            profileRecents = profileRecents,
+            appSettings = appSettings,
+            remoteDevices = remoteDevices,
+            selectedRemoteDeviceId = selectedRemoteDeviceId,
+            remoteStatus = remoteStatus,
+            remoteUpload = remoteUpload,
+            remoteBusy = remoteBusy,
+            remoteUploadProgress = remoteUploadProgress,
+            remoteRequestActive = remoteRequestActive,
+            remoteUploadActive = remoteUploadActive,
+            remoteRequestCancellationRequested = remoteRequestCancellationRequested,
+            remoteMessage = remoteMessage,
+            remoteMessageIsError = remoteMessageIsError,
+            profileBusy = profileBusy,
+            profileTransferDirection = profileTransferDirection,
+            profileTransferCancellationRequested = profileTransferCancellationRequested,
+            appSettingsSaveFailed = appSettingsState.message == AppSettingsMessage.SAVE_FAILED,
+            supportReportExportState = supportReportExportState,
+            sliceOutcome = sliceOutcome,
+            previewOutcome = sliceOutcome ?: stalePreviewResult?.outcome,
+            layerPreview = layerPreview,
+            previewStale = sliceOutcome == null && stalePreviewResult != null,
+            previewFailed = previewFailed,
+            importing = importing || projectFileBusy,
+            autoLaying = autoLaying,
+            arranging = arranging,
+            splitting = splitting,
+            cutting = cutting,
+            simplifying = simplifying,
+            projectEditActive = projectEditActive,
+            projectEditCancellationRequested = projectEditCancellationRequested,
+            projectImporting = projectImporting,
+            projectExporting = projectExporting,
+            projectTransferCancellationRequested = projectTransferCancellationRequested,
+            linkedProjectName = projectTransferState.linkedDocument?.displayName,
+            linkedProjectDirty = projectTransferState.linkedDocumentDirty,
+            recentProjectDocuments =
+                projectTransferState.recentDocuments.filterNot { document ->
+                    document.uri == projectTransferState.linkedDocument?.uri
+                },
+            slicing = slicing,
+            sliceCancellationRequested = sliceCancellationRequested,
+            sliceProgress = SliceProgress(sliceProgress, plateSliceBatchProgress),
+            previewLoading = previewLoading,
+            gcodeExportState = gcodeExportState,
+            canExportAllGcode = gcodeExportBatch != null,
+            error = error,
+            notice = notice,
+            onTabSelected = { tab ->
+                selectedTab = tab
+                if (
+                    tab == WorkspaceTab.PREVIEW &&
+                    sliceOutcome != null && layerPreview == null && !previewFailed &&
+                    externalGcode.document == null
+                ) {
+                    loadPreviewRange(0, Int.MAX_VALUE)
+                }
+            },
+            onChoose = {
+                filePicker.launch(
+                    arrayOf(
+                        "model/stl",
+                        "model/3mf",
+                        "model/obj",
+                        "application/sla",
+                        "application/vnd.ms-package.3dmanufacturing-3dmodel+xml",
+                        "application/x-tgif",
+                        "*/*",
+                    ),
                 )
-            }
-        },
-        onPlateSelected = { plateId ->
-            if (
-                !projectTransferBusy && !slicing && !previewLoading && !exportingGcode &&
-                !remoteBusy && plateId != selectedPlateId && selectProjectPlate(
-                    plateId = plateId,
-                    projectTransferModel = projectTransferModel,
-                    sliceOperationModel = sliceOperationModel,
-                    remoteOperationModel = remoteOperationModel,
+            },
+            onImportProfiles = {
+                profileImportPicker.launch(
+                    arrayOf(PROFILE_BUNDLE_MIME_TYPE, "application/json", "*/*"),
                 )
-            ) {
-                layerPreview = null
-                stalePreviewResult = null
-                notice = null
-                error = null
-            }
-        },
-        onAddPlate = {
-            if (
-                !projectTransferBusy && !slicing && !previewLoading && !exportingGcode &&
-                !remoteBusy && projectPlates.size < MAX_PROJECT_PLATES && addEmptyProjectPlate(
-                    projectTransferModel = projectTransferModel,
-                    sliceOperationModel = sliceOperationModel,
-                    remoteOperationModel = remoteOperationModel,
-                )
-            ) {
-                layerPreview = null
-                stalePreviewResult = null
-                selectedTab = WorkspaceTab.SLICE
-                notice = null
-                error = null
-            }
-        },
-        onDuplicatePlate = {
-            if (
-                !projectTransferBusy && !slicing && !previewLoading && !exportingGcode &&
-                !remoteBusy && duplicateActivePlate(
-                    projectTransferModel = projectTransferModel,
-                    sliceOperationModel = sliceOperationModel,
-                    remoteOperationModel = remoteOperationModel,
-                )
-            ) {
-                layerPreview = null
-                stalePreviewResult = null
-                selectedTab = WorkspaceTab.SLICE
-                notice = resources.getString(R.string.plate_duplicated)
-                error = null
-            }
-        },
-        onRenamePlate = { name ->
-            if (
-                !projectTransferBusy && !slicing && !previewLoading && !exportingGcode &&
-                !remoteBusy
-            ) {
-                val current = projectTransferModel.state.value.history
-                val next = current.renameSelectedPlate(name)
-                if (projectTransferModel.updateHistory(current, next)) {
-                    notice = resources.getString(R.string.plate_renamed)
+            },
+            onExportProfiles = { profileExportPicker.launch(DEFAULT_PROFILE_BUNDLE_NAME) },
+            onShareProfiles = profileShareActions.start,
+            onCancelProfileTransfer = profileLibraryModel::cancelTransfer,
+            onCreatePrimitive = ::addPrimitive,
+            onCreateAuxiliaryPrimitive = ::addAuxiliaryPrimitive,
+            onEditAuxiliaryVolume = ::editAuxiliaryVolume,
+            onNewProject = {
+                if (projectTransferModel.newProject()) {
+                    clearAllCompletedSlices()
+                    notice = newProjectStartedNotice
                     error = null
                 }
-            }
-        },
-        onMovePlate = { targetIndex ->
-            if (
-                !projectTransferBusy && !slicing && !previewLoading && !exportingGcode &&
-                !remoteBusy
-            ) {
-                val current = projectTransferModel.state.value.history
-                if (targetIndex in current.current.plates.indices) {
-                    val next = current.moveSelectedPlateTo(targetIndex)
-                    if (projectTransferModel.updateHistory(current, next)) {
-                        notice = resources.getString(R.string.plate_moved)
-                        error = null
-                    }
+            },
+            onOpenProject = {
+                projectOpenPicker.launch(
+                    arrayOf(PROJECT_ARCHIVE_MIME_TYPE, "application/zip"),
+                )
+            },
+            onOpenRecentProject = ::importRecentProject,
+            onForgetRecentProject = ::forgetRecentProject,
+            onSaveProject = projectSaveAction(projectTransferModel, projectSavePicker),
+            onShareProject = projectShareActions.start,
+            onExportModel = {
+                val sourceName =
+                    projectHistory.current.selectedObject
+                        ?.primaryModelPart
+                        ?.model
+                        ?.fileName
+                        ?: projectObjects
+                            .firstOrNull()
+                            ?.primaryModelPart
+                            ?.model
+                            ?.fileName
+                val suggestedName =
+                    sourceName?.let {
+                        "${threeMfDisplayName(it, "DuckySlicer-model")}.3mf"
+                    } ?: DEFAULT_THREE_MF_NAME
+                modelExportPicker.launch(suggestedName)
+            },
+            onExportSelectedStl = {
+                projectHistory.current.selectedObject?.let { selected ->
+                    pendingStlExportObjectId = selected.id
+                    stlExportPicker.launch(
+                        "${threeMfDisplayName(selected.primaryModelPart.model.fileName, "model")}.stl",
+                    )
                 }
-            }
-        },
-        onRemovePlate = {
-            if (
-                !projectTransferBusy && !slicing && !previewLoading && !exportingGcode &&
-                !remoteBusy && projectPlates.size > 1
-            ) {
-                val removedPlateId = selectedPlateId
-                val current = projectTransferModel.state.value.history
-                val next = current.removeSelectedPlate()
-                if (projectTransferModel.updateHistory(current, next)) {
-                    plateSliceResults = plateSliceResults.clear(removedPlateId)
-                    sliceOperationModel.clearCompleted()
+            },
+            onPlateSelected = { plateId ->
+                if (
+                    !projectTransferBusy && !slicing && !previewLoading && !exportingGcode &&
+                    !remoteBusy && plateId != selectedPlateId &&
+                    selectProjectPlate(
+                        plateId = plateId,
+                        projectTransferModel = projectTransferModel,
+                        sliceOperationModel = sliceOperationModel,
+                        remoteOperationModel = remoteOperationModel,
+                    )
+                ) {
                     layerPreview = null
                     stalePreviewResult = null
-                    remoteOperationModel.invalidateUpload()
+                    notice = null
+                    error = null
+                }
+            },
+            onAddPlate = {
+                if (
+                    !projectTransferBusy && !slicing && !previewLoading && !exportingGcode &&
+                    !remoteBusy && projectPlates.size < MAX_PROJECT_PLATES &&
+                    addEmptyProjectPlate(
+                        projectTransferModel = projectTransferModel,
+                        sliceOperationModel = sliceOperationModel,
+                        remoteOperationModel = remoteOperationModel,
+                    )
+                ) {
+                    layerPreview = null
+                    stalePreviewResult = null
                     selectedTab = WorkspaceTab.SLICE
                     notice = null
                     error = null
                 }
-            }
-        },
-        canUndo = projectHistory.canUndo,
-        canRedo = projectHistory.canRedo,
-        onObjectSelected = { objectId ->
-            val current = projectTransferModel.state.value.history
-            projectTransferModel.updateHistory(current, current.select(objectId))
-        },
-        onModelTransformChanged = { transform -> applyModelTransform(transform) },
-        onModelTransformPreview = { transform -> applyModelTransform(transform, recordHistory = false) },
-        onModelTransformCommitted = { previous ->
-            val current = projectTransferModel.state.value.history
-            projectTransferModel.updateHistory(
-                current,
-                current.commitSelectedTransform(previous),
-            )
-        },
-        onObjectFilamentSelected = { filament ->
-            runCatching { sliceOptions.assignFilament(filament) }
-                .onSuccess { assignment ->
-                    applyOptions(assignment.options)
+            },
+            onDuplicatePlate = {
+                if (
+                    !projectTransferBusy && !slicing && !previewLoading && !exportingGcode &&
+                    !remoteBusy &&
+                    duplicateActivePlate(
+                        projectTransferModel = projectTransferModel,
+                        sliceOperationModel = sliceOperationModel,
+                        remoteOperationModel = remoteOperationModel,
+                    )
+                ) {
+                    layerPreview = null
+                    stalePreviewResult = null
+                    selectedTab = WorkspaceTab.SLICE
+                    notice = resources.getString(R.string.plate_duplicated)
+                    error = null
+                }
+            },
+            onRenamePlate = { name ->
+                if (
+                    !projectTransferBusy && !slicing && !previewLoading && !exportingGcode &&
+                    !remoteBusy
+                ) {
                     val current = projectTransferModel.state.value.history
-                    val nextHistory = current.updateSelectedFilamentSlot(assignment.slot)
-                    if (projectTransferModel.updateHistory(current, nextHistory)) {
-                        clearCompletedSlice()
+                    val next = current.renameSelectedPlate(name)
+                    if (projectTransferModel.updateHistory(current, next)) {
+                        notice = resources.getString(R.string.plate_renamed)
+                        error = null
+                    }
+                }
+            },
+            onMovePlate = { targetIndex ->
+                if (
+                    !projectTransferBusy && !slicing && !previewLoading && !exportingGcode &&
+                    !remoteBusy
+                ) {
+                    val current = projectTransferModel.state.value.history
+                    if (targetIndex in current.current.plates.indices) {
+                        val next = current.moveSelectedPlateTo(targetIndex)
+                        if (projectTransferModel.updateHistory(current, next)) {
+                            notice = resources.getString(R.string.plate_moved)
+                            error = null
+                        }
+                    }
+                }
+            },
+            onRemovePlate = {
+                if (
+                    !projectTransferBusy && !slicing && !previewLoading && !exportingGcode &&
+                    !remoteBusy && projectPlates.size > 1
+                ) {
+                    val removedPlateId = selectedPlateId
+                    val current = projectTransferModel.state.value.history
+                    val next = current.removeSelectedPlate()
+                    if (projectTransferModel.updateHistory(current, next)) {
+                        plateSliceResults = plateSliceResults.clear(removedPlateId)
+                        sliceOperationModel.clearCompleted()
+                        layerPreview = null
+                        stalePreviewResult = null
+                        remoteOperationModel.invalidateUpload()
+                        selectedTab = WorkspaceTab.SLICE
                         notice = null
                         error = null
                     }
                 }
-                .onFailure {
-                    error = filamentSlotUnavailable
-                    notice = null
-                }
-        },
-        onUndo = {
-            val current = projectTransferModel.state.value.history
-            if (current.canUndo) {
-                val next = current.undo()
-                if (projectTransferModel.updateHistory(current, next)) {
-                    clearCompletedSlice(next.current.selectedPlateId)
-                }
-            }
-        },
-        onRedo = {
-            val current = projectTransferModel.state.value.history
-            if (current.canRedo) {
-                val next = current.redo()
-                if (projectTransferModel.updateHistory(current, next)) {
-                    clearCompletedSlice(next.current.selectedPlateId)
-                }
-            }
-        },
-        onDuplicate = { objectId ->
-            val current = projectTransferModel.state.value.history
-            if (current.current.allObjects.size < ProjectStore.MAX_PROJECT_OBJECTS) {
-                val nextHistory = current.duplicate(objectId, UUID.randomUUID().toString())
-                if (projectTransferModel.updateHistory(current, nextHistory)) {
-                    clearCompletedSlice()
-                }
-            }
-        },
-        onRenameObject = { objectId, name ->
-            val current = projectTransferModel.state.value.history
-            val nextHistory = current.renameObject(objectId, name)
-            if (
-                nextHistory != current &&
-                projectTransferModel.updateHistory(current, nextHistory)
-            ) {
-                clearCompletedSlice()
-                notice = null
-                error = null
-            }
-        },
-        onCopyObjectToPlate = { objectId, targetPlateId ->
-            val current = projectTransferModel.state.value.history
-            val nextHistory = current.copyObjectToPlate(
-                objectId = objectId,
-                targetPlateId = targetPlateId,
-                newId = UUID.randomUUID().toString(),
-            )
-            if (
-                nextHistory != current &&
-                projectTransferModel.updateHistory(current, nextHistory)
-            ) {
-                plateSliceResults = plateSliceResults.clear(targetPlateId)
-                sliceOperationModel.clearCompleted()
-                layerPreview = null
-                stalePreviewResult = null
-                remoteOperationModel.invalidateUpload()
-                notice = null
-                error = null
-            }
-        },
-        onMoveObjectToPlate = { objectId, targetPlateId ->
-            val current = projectTransferModel.state.value.history
-            val sourcePlateId = current.current.selectedPlateId
-            val nextHistory = current.moveObjectToPlate(objectId, targetPlateId)
-            if (
-                nextHistory != current &&
-                projectTransferModel.updateHistory(current, nextHistory)
-            ) {
-                clearCompletedSlice(sourcePlateId)
-                plateSliceResults = plateSliceResults.clear(targetPlateId)
-                notice = null
-                error = null
-            }
-        },
-        onArrange = ::arrangeProjectObjects,
-        onAutoLay = ::autoLaySelectedModel,
-        onLayOnFace = ::laySelectedFaceOnBed,
-        onSplit = ::splitSelectedModel,
-        onSplitParts = ::splitSelectedVolume,
-        onCut = ::cutSelectedModel,
-        onSimplify = ::simplifySelectedModel,
-        onCancelProjectEdit = projectTransferModel::cancelActiveEdit,
-        onCancelProjectImport = projectTransferModel::cancelProjectImport,
-        onCancelProjectExport = projectTransferModel::cancelProjectExport,
-        onSupportPaintPreview = facetPaintActions::previewSupport,
-        onSupportPaintCommitted = facetPaintActions::commitSupport,
-        onSeamPaintPreview = facetPaintActions::previewSeam,
-        onSeamPaintCommitted = facetPaintActions::commitSeam,
-        onBrimPointsChanged = { objectId, brimPoints ->
-            val current = projectTransferModel.state.value.history
-            val nextHistory = current.updateBrimPoints(objectId, brimPoints)
-            if (projectTransferModel.updateHistory(current, nextHistory)) {
-                clearCompletedSlice()
-                notice = null
-                error = null
-            }
-        },
-        onMultiColorPaintPreview = facetPaintActions::previewMultiColor,
-        onConnectedColorFill = { objectId, volumeId, seed, slot, angle ->
-            projectTransferModel.fillConnectedColor(objectId, volumeId, seed, slot, angle)
-        },
-        onMultiColorPaintCommitted = facetPaintActions::commitMultiColor,
-        onVariableLayerHeightsChanged = { variableLayerHeights ->
-            val current = projectTransferModel.state.value.history
-            val nextHistory = current.updateSelectedVariableLayerHeights(
-                variableLayerHeights,
-            )
-            if (
-                nextHistory != current &&
-                projectTransferModel.updateHistory(current, nextHistory)
-            ) {
-                clearCompletedSlice()
-                notice = null
-                error = null
-            }
-        },
-        onObjectProcessOverridesChanged = { processOverrides ->
-            val current = projectTransferModel.state.value.history
-            val nextHistory = current.updateSelectedProcessOverrides(processOverrides)
-            if (
-                nextHistory != current &&
-                projectTransferModel.updateHistory(current, nextHistory)
-            ) {
-                clearCompletedSlice()
-                notice = null
-                error = null
-            }
-        },
-        onHeightRangeModifiersChanged = { modifiers ->
-            val current = projectTransferModel.state.value.history
-            val nextHistory = current.updateSelectedHeightRangeModifiers(modifiers)
-            if (
-                nextHistory != current &&
-                projectTransferModel.updateHistory(current, nextHistory)
-            ) {
-                clearCompletedSlice()
-                notice = null
-                error = null
-            }
-        },
-        onRemoveAuxiliaryVolume = { volumeId ->
-            val current = projectTransferModel.state.value.history
-            val nextHistory = current.removeSelectedAuxiliaryVolume(volumeId)
-            if (
-                nextHistory != current &&
-                projectTransferModel.updateHistory(current, nextHistory)
-            ) {
-                clearCompletedSlice()
-                notice = null
-                error = null
-            }
-        },
-        onRemoveModel = { objectId ->
-            val current = projectTransferModel.state.value.history
-            if (
+            },
+            canUndo = projectHistory.canUndo,
+            canRedo = projectHistory.canRedo,
+            onObjectSelected = { objectId ->
+                val current = projectTransferModel.state.value.history
+                projectTransferModel.updateHistory(current, current.select(objectId))
+            },
+            onModelTransformChanged = { transform -> applyModelTransform(transform) },
+            onModelTransformPreview = { transform -> applyModelTransform(transform, recordHistory = false) },
+            onModelTransformCommitted = { previous ->
+                val current = projectTransferModel.state.value.history
                 projectTransferModel.updateHistory(
                     current,
-                    current.remove(objectId),
+                    current.commitSelectedTransform(previous),
                 )
-            ) {
-                clearCompletedSlice()
-                notice = null
-                error = null
-            }
-        },
-        onSlice = { allPlates ->
-            if (allPlates) sliceStartControls.startAll() else sliceStartControls.startSelected()
-        },
-        onCancelSlice = sliceStartControls.cancel,
-        onSave = gcodeOutputActions.save,
-        onShareGcode = gcodeOutputActions.share,
-        onCancelGcodeExport = gcodeExportModel::cancelActiveExport,
-        onSliceOptionsChanged = ::applyOptions,
-        onSavePrinterProfile = profileActions::savePrinter,
-        onSaveFilamentProfile = profileActions::saveFilament,
-        onSaveSlicingProfile = profileActions::saveSlicing,
-        onUpdatePrinterProfile = profileActions::updatePrinter,
-        onUpdateFilamentProfile = profileActions::updateFilament,
-        onUpdateSlicingProfile = profileActions::updateSlicing,
-        onRenamePrinterProfile = profileActions::renamePrinter,
-        onRenameFilamentProfile = profileActions::renameFilament,
-        onRenameSlicingProfile = profileActions::renameSlicing,
-        onDeletePrinterProfile = profileActions::deletePrinter,
-        onDeleteFilamentProfile = profileActions::deleteFilament,
-        onDeleteSlicingProfile = profileActions::deleteSlicing,
-        onLayerRangeSelected = loadPreviewRange,
-        onAddLayerPause = { _, printZMm ->
-            finishLayerEventUpdate(layerEventActions.addPause(printZMm))
-        },
-        onRemoveLayerPause = { printZMm ->
-            finishLayerEventUpdate(layerEventActions.removePause(printZMm))
-        },
-        onPutLayerFilamentChange = { _, printZMm, filamentSlot ->
-            finishLayerEventUpdate(
-                layerEventActions.putFilamentChange(printZMm, filamentSlot),
-            )
-        },
-        onRemoveLayerFilamentChange = { printZMm ->
-            finishLayerEventUpdate(layerEventActions.removeFilamentChange(printZMm))
-        },
-        onPutLayerCustomGCode = { event ->
-            finishLayerEventUpdate(layerEventActions.putCustomGCode(event))
-        },
-        onRemoveLayerCustomGCode = { printZMm ->
-            finishLayerEventUpdate(layerEventActions.removeCustomGCode(printZMm))
-        },
-        onAppSettingsChanged = { next ->
-            appSettingsModel.updateSettings(next)
-        },
-        onSupportReportExport = { uri ->
-            supportReportExportModel.export(uri, appSettings)
-        },
-        onCancelSupportReportExport = supportReportExportModel::cancel,
-        onRemoteDeviceSelected = { id ->
-            remoteOperationModel.selectionChanged(id)
-        },
-        onRemoteDeviceSaved = { draft ->
-            remoteOperationModel.saveProfile(draft)
-        },
-        onRemoteDeviceDeleted = { id ->
-            remoteOperationModel.deleteProfile(id)
-        },
-        onRemoteRefresh = {
-            val profile = selectedRemoteDevice()
-            if (profile != null && !remoteBusy) {
-                remoteOperationModel.refresh(profile, appSettings.connectionTimeoutSeconds)
-            }
-        },
-        onRemoteUpload = {
-            val profile = selectedRemoteDevice()
-            val outcome = plateSliceResults.resultFor(selectedPlateId)?.outcome
-            if (profile != null && outcome != null && !remoteBusy) {
-                remoteOperationModel.upload(
-                    profile,
-                    outcome.output,
-                    outcome.suggestedName,
-                    appSettings.connectionTimeoutSeconds,
+            },
+            onObjectFilamentSelected = { filament ->
+                runCatching { sliceOptions.assignFilament(filament) }
+                    .onSuccess { assignment ->
+                        applyOptions(assignment.options)
+                        val current = projectTransferModel.state.value.history
+                        val nextHistory = current.updateSelectedFilamentSlot(assignment.slot)
+                        if (projectTransferModel.updateHistory(current, nextHistory)) {
+                            clearCompletedSlice()
+                            notice = null
+                            error = null
+                        }
+                    }.onFailure {
+                        error = filamentSlotUnavailable
+                        notice = null
+                    }
+            },
+            onUndo = {
+                val current = projectTransferModel.state.value.history
+                if (current.canUndo) {
+                    val next = current.undo()
+                    if (projectTransferModel.updateHistory(current, next)) {
+                        clearCompletedSlice(next.current.selectedPlateId)
+                    }
+                }
+            },
+            onRedo = {
+                val current = projectTransferModel.state.value.history
+                if (current.canRedo) {
+                    val next = current.redo()
+                    if (projectTransferModel.updateHistory(current, next)) {
+                        clearCompletedSlice(next.current.selectedPlateId)
+                    }
+                }
+            },
+            onDuplicate = { objectId ->
+                val current = projectTransferModel.state.value.history
+                if (current.current.allObjects.size < ProjectStore.MAX_PROJECT_OBJECTS) {
+                    val nextHistory = current.duplicate(objectId, UUID.randomUUID().toString())
+                    if (projectTransferModel.updateHistory(current, nextHistory)) {
+                        clearCompletedSlice()
+                    }
+                }
+            },
+            onRenameObject = { objectId, name ->
+                val current = projectTransferModel.state.value.history
+                val nextHistory = current.renameObject(objectId, name)
+                if (
+                    nextHistory != current &&
+                    projectTransferModel.updateHistory(current, nextHistory)
+                ) {
+                    clearCompletedSlice()
+                    notice = null
+                    error = null
+                }
+            },
+            onCopyObjectToPlate = { objectId, targetPlateId ->
+                val current = projectTransferModel.state.value.history
+                val nextHistory =
+                    current.copyObjectToPlate(
+                        objectId = objectId,
+                        targetPlateId = targetPlateId,
+                        newId = UUID.randomUUID().toString(),
+                    )
+                if (
+                    nextHistory != current &&
+                    projectTransferModel.updateHistory(current, nextHistory)
+                ) {
+                    plateSliceResults = plateSliceResults.clear(targetPlateId)
+                    sliceOperationModel.clearCompleted()
+                    layerPreview = null
+                    stalePreviewResult = null
+                    remoteOperationModel.invalidateUpload()
+                    notice = null
+                    error = null
+                }
+            },
+            onMoveObjectToPlate = { objectId, targetPlateId ->
+                val current = projectTransferModel.state.value.history
+                val sourcePlateId = current.current.selectedPlateId
+                val nextHistory = current.moveObjectToPlate(objectId, targetPlateId)
+                if (
+                    nextHistory != current &&
+                    projectTransferModel.updateHistory(current, nextHistory)
+                ) {
+                    clearCompletedSlice(sourcePlateId)
+                    plateSliceResults = plateSliceResults.clear(targetPlateId)
+                    notice = null
+                    error = null
+                }
+            },
+            onArrange = ::arrangeProjectObjects,
+            onAutoLay = ::autoLaySelectedModel,
+            onLayOnFace = ::laySelectedFaceOnBed,
+            onSplit = ::splitSelectedModel,
+            onSplitParts = ::splitSelectedVolume,
+            onCut = ::cutSelectedModel,
+            onSimplify = ::simplifySelectedModel,
+            onCancelProjectEdit = projectTransferModel::cancelActiveEdit,
+            onCancelProjectImport = projectTransferModel::cancelProjectImport,
+            onCancelProjectExport = projectTransferModel::cancelProjectExport,
+            onSupportPaintPreview = facetPaintActions::previewSupport,
+            onSupportPaintCommitted = facetPaintActions::commitSupport,
+            onSeamPaintPreview = facetPaintActions::previewSeam,
+            onSeamPaintCommitted = facetPaintActions::commitSeam,
+            onBrimPointsChanged = { objectId, brimPoints ->
+                val current = projectTransferModel.state.value.history
+                val nextHistory = current.updateBrimPoints(objectId, brimPoints)
+                if (projectTransferModel.updateHistory(current, nextHistory)) {
+                    clearCompletedSlice()
+                    notice = null
+                    error = null
+                }
+            },
+            onMultiColorPaintPreview = facetPaintActions::previewMultiColor,
+            onConnectedColorFill = { objectId, volumeId, seed, slot, angle ->
+                projectTransferModel.fillConnectedColor(objectId, volumeId, seed, slot, angle)
+            },
+            onMultiColorPaintCommitted = facetPaintActions::commitMultiColor,
+            onVariableLayerHeightsChanged = { variableLayerHeights ->
+                val current = projectTransferModel.state.value.history
+                val nextHistory =
+                    current.updateSelectedVariableLayerHeights(
+                        variableLayerHeights,
+                    )
+                if (
+                    nextHistory != current &&
+                    projectTransferModel.updateHistory(current, nextHistory)
+                ) {
+                    clearCompletedSlice()
+                    notice = null
+                    error = null
+                }
+            },
+            onObjectProcessOverridesChanged = { processOverrides ->
+                val current = projectTransferModel.state.value.history
+                val nextHistory = current.updateSelectedProcessOverrides(processOverrides)
+                if (
+                    nextHistory != current &&
+                    projectTransferModel.updateHistory(current, nextHistory)
+                ) {
+                    clearCompletedSlice()
+                    notice = null
+                    error = null
+                }
+            },
+            onHeightRangeModifiersChanged = { modifiers ->
+                val current = projectTransferModel.state.value.history
+                val nextHistory = current.updateSelectedHeightRangeModifiers(modifiers)
+                if (
+                    nextHistory != current &&
+                    projectTransferModel.updateHistory(current, nextHistory)
+                ) {
+                    clearCompletedSlice()
+                    notice = null
+                    error = null
+                }
+            },
+            onRemoveAuxiliaryVolume = { volumeId ->
+                val current = projectTransferModel.state.value.history
+                val nextHistory = current.removeSelectedAuxiliaryVolume(volumeId)
+                if (
+                    nextHistory != current &&
+                    projectTransferModel.updateHistory(current, nextHistory)
+                ) {
+                    clearCompletedSlice()
+                    notice = null
+                    error = null
+                }
+            },
+            onRemoveModel = { objectId ->
+                val current = projectTransferModel.state.value.history
+                if (
+                    projectTransferModel.updateHistory(
+                        current,
+                        current.remove(objectId),
+                    )
+                ) {
+                    clearCompletedSlice()
+                    notice = null
+                    error = null
+                }
+            },
+            onSlice = { allPlates ->
+                if (allPlates) sliceStartControls.startAll() else sliceStartControls.startSelected()
+            },
+            onCancelSlice = sliceStartControls.cancel,
+            onSave = gcodeOutputActions.save,
+            onShareGcode = gcodeOutputActions.share,
+            onCancelGcodeExport = gcodeExportModel::cancelActiveExport,
+            onSliceOptionsChanged = ::applyOptions,
+            onSavePrinterProfile = profileActions::savePrinter,
+            onSaveFilamentProfile = profileActions::saveFilament,
+            onSaveSlicingProfile = profileActions::saveSlicing,
+            onUpdatePrinterProfile = profileActions::updatePrinter,
+            onUpdateFilamentProfile = profileActions::updateFilament,
+            onUpdateSlicingProfile = profileActions::updateSlicing,
+            onRenamePrinterProfile = profileActions::renamePrinter,
+            onRenameFilamentProfile = profileActions::renameFilament,
+            onRenameSlicingProfile = profileActions::renameSlicing,
+            onDeletePrinterProfile = profileActions::deletePrinter,
+            onDeleteFilamentProfile = profileActions::deleteFilament,
+            onDeleteSlicingProfile = profileActions::deleteSlicing,
+            onLayerRangeSelected = loadPreviewRange,
+            onAddLayerPause = { _, printZMm ->
+                finishLayerEventUpdate(layerEventActions.addPause(printZMm))
+            },
+            onRemoveLayerPause = { printZMm ->
+                finishLayerEventUpdate(layerEventActions.removePause(printZMm))
+            },
+            onPutLayerFilamentChange = { _, printZMm, filamentSlot ->
+                finishLayerEventUpdate(
+                    layerEventActions.putFilamentChange(printZMm, filamentSlot),
                 )
-            }
-        },
-        onRemoteCancelRequest = {
-            remoteOperationModel.cancelActiveRequest()
-        },
-        onRemoteStart = {
-            val profile = selectedRemoteDevice()
-            val upload = remoteUpload
-            if (profile != null && upload != null && !remoteBusy) {
-                remoteOperationModel.start(profile, upload, appSettings.connectionTimeoutSeconds)
-            }
-        },
-        onRemotePause = {
-            selectedRemoteDevice()?.let { profile ->
-                remoteOperationModel.pause(profile, appSettings.connectionTimeoutSeconds)
-            }
-        },
-        onRemoteResume = {
-            selectedRemoteDevice()?.let { profile ->
-                remoteOperationModel.resume(profile, appSettings.connectionTimeoutSeconds)
-            }
-        },
-        onRemoteCancel = {
-            selectedRemoteDevice()?.let { profile ->
-                remoteOperationModel.cancel(profile, appSettings.connectionTimeoutSeconds)
-            }
-        },
-    )
+            },
+            onRemoveLayerFilamentChange = { printZMm ->
+                finishLayerEventUpdate(layerEventActions.removeFilamentChange(printZMm))
+            },
+            onPutLayerCustomGCode = { event ->
+                finishLayerEventUpdate(layerEventActions.putCustomGCode(event))
+            },
+            onRemoveLayerCustomGCode = { printZMm ->
+                finishLayerEventUpdate(layerEventActions.removeCustomGCode(printZMm))
+            },
+            onAppSettingsChanged = { next ->
+                appSettingsModel.updateSettings(next)
+            },
+            onSupportReportExport = { uri ->
+                supportReportExportModel.export(uri, appSettings)
+            },
+            onCancelSupportReportExport = supportReportExportModel::cancel,
+            onRemoteDeviceSelected = { id ->
+                remoteOperationModel.selectionChanged(id)
+            },
+            onRemoteDeviceSaved = { draft ->
+                remoteOperationModel.saveProfile(draft)
+            },
+            onRemoteDeviceDeleted = { id ->
+                remoteOperationModel.deleteProfile(id)
+            },
+            onRemoteRefresh = {
+                val profile = selectedRemoteDevice()
+                if (profile != null && !remoteBusy) {
+                    remoteOperationModel.refresh(profile, appSettings.connectionTimeoutSeconds)
+                }
+            },
+            remoteSetup = RemoteSetupBinding(
+                setup = remoteOperationState.autoSetup,
+                current = sliceOptions,
+                enabled = projectRestored && !projectTransferBusy && !profileBusy &&
+                    !slicing && !previewLoading && !exportingGcode && !remoteBusy,
+                onRead = { id ->
+                    remoteOperationModel.readAutoSetup(id, appSettings.connectionTimeoutSeconds)
+                },
+                onDismiss = { setup -> remoteOperationModel.closeAutoSetup(setup, applied = false) },
+                onApply = { setup, options ->
+                    val state = remoteOperationModel.state.value
+                    val session = projectTransferModel.state.value
+                    if (state.autoSetup === setup && state.selectedProfileId == setup.profileId &&
+                        session.sessionRevision == remoteSetupRevision && session.sliceOptions == sliceOptions
+                    ) {
+                        applyOptions(options)
+                        if (projectTransferModel.state.value.sliceOptions == options) {
+                            remoteOperationModel.closeAutoSetup(setup, applied = true)
+                        }
+                    }
+                },
+            ),
+            onRemoteUpload = {
+                val profile = selectedRemoteDevice()
+                val outcome = plateSliceResults.resultFor(selectedPlateId)?.outcome
+                if (profile != null && outcome != null && !remoteBusy && !previewFailed &&
+                    !gcodeImportModel.state.value.busy && gcodeImportModel.state.value.document == null
+                ) {
+                    remoteOperationModel.upload(
+                        profile,
+                        outcome.output,
+                        outcome.suggestedName,
+                        appSettings.connectionTimeoutSeconds,
+                    )
+                }
+            },
+            onRemoteCancelRequest = {
+                remoteOperationModel.cancelActiveRequest()
+            },
+            onRemoteStart = {
+                val profile = selectedRemoteDevice()
+                val upload = remoteUpload
+                if (profile != null && upload != null && !remoteBusy && !previewFailed &&
+                    sliceOutcome != null && !gcodeImportModel.state.value.busy &&
+                    gcodeImportModel.state.value.document == null
+                ) {
+                    remoteOperationModel.start(profile, upload, appSettings.connectionTimeoutSeconds)
+                }
+            },
+            onRemotePause = {
+                selectedRemoteDevice()?.let { profile ->
+                    remoteOperationModel.pause(profile, appSettings.connectionTimeoutSeconds)
+                }
+            },
+            onRemoteResume = {
+                selectedRemoteDevice()?.let { profile ->
+                    remoteOperationModel.resume(profile, appSettings.connectionTimeoutSeconds)
+                }
+            },
+            onRemoteCancel = {
+                selectedRemoteDevice()?.let { profile ->
+                    remoteOperationModel.cancel(profile, appSettings.connectionTimeoutSeconds)
+                }
+            },
+        )
     }
     externalProjectConfirmation?.let { request ->
         ProjectReplacementDialog(
@@ -2200,9 +2407,10 @@ internal fun startExternalProjectImport(
     if (!importProject(request.uri)) return false
     val state = model.state.value
     val operationId = state.activeTransferId
-    val claimed = operationId != null &&
-        state.activeTransferDirection == ProjectTransferDirection.IMPORT &&
-        onStarted(request.id, operationId)
+    val claimed =
+        operationId != null &&
+            state.activeTransferDirection == ProjectTransferDirection.IMPORT &&
+            onStarted(request.id, operationId)
     if (!claimed) model.cancelProjectImport()
     return claimed
 }
@@ -2213,32 +2421,55 @@ private class ProfileLibraryActions(
     private val accept: (Boolean) -> Unit,
     private val acceptDelete: (Boolean) -> Unit,
 ) {
-    fun savePrinter(name: String, options: SliceOptions) =
-        accept(model.savePrinter(name, options, sessionRevision()))
+    fun savePrinter(
+        name: String,
+        options: SliceOptions,
+    ) = accept(model.savePrinter(name, options, sessionRevision()))
 
-    fun saveFilament(name: String, options: SliceOptions, slot: Int) =
-        accept(model.saveFilament(name, options, slot, sessionRevision()))
+    fun saveFilament(
+        name: String,
+        options: SliceOptions,
+        slot: Int,
+    ) = accept(model.saveFilament(name, options, slot, sessionRevision()))
 
-    fun saveSlicing(name: String, options: SliceOptions) =
-        accept(model.saveSlicing(name, options, sessionRevision()))
+    fun saveSlicing(
+        name: String,
+        options: SliceOptions,
+    ) = accept(model.saveSlicing(name, options, sessionRevision()))
 
-    fun updatePrinter(profileId: String, options: SliceOptions) =
-        accept(model.updatePrinter(profileId, options, sessionRevision()))
+    fun updatePrinter(
+        profileId: String,
+        options: SliceOptions,
+    ) = accept(model.updatePrinter(profileId, options, sessionRevision()))
 
-    fun updateFilament(profileId: String, options: SliceOptions, slot: Int) =
-        accept(model.updateFilament(profileId, options, slot, sessionRevision()))
+    fun updateFilament(
+        profileId: String,
+        options: SliceOptions,
+        slot: Int,
+    ) = accept(model.updateFilament(profileId, options, slot, sessionRevision()))
 
-    fun updateSlicing(profileId: String, options: SliceOptions) =
-        accept(model.updateSlicing(profileId, options, sessionRevision()))
+    fun updateSlicing(
+        profileId: String,
+        options: SliceOptions,
+    ) = accept(model.updateSlicing(profileId, options, sessionRevision()))
 
-    fun renamePrinter(profileId: String, name: String, options: SliceOptions) =
-        accept(model.renamePrinter(profileId, name, options, sessionRevision()))
+    fun renamePrinter(
+        profileId: String,
+        name: String,
+        options: SliceOptions,
+    ) = accept(model.renamePrinter(profileId, name, options, sessionRevision()))
 
-    fun renameFilament(profileId: String, name: String, options: SliceOptions) =
-        accept(model.renameFilament(profileId, name, options, sessionRevision()))
+    fun renameFilament(
+        profileId: String,
+        name: String,
+        options: SliceOptions,
+    ) = accept(model.renameFilament(profileId, name, options, sessionRevision()))
 
-    fun renameSlicing(profileId: String, name: String, options: SliceOptions) =
-        accept(model.renameSlicing(profileId, name, options, sessionRevision()))
+    fun renameSlicing(
+        profileId: String,
+        name: String,
+        options: SliceOptions,
+    ) = accept(model.renameSlicing(profileId, name, options, sessionRevision()))
 
     fun deletePrinter(profileId: String) = acceptDelete(model.deletePrinter(profileId))
 
@@ -2290,46 +2521,52 @@ private fun ProjectTransferCompletionEffect(
                 onDismissExternalConfirmation()
                 onPresentation(resources.getString(R.string.project_opened), null)
             }
+
             is ProjectTransferCompletion.Exported -> {
                 if (current.id != projectShareOperationId) {
-                    val notice = resources.getString(
-                        if (current.format != ProjectExportFormat.PROJECT_ARCHIVE) {
-                            R.string.model_exported
-                        } else {
-                            R.string.project_saved
-                        },
-                    )
+                    val notice =
+                        resources.getString(
+                            if (current.format != ProjectExportFormat.PROJECT_ARCHIVE) {
+                                R.string.model_exported
+                            } else {
+                                R.string.project_saved
+                            },
+                        )
                     onPresentation(notice, null)
                 }
             }
+
             is ProjectTransferCompletion.Canceled -> {
-                val notice = if (current.direction == ProjectTransferDirection.IMPORT) {
-                    onDismissExternalConfirmation()
-                    resources.getString(R.string.project_import_canceled)
-                } else {
-                    resources.getString(
-                        if (current.format != ProjectExportFormat.PROJECT_ARCHIVE) {
-                            R.string.model_export_canceled
-                        } else {
-                            R.string.project_export_canceled
-                        },
-                    )
-                }
+                val notice =
+                    if (current.direction == ProjectTransferDirection.IMPORT) {
+                        onDismissExternalConfirmation()
+                        resources.getString(R.string.project_import_canceled)
+                    } else {
+                        resources.getString(
+                            if (current.format != ProjectExportFormat.PROJECT_ARCHIVE) {
+                                R.string.model_export_canceled
+                            } else {
+                                R.string.project_export_canceled
+                            },
+                        )
+                    }
                 onPresentation(notice, null)
             }
+
             is ProjectTransferCompletion.Failed -> {
-                val error = if (current.direction == ProjectTransferDirection.IMPORT) {
-                    supportEvents.record(SupportEvent.PROJECT_ARCHIVE_IMPORT_FAILED)
-                    resources.getString(R.string.project_open_error)
-                } else {
-                    resources.getString(
-                        if (current.format != ProjectExportFormat.PROJECT_ARCHIVE) {
-                            R.string.model_export_error
-                        } else {
-                            R.string.project_export_error
-                        },
-                    )
-                }
+                val error =
+                    if (current.direction == ProjectTransferDirection.IMPORT) {
+                        supportEvents.record(SupportEvent.PROJECT_ARCHIVE_IMPORT_FAILED)
+                        resources.getString(R.string.project_open_error)
+                    } else {
+                        resources.getString(
+                            if (current.format != ProjectExportFormat.PROJECT_ARCHIVE) {
+                                R.string.model_export_error
+                            } else {
+                                R.string.project_export_error
+                            },
+                        )
+                    }
                 onDismissExternalConfirmation()
                 onPresentation(null, error)
             }
@@ -2360,33 +2597,45 @@ private fun ProfileTransferCompletionEffect(
     LaunchedEffect(completion?.id) {
         val completed = completion ?: return@LaunchedEffect
         val sharing = completed.id == profileShareOperationId
-        val presentation = when {
-            sharing && completed.outcome == ProfileTransferOutcome.SUCCEEDED -> null to null
-            else -> when (completed.outcome) {
-                ProfileTransferOutcome.SUCCEEDED -> profileTransferSuccessNotice(
-                    resources,
-                    completed,
-                    profilesUnchangedNotice,
-                    profilesExportedNotice,
-                ) to null
-                ProfileTransferOutcome.CANCELED -> {
-                    val notice = if (completed.direction == ProfileTransferDirection.IMPORT) {
-                        profileImportCanceledNotice
-                    } else {
-                        profileExportCanceledNotice
-                    }
-                    notice to null
+        val presentation =
+            when {
+                sharing && completed.outcome == ProfileTransferOutcome.SUCCEEDED -> {
+                    null to null
                 }
-                ProfileTransferOutcome.FAILED -> {
-                    val error = if (completed.direction == ProfileTransferDirection.IMPORT) {
-                        profileImportError
-                    } else {
-                        profileExportError
+
+                else -> {
+                    when (completed.outcome) {
+                        ProfileTransferOutcome.SUCCEEDED -> {
+                            profileTransferSuccessNotice(
+                                resources,
+                                completed,
+                                profilesUnchangedNotice,
+                                profilesExportedNotice,
+                            ) to null
+                        }
+
+                        ProfileTransferOutcome.CANCELED -> {
+                            val notice =
+                                if (completed.direction == ProfileTransferDirection.IMPORT) {
+                                    profileImportCanceledNotice
+                                } else {
+                                    profileExportCanceledNotice
+                                }
+                            notice to null
+                        }
+
+                        ProfileTransferOutcome.FAILED -> {
+                            val error =
+                                if (completed.direction == ProfileTransferDirection.IMPORT) {
+                                    profileImportError
+                                } else {
+                                    profileExportError
+                                }
+                            null to error
+                        }
                     }
-                    null to error
                 }
             }
-        }
         if (!sharing || completed.outcome != ProfileTransferOutcome.SUCCEEDED) {
             onPresentation(presentation.first, presentation.second)
         }

@@ -21,6 +21,7 @@ internal data class SliceLifecycleMessages(
     val failed: String,
     val previewFailed: String,
     val allPlatesCompleted: String,
+    val batchStorage: String,
 )
 
 internal data class SliceStartControls(
@@ -123,7 +124,7 @@ internal fun rememberSliceStartControls(
                 if (batchModel.requestCancellation()) {
                     if (operationState.slicing) {
                         operationModel.cancel()
-                    } else {
+                    } else if (!operationState.previewLoading) {
                         batchModel.cancel(batchState.currentPlateId)
                     }
                 }
@@ -194,6 +195,7 @@ internal fun SliceResultLifecycleEffects(
     selectedTab: WorkspaceTab,
     selectedPlateId: String,
     projectPlateIds: Set<String>,
+    completeBatchAvailable: Boolean,
     results: PlateSliceResults,
     operationState: SliceOperationState,
     batchState: PlateSliceBatchState,
@@ -220,7 +222,11 @@ internal fun SliceResultLifecycleEffects(
         operationState.plateId,
         operationState.outcome,
         operationState.preview,
+        operationState.busy,
     ) {
+        // The worker publishes a path before the preview is ready. Advancing at
+        // that point leaves the busy operation attached to the next plate.
+        if (operationState.busy) return@LaunchedEffect
         val completed = operationState.outcome ?: return@LaunchedEffect
         val ownerPlateId = operationState.plateId ?: run {
             operationModel.clearCompleted()
@@ -230,19 +236,30 @@ internal fun SliceResultLifecycleEffects(
             operationModel.clearCompleted()
             return@LaunchedEffect
         }
-        onResultsChanged(results.put(ownerPlateId, completed))
         val batchOwnsResult = batchState.active && batchState.currentPlateId == ownerPlateId
+        if (batchOwnsResult && batchModel.state.value.cancellationRequested) {
+            batchModel.cancel(ownerPlateId)
+            operationModel.clearCompleted()
+            return@LaunchedEffect
+        }
+        if (batchOwnsResult && operationState.terminalStatus == SliceTerminalStatus.PREVIEW_FAILED) {
+            return@LaunchedEffect
+        }
+        val newOutput = results.outcomeFor(ownerPlateId)?.output != completed.output
+        if (newOutput) {
+            val remaining = results.values.filter { it.outcome.output.isFile }
+            onResultsChanged(PlateSliceResults(remaining).put(ownerPlateId, completed))
+            onRemoteResultInvalidated()
+        }
         if (batchOwnsResult) {
             if (batchModel.complete(ownerPlateId)) operationModel.clearCompleted()
-            onRemoteResultInvalidated()
             return@LaunchedEffect
         }
         if (ownerPlateId == selectedPlateId) {
             onClearStalePreview()
             operationState.preview?.let(onPreviewChanged)
-            onTabSelected(WorkspaceTab.PREVIEW)
+            if (newOutput) onTabSelected(WorkspaceTab.PREVIEW)
         }
-        onRemoteResultInvalidated()
     }
     LaunchedEffect(operationState.terminalStatus) {
         val batchOwnsTerminal = batchState.active &&
@@ -271,7 +288,8 @@ internal fun SliceResultLifecycleEffects(
     LaunchedEffect(batchState.terminalStatus) {
         when (batchState.terminalStatus) {
             PlateSliceBatchTerminalStatus.COMPLETED -> {
-                onPresentation(messages.allPlatesCompleted, null)
+                if (completeBatchAvailable) onPresentation(messages.allPlatesCompleted, null)
+                else onPresentation(null, messages.batchStorage)
                 onPreviewChanged(null)
                 if (results.resultFor(selectedPlateId) != null) {
                     onTabSelected(WorkspaceTab.PREVIEW)
@@ -281,15 +299,19 @@ internal fun SliceResultLifecycleEffects(
                 onPresentation(messages.canceled, null)
             }
             PlateSliceBatchTerminalStatus.FAILED -> {
-                supportEvents.record(SupportEvent.SLICE_FAILED)
-                onPresentation(null, messages.failed)
+                val previewFailure = operationState.terminalStatus == SliceTerminalStatus.PREVIEW_FAILED
+                supportEvents.record(if (previewFailure) SupportEvent.PREVIEW_FAILED else SupportEvent.SLICE_FAILED)
+                onPresentation(null, if (previewFailure) messages.previewFailed else messages.failed)
+                operationModel.clearCompleted()
             }
             PlateSliceBatchTerminalStatus.NONE -> return@LaunchedEffect
         }
         batchModel.consumeTerminal(batchState.terminalStatus)
     }
     LaunchedEffect(projectPlateIds) {
-        onResultsChanged(results.retain(projectPlateIds))
+        if (results.values.any { it.plateId !in projectPlateIds }) {
+            onResultsChanged(results.retain(projectPlateIds))
+        }
     }
 }
 

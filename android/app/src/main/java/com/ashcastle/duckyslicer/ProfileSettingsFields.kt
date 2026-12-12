@@ -24,12 +24,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -45,7 +39,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.SecondaryScrollableTabRow
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
@@ -458,7 +451,7 @@ internal fun SpiralVaseSettings(
     if (options.spiralMode || showInactive) {
         Text(
             stringResource(R.string.spiral_vase_summary),
-            color = Color(0xFFC8C9C2),
+            color = DuckyPalette.textMuted,
             style = MaterialTheme.typography.bodySmall,
         )
         SettingsSwitch(
@@ -1147,7 +1140,7 @@ internal fun FilamentSlotSetting(
         onClick = { pickerOpen = true },
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
         color = Color.Transparent,
-        contentColor = Color(0xFFF4F4EE),
+        contentColor = DuckyPalette.text,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -1168,7 +1161,7 @@ internal fun FilamentSlotSetting(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(label, fontWeight = FontWeight.SemiBold)
-                Text(valueLabel, color = Color(0xFFC8C9C2), style = MaterialTheme.typography.bodySmall)
+                Text(valueLabel, color = DuckyPalette.textMuted, style = MaterialTheme.typography.bodySmall)
             }
             Icon(Icons.Default.ChevronRight, contentDescription = null)
         }
@@ -1176,8 +1169,9 @@ internal fun FilamentSlotSetting(
     if (pickerOpen) {
         ModalBottomSheet(
             onDismissRequest = { pickerOpen = false },
-            containerColor = Color(0xFF282925),
-            contentColor = Color(0xFFF4F4EE),
+            containerColor = DuckyPalette.glassSheet,
+            contentColor = DuckyPalette.text,
+            dragHandle = { GlassSheetHandle() },
         ) {
             Column(
                 modifier =

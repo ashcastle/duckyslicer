@@ -134,6 +134,7 @@ class AccessibilityInstrumentedTest {
     fun connectedFillAngleAcceptsExactDecimalsAndRejectsOutOfRange() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         launchHarness(AccessibilityHarnessActivity.SCREEN_COLOR_PAINT).use { scenario ->
+            clickNamedAction(context.getString(R.string.more_settings))
             clickNamedAction(context.getString(R.string.paint_color))
             clickNamedAction(context.getString(R.string.paint_tool_connected))
             clickNamedAction("30°")
@@ -1234,6 +1235,35 @@ class AccessibilityInstrumentedTest {
     }
 
     @Test
+    fun floatingNavigationAndProfileSummaryKeepTheirOwnTouchTargets() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        launchHarness(AccessibilityHarnessActivity.SCREEN_WORKSPACE).use {
+            val tabNames = listOf(
+                R.string.tab_slice, R.string.tab_preview, R.string.tab_device, R.string.tab_project, R.string.settings,
+            ).map { context.getString(it) }
+            val tabs = tabNames.mapIndexed { index, name ->
+                waitForNode(name) { node ->
+                    // The current tab reports selection. Only the other tabs expose a click action.
+                    val actionable = if (index == 0) node.isSelected else node.isClickable && !node.isSelected
+                    node.isFocusable && actionable && node.effectiveLabel() == name
+                }
+            }
+            val add = waitForNode(context.getString(R.string.add_shape)) { it.isClickable }
+            val settings = waitForNode(context.getString(R.string.profiles)) { it.isClickable }
+            val targets = tabs + add + settings
+            targets.forEachIndexed { i, target ->
+                targets.take(i).forEach {
+                    assertFalse("Workspace actions must not overlap", Rect.intersects(target.screenBounds(), it.screenBounds()))
+                }
+            }
+            if (settings.stateDescription?.toString() == context.getString(R.string.collapsed_state)) {
+                assertTrue(settings.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            }
+            waitForNode(context.getString(R.string.printer_profile)) { it.isClickable && it.isEnabled }
+        }
+    }
+
+    @Test
     fun largeTextLandscapeKeepsMenuClearOfScrollableWorkspaceSheet() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val menuLabel = context.getString(R.string.menu)
@@ -1912,7 +1942,7 @@ class AccessibilityInstrumentedTest {
     @Test
     fun modelTransformExposesIndependentAxesAndProportionLock() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val more = context.getString(R.string.more_settings)
+        val more = context.getString(R.string.edit_model)
         val placement = context.getString(R.string.model_placement)
         val keepProportions = context.getString(R.string.keep_proportions)
         val axisLabels = listOf(
@@ -2071,6 +2101,7 @@ class AccessibilityInstrumentedTest {
         val placeOnFace = context.getString(R.string.lay_on_face)
         val hint = context.getString(R.string.lay_on_face_hint)
         launchHarness(AccessibilityHarnessActivity.SCREEN_LAY_ON_FACE).use { scenario ->
+            clickNamedAction(context.getString(R.string.more_settings))
             val tool = waitForNodes(setOf(placeOnFace)).firstOrNull {
                 it.isClickable && it.effectiveLabel().contains(placeOnFace)
             }
@@ -2106,6 +2137,7 @@ class AccessibilityInstrumentedTest {
         val placeOnFace = context.getString(R.string.lay_on_face)
         val hint = context.getString(R.string.lay_on_face_hint)
         launchHarness(AccessibilityHarnessActivity.SCREEN_LAY_ON_FACE_FAILURE).use { scenario ->
+            clickNamedAction(context.getString(R.string.more_settings))
             val tool = waitForNode(placeOnFace) { it.isClickable }
             tapCenter(tool)
             waitForNodes(setOf(hint))
@@ -2125,6 +2157,7 @@ class AccessibilityInstrumentedTest {
         val measure = context.getString(R.string.measure_model)
         val hint = context.getString(R.string.measure_hint)
         launchHarness(AccessibilityHarnessActivity.SCREEN_MODEL_TRANSFORM).use {
+            clickNamedAction(context.getString(R.string.more_settings))
             val tool = waitForNodes(setOf(measure)).firstOrNull {
                 it.isClickable && it.effectiveLabel().contains(measure)
             }
@@ -2151,6 +2184,7 @@ class AccessibilityInstrumentedTest {
         val brushSize = context.getString(R.string.paint_brush_size)
         val hint = context.getString(R.string.support_paint_hint)
         launchHarness(AccessibilityHarnessActivity.SCREEN_MODEL_TRANSFORM).use { scenario ->
+            clickNamedAction(context.getString(R.string.more_settings))
             val tool = waitForNode(paintSupport) { it.isClickable }
             tapCenter(tool)
             assertTrue(
@@ -2194,6 +2228,7 @@ class AccessibilityInstrumentedTest {
         val title = context.getString(R.string.manual_brim_ears)
 
         launchHarness(AccessibilityHarnessActivity.SCREEN_MODEL_TRANSFORM).use {
+            clickNamedAction(context.getString(R.string.more_settings))
             val brimTool = waitForNodes(setOf(title)).firstOrNull {
                 it.isClickable && it.effectiveLabel() == title
             }

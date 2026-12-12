@@ -11,7 +11,9 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -24,18 +26,18 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,8 +50,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -57,6 +61,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -71,7 +76,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 @Composable
-@OptIn(ExperimentalLayoutApi::class)
 internal fun AppSettingsSheet(
     settings: AppSettings,
     saveFailed: Boolean,
@@ -126,88 +130,61 @@ internal fun AppSettingsSheet(
     }
 
     Card(
-        modifier = modifier.padding(12.dp).fillMaxWidth().widthIn(max = 620.dp),
+        modifier = modifier
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .widthIn(max = 620.dp)
+            .fillMaxWidth()
+            .glassPanel(),
         colors = CardDefaults.cardColors(
-            containerColor = Color(0xEE2A2A27),
-            contentColor = Color(0xFFF4F4EE),
+            containerColor = Color.Transparent,
+            contentColor = DuckyPalette.text,
         ),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(DuckyRadius.panel),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             SettingsHeading(stringResource(R.string.settings), primary = true)
             if (saveFailed) {
                 Text(
                     stringResource(R.string.settings_save_error),
-                    color = Color(0xFFFF8A80),
+                    color = DuckyPalette.error,
                 )
             }
 
             SettingsHeading(stringResource(R.string.preview_settings))
-            Text(stringResource(R.string.preview_renderer), color = Color(0xFFC8C9C2))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                PreviewRenderingMode.entries.forEach { mode ->
-                    FilterChip(
-                        selected = settings.previewRenderingMode == mode,
-                        onClick = { onSettingsChanged(settings.copy(previewRenderingMode = mode)) },
-                        label = {
-                            Text(
-                                stringResource(
-                                    if (mode == PreviewRenderingMode.DEPTH_TESTED) {
-                                        R.string.preview_renderer_depth
-                                    } else {
-                                        R.string.preview_renderer_compatibility
-                                    },
-                                ),
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Color(0xFFF6C945),
-                            selectedLabelColor = Color(0xFF202124),
-                        ),
-                    )
-                }
-            }
-            Text(stringResource(R.string.preview_detail), color = Color(0xFFC8C9C2))
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                PreviewDetail.entries.forEach { detail ->
-                    FilterChip(
-                        selected = settings.previewDetail == detail,
-                        onClick = { onSettingsChanged(settings.copy(previewDetail = detail)) },
-                        label = {
-                            Text(
-                                stringResource(
-                                    when (detail) {
-                                        PreviewDetail.AUTOMATIC -> R.string.preview_detail_automatic
-                                        PreviewDetail.PERFORMANCE -> R.string.preview_detail_performance
-                                        PreviewDetail.BALANCED -> R.string.preview_detail_balanced
-                                        PreviewDetail.DETAIL -> R.string.preview_detail_detail
-                                    },
-                                ),
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Color(0xFFF6C945),
-                            selectedLabelColor = Color(0xFF202124),
-                        ),
-                    )
-                }
-            }
+            Text(stringResource(R.string.preview_renderer), color = DuckyPalette.textMuted)
+            SettingsSelector(
+                choices = PreviewRenderingMode.entries,
+                selected = settings.previewRenderingMode,
+                label = {
+                    if (it == PreviewRenderingMode.DEPTH_TESTED) R.string.preview_renderer_depth
+                    else R.string.preview_renderer_compatibility
+                },
+                onSelect = { onSettingsChanged(settings.copy(previewRenderingMode = it)) },
+            )
+            Text(stringResource(R.string.preview_detail), color = DuckyPalette.textMuted)
+            SettingsSelector(
+                choices = PreviewDetail.entries,
+                selected = settings.previewDetail,
+                label = {
+                    when (it) {
+                        PreviewDetail.AUTOMATIC -> R.string.preview_detail_automatic
+                        PreviewDetail.PERFORMANCE -> R.string.preview_detail_performance
+                        PreviewDetail.BALANCED -> R.string.preview_detail_balanced
+                        PreviewDetail.DETAIL -> R.string.preview_detail_detail
+                    }
+                },
+                onSelect = { onSettingsChanged(settings.copy(previewDetail = it)) },
+            )
             Text(
                 stringResource(R.string.toolpath_opacity, (settings.toolpathOpacity * 100).roundToInt()),
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
             )
-            Slider(
+            DuckySlider(
                 value = settings.toolpathOpacity,
                 onValueChange = { onSettingsChanged(settings.copy(toolpathOpacity = it)) },
                 modifier = Modifier.semantics {
@@ -215,16 +192,15 @@ internal fun AppSettingsSheet(
                     stateDescription = toolpathVisibilityState
                 },
                 valueRange = 0.3f..1f,
-                colors = duckySliderColors(),
             )
             Text(
                 stringResource(
                     R.string.toolpath_depth_contrast,
                     (settings.toolpathDepthContrast * 100).roundToInt(),
                 ),
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
             )
-            Slider(
+            DuckySlider(
                 value = settings.toolpathDepthContrast,
                 onValueChange = { onSettingsChanged(settings.copy(toolpathDepthContrast = it)) },
                 modifier = Modifier.semantics {
@@ -232,7 +208,6 @@ internal fun AppSettingsSheet(
                     stateDescription = toolpathDepthState
                 },
                 valueRange = 0f..1f,
-                colors = duckySliderColors(),
             )
 
             SettingsToggle(
@@ -255,9 +230,9 @@ internal fun AppSettingsSheet(
             )
             Text(
                 stringResource(R.string.connection_timeout, settings.connectionTimeoutSeconds),
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
             )
-            Slider(
+            DuckySlider(
                 value = settings.connectionTimeoutSeconds.toFloat(),
                 onValueChange = {
                     onSettingsChanged(settings.copy(connectionTimeoutSeconds = it.roundToInt()))
@@ -268,19 +243,18 @@ internal fun AppSettingsSheet(
                 },
                 valueRange = 5f..60f,
                 steps = 10,
-                colors = duckySliderColors(),
             )
-            Text(stringResource(R.string.connection_security_summary), color = Color(0xFFC8C9C2))
+            Text(stringResource(R.string.connection_security_summary), color = DuckyPalette.textMuted)
 
             SettingsHeading(stringResource(R.string.background_slicing_title))
             Text(
                 notificationState,
-                color = if (notificationsEnabled) Color(0xFF9FE2A2) else Color(0xFFC8C9C2),
+                color = if (notificationsEnabled) DuckyPalette.success else DuckyPalette.textMuted,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
                 stringResource(R.string.slice_notifications_summary),
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
                 style = MaterialTheme.typography.bodySmall,
             )
             TextButton(
@@ -291,12 +265,12 @@ internal fun AppSettingsSheet(
             }
 
             SettingsHeading(stringResource(R.string.language_settings))
-            Text(stringResource(R.string.settings_message), color = Color(0xFFC8C9C2))
+            Text(stringResource(R.string.settings_message), color = DuckyPalette.textMuted)
 
             SettingsHeading(stringResource(R.string.data_privacy))
             Text(
                 stringResource(R.string.data_privacy_summary),
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
                 style = MaterialTheme.typography.bodySmall,
             )
             TextButton(onClick = { showDataPractices = true }) {
@@ -309,7 +283,7 @@ internal fun AppSettingsSheet(
             SettingsHeading(stringResource(R.string.help))
             Text(
                 stringResource(R.string.support_details_summary),
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
                 style = MaterialTheme.typography.bodySmall,
             )
             TextButton(
@@ -351,8 +325,8 @@ internal fun AppSettingsSheet(
                         },
                     ),
                     color = when (outcome) {
-                        SupportReportExportOutcome.SAVED -> Color(0xFF9FE2A2)
-                        SupportReportExportOutcome.CANCELED -> Color(0xFFC8C9C2)
+                        SupportReportExportOutcome.SAVED -> DuckyPalette.success
+                        SupportReportExportOutcome.CANCELED -> DuckyPalette.textMuted
                         SupportReportExportOutcome.FAILED -> MaterialTheme.colorScheme.error
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -366,13 +340,13 @@ internal fun AppSettingsSheet(
             )
             Text(
                 stringResource(R.string.open_source_summary),
-                color = Color(0xFFC8C9C2),
+                color = DuckyPalette.textMuted,
                 style = MaterialTheme.typography.bodySmall,
             )
             SelectionContainer {
                 Text(
                     SOURCE_CODE_URL,
-                    color = Color(0xFFF6C945),
+                    color = DuckyPalette.accent,
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -506,7 +480,7 @@ private fun DataPracticesSection(title: String, body: String) {
         )
         Text(
             body,
-            color = Color(0xFFC8C9C2),
+            color = DuckyPalette.textMuted,
             style = MaterialTheme.typography.bodySmall,
         )
     }
@@ -658,14 +632,51 @@ private fun SettingsToggle(
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold)
-            Text(summary, color = Color(0xFFC8C9C2), style = MaterialTheme.typography.bodySmall)
+            Text(summary, color = DuckyPalette.textMuted, style = MaterialTheme.typography.bodySmall)
         }
         Switch(checked = checked, onCheckedChange = null)
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> SettingsSelector(
+    choices: List<T>,
+    selected: T,
+    label: (T) -> Int,
+    onSelect: (T) -> Unit,
+) {
+    val large = LocalDensity.current.fontScale > 1.25f
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().selectableGroup()
+            .background(DuckyPalette.raised, RoundedCornerShape(22.dp)).padding(3.dp),
+        maxItemsInEachRow = if (large) 2 else choices.size,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        choices.forEach { choice ->
+            val active = selected == choice
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(20.dp))
+                    .background(if (active) Color.White else Color.Transparent)
+                    .selectable(selected = active, role = Role.RadioButton, onClick = { onSelect(choice) })
+                    .heightIn(min = 40.dp).padding(horizontal = 4.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    stringResource(label(choice)),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (active) DuckyPalette.text else DuckyPalette.textMuted,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun SettingsHeading(title: String, primary: Boolean = false) {
+    if (!primary) HorizontalDivider(Modifier.padding(vertical = 2.dp), color = DuckyPalette.hairline)
     Text(
         title,
         modifier = Modifier.semantics { heading() },

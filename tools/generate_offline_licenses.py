@@ -11,17 +11,21 @@ import sys
 from pathlib import Path
 
 if __package__:
+    from .prepare_slicer_runtime import runtime_vendored_directories
     from .generate_license_inventory import normalize_cargo_expression
     from .native_license_policy import (
         NativeLicenseError,
+        discover_vendored_directories,
         expected_vendored_directories,
         native_components,
         native_notice_sources,
     )
 else:
+    from prepare_slicer_runtime import runtime_vendored_directories
     from generate_license_inventory import normalize_cargo_expression
     from native_license_policy import (
         NativeLicenseError,
+        discover_vendored_directories,
         expected_vendored_directories,
         native_components,
         native_notice_sources,
@@ -50,23 +54,11 @@ def parse_gradle_inventory(source: str) -> tuple[str, ...]:
     return tuple(sorted(coordinates))
 
 
-def discover_vendored_directories(ninja_dependencies: str) -> frozenset[str]:
-    observed: set[str] = set()
-    valid_target = False
-    for line in ninja_dependencies.splitlines():
-        if line and not line[0].isspace():
-            valid_target = line.rstrip().endswith("(VALID)")
-            continue
-        if not valid_target:
-            continue
-        match = re.search(r"orcaslicer/deps_src/([^/\\\s]+)", line)
-        if match:
-            observed.add(match.group(1))
-    return frozenset(observed)
-
-
 def verify_vendored_policy(ninja_dependencies: str) -> None:
-    observed = discover_vendored_directories(ninja_dependencies)
+    verify_vendored_directories(discover_vendored_directories(ninja_dependencies))
+
+
+def verify_vendored_directories(observed: frozenset[str]) -> None:
     expected = expected_vendored_directories()
     if observed != expected:
         raise BundleError(
@@ -260,13 +252,7 @@ def main() -> None:
             capture_output=True,
             text=True,
         )
-        ninja = subprocess.run(
-            ["ninja", "-C", str(ROOT / "build/native-slicer/build/runtime"), "-t", "deps"],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-        verify_vendored_policy(ninja.stdout)
+        verify_vendored_directories(runtime_vendored_directories(ROOT, ndk_root))
         records = build_component_records(
             ROOT,
             ndk_root,
@@ -282,7 +268,7 @@ def main() -> None:
         subprocess.CalledProcessError,
         json.JSONDecodeError,
         NativeLicenseError,
-        BundleError,
+        ValueError,
     ) as error:
         raise SystemExit(f"Offline license generation failed: {error}") from error
     output.parent.mkdir(parents=True, exist_ok=True)

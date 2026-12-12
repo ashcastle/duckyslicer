@@ -616,6 +616,7 @@ internal class ToolpathRenderer(
     private var bedColorLocation = 0
     private var bedAcrossLocation = 0
     private var bedMatrixLocation = 0
+    private var pointScaleLocation = 0
     private var toolpathProgram = 0
     private var toolpathStartLocation = 0
     private var toolpathEndLocation = 0
@@ -744,7 +745,8 @@ internal class ToolpathRenderer(
 
     fun panBy(deltaX: Float, deltaY: Float, width: Int, height: Int) {
         val scene = latestScene ?: return
-        val scale = max(scene.bedSizeX, scene.bedSizeY) / max(width, height).coerceAtLeast(1)
+        val scale = scene.preview.frame?.let { it.span * 1.2f / minOf(width, height).coerceAtLeast(1) }
+            ?: (max(scene.bedSizeX, scene.bedSizeY) / max(width, height).coerceAtLeast(1))
         panX -= deltaX * scale / zoom
         panY += deltaY * scale / zoom
     }
@@ -783,7 +785,7 @@ internal class ToolpathRenderer(
         preparedGeometry.clear()
         uploadState.invalidate()
         if (rendererUnavailable) return
-        GLES30.glClearColor(0.098f, 0.102f, 0.094f, 1f)
+        with(DuckyPalette.canvas) { GLES30.glClearColor(red, green, blue, 1f) }
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         GLES30.glDepthFunc(GLES30.GL_LEQUAL)
         GLES30.glEnable(GLES30.GL_BLEND)
@@ -799,6 +801,7 @@ internal class ToolpathRenderer(
         bedColorLocation = GLES30.glGetAttribLocation(bedProgram, "aColor")
         bedAcrossLocation = GLES30.glGetAttribLocation(bedProgram, "aAcross")
         bedMatrixLocation = GLES30.glGetUniformLocation(bedProgram, "uMvp")
+        pointScaleLocation = GLES30.glGetUniformLocation(bedProgram, "uPointScale")
         toolpathStartLocation = GLES30.glGetAttribLocation(toolpathProgram, "aStart")
         toolpathEndLocation = GLES30.glGetAttribLocation(toolpathProgram, "aEnd")
         toolpathHalfWidthLocation = GLES30.glGetAttribLocation(toolpathProgram, "aHalfWidth")
@@ -812,6 +815,7 @@ internal class ToolpathRenderer(
             bedColorLocation,
             bedAcrossLocation,
             bedMatrixLocation,
+            pointScaleLocation,
             toolpathStartLocation,
             toolpathEndLocation,
             toolpathHalfWidthLocation,
@@ -897,7 +901,10 @@ internal class ToolpathRenderer(
                 segmentBudgetOverride = depthPreviewInteractionSegmentBudget(sourceScene.detail),
             )
         }
-        val sourceDrawsLines = shouldDrawToolpathLines(
+        // A small isolated layer fits the low-tier budget without thinning the extrusion widths.
+        val smallSection = sourceScene.preview.startLayer == sourceScene.preview.endLayer &&
+            sourceSegmentCount <= depthPreviewInteractionSegmentBudget(PreviewDetail.PERFORMANCE)
+        val sourceDrawsLines = !smallSection && shouldDrawToolpathLines(
             sourceScene.detail,
             interactionActive = false,
             initialPreview = false,
@@ -938,7 +945,7 @@ internal class ToolpathRenderer(
             adaptivePreviewController.shouldMeasure(requestedScene.detail, adaptiveWorkload)
         val measurementStartedNanos = if (measureAutomaticFrame) System.nanoTime() else 0L
         val drawStartedNanos = System.nanoTime()
-        drawBed(geometry, matrix)
+        drawBed(geometry, matrix, drawScene)
         drawToolpaths(geometry, matrix, drawScene.renderAsLines)
         lastDrawSubmitNanos = System.nanoTime() - drawStartedNanos
         if (!glOperationSucceeded("frame_draw")) return
@@ -984,7 +991,7 @@ internal class ToolpathRenderer(
         }
     }
 
-    private fun drawBed(geometry: ToolpathGpuGeometry, matrix: FloatArray) {
+    private fun drawBed(geometry: ToolpathGpuGeometry, matrix: FloatArray, scene: ToolpathScene) {
         GLES30.glUseProgram(bedProgram)
         GLES30.glUniformMatrix4fv(bedMatrixLocation, 1, false, matrix, 0)
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, geometry.bedBufferId)
@@ -1018,7 +1025,14 @@ internal class ToolpathRenderer(
         )
         GLES30.glEnableVertexAttribArray(bedAcrossLocation)
         GLES30.glVertexAttribDivisor(bedAcrossLocation, 0)
+        GLES30.glUniform1f(pointScaleLocation, 0f)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, geometry.bedVertexCount)
+        if (geometry.pointCount > 0 && zoom <= 2.1f) {
+            // One depth-tested point per occupied cell. Project its diameter into pixels.
+            val pitch = scene.preview.surface?.pitch ?: 0f
+            GLES30.glUniform1f(pointScaleLocation, viewportHeight * 1.374f * pitch * 2.05f)
+            GLES30.glDrawArrays(GLES30.GL_POINTS, geometry.bedVertexCount, geometry.pointCount)
+        }
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
     }
 
@@ -1188,7 +1202,8 @@ internal class ToolpathRenderer(
         }
         val geometry = ToolpathGpuGeometry(
             bedBufferId = buffers[0],
-            bedVertexCount = payload.bedVertices.remaining() / BED_FLOATS_PER_VERTEX,
+            bedVertexCount = payload.bedVertices.remaining() / BED_FLOATS_PER_VERTEX - payload.pointCount,
+            pointCount = payload.pointCount,
             instanceBufferId = buffers[1],
             instanceCount = payload.instanceCount,
             lineBufferId = buffers[2],
@@ -1242,6 +1257,11 @@ internal class ToolpathRenderer(
     }
 
     private fun cameraMatrix(scene: ToolpathScene): FloatArray {
+        val frame = scene.preview.frame
+        val aspect = viewportWidth.toFloat() / viewportHeight
+        val bedSpan = max(scene.bedSizeX, scene.bedSizeY)
+        val fit = frame?.let { it.span * 1.66f / aspect.coerceIn(0.08f, 0.67f) } ?: (bedSpan * 1.55f)
+        val distance = fit / zoom
         val projection = FloatArray(16)
         val view = FloatArray(16)
         val result = FloatArray(16)
@@ -1249,16 +1269,16 @@ internal class ToolpathRenderer(
             projection,
             0,
             40f,
-            viewportWidth.toFloat() / viewportHeight,
-            1f,
-            max(scene.bedSizeX, scene.bedSizeY) * 8f,
+            aspect,
+            0.5f,
+            distance + max(bedSpan, frame?.span ?: bedSpan) * 3f,
         )
         val yaw = yawDegrees / 180f * PI.toFloat()
         val elevation = elevationDegrees / 180f * PI.toFloat()
-        val distance = max(scene.bedSizeX, scene.bedSizeY) * 1.55f / zoom
-        val centerX = scene.bedSizeX / 2f + panX
-        val centerY = scene.bedSizeY / 2f + panY
-        val centerZ = (scene.preview.maxZMm * 0.34f).coerceAtLeast(1f)
+        projection[9] = -0.08f
+        val centerX = (frame?.x?.minus(scene.bedOriginX) ?: (scene.bedSizeX / 2f)) + panX
+        val centerY = (frame?.y?.minus(scene.bedOriginY) ?: (scene.bedSizeY / 2f)) + panY
+        val centerZ = frame?.z ?: 1f
         val horizontalDistance = distance * cos(elevation)
         Matrix.setLookAtM(
             view,
@@ -1372,12 +1392,14 @@ internal class ToolpathRenderer(
             in vec3 aPosition;
             in vec4 aColor;
             in float aAcross;
+            uniform float uPointScale;
             out vec4 vColor;
             out float vAcross;
             void main() {
                 gl_Position = uMvp * vec4(aPosition, 1.0);
+                gl_PointSize = clamp(uPointScale / max(gl_Position.w, 0.01), 1.5, 48.0);
                 vColor = aColor;
-                vAcross = aAcross;
+                vAcross = uPointScale > 0.0 ? -2.0 : aAcross;
             }
         """
         const val TOOLPATH_VERTEX_SHADER = """#version 300 es
@@ -1426,6 +1448,12 @@ internal class ToolpathRenderer(
             in float vAcross;
             out vec4 outColor;
             void main() {
+                if (vAcross < -1.5) {
+                    vec2 p = gl_PointCoord * 2.0 - 1.0;
+                    if (dot(p, p) > 1.0) discard;
+                    outColor = vColor;
+                    return;
+                }
                 float edge = smoothstep(0.68, 0.98, abs(vAcross));
                 float crown = (1.0 - abs(vAcross)) * 0.08;
                 vec3 core = min(vColor.rgb * (1.0 + crown), vec3(1.0));
@@ -1445,6 +1473,7 @@ private data class AdaptiveToolpathWorkload(
 private data class ToolpathGpuGeometry(
     val bedBufferId: Int,
     val bedVertexCount: Int,
+    val pointCount: Int,
     val instanceBufferId: Int,
     val instanceCount: Int,
     val lineBufferId: Int,
@@ -1516,7 +1545,8 @@ internal object ToolpathMeshBuilder {
         val plan = scene.preview.buildRenderPlan(budget, scene.visibleRoles)
         val renderPlanNanos = System.nanoTime() - planStartedNanos
         val packingStartedNanos = System.nanoTime()
-        val bedBuilder = FloatBuilder(2_400)
+        val surface = scene.preview.surface?.takeIf { scene.opacity >= EARLY_Z_OPACITY_THRESHOLD }
+        val bedBuilder = FloatBuilder(2_400 + (surface?.count ?: 0) * 8)
         val reverseForEarlyZ = scene.opacity >= EARLY_Z_OPACITY_THRESHOLD
         val nativePacked = if (useNativePacking) {
             NativeToolpathPacker.pack(scene, plan, reverseForEarlyZ)
@@ -1626,6 +1656,7 @@ internal object ToolpathMeshBuilder {
                 pathIndex += pathStep
             }
         }
+        val pointCount = if (surface == null) 0 else addSurface(bedBuilder, scene, surface)
         val bedVertices = bedBuilder.finish()
         val nativeBuffer = nativePacked?.buffer
         val toolpathInstances = when {
@@ -1655,6 +1686,7 @@ internal object ToolpathMeshBuilder {
             renderPlanNanos = renderPlanNanos,
             geometryPackNanos = System.nanoTime() - packingStartedNanos,
             nativePackingUsed = nativePacked != null,
+            pointCount = pointCount,
         )
     }
 
@@ -1721,6 +1753,28 @@ internal object ToolpathMeshBuilder {
     private fun colorInt(value: Float): Int =
         (value.coerceIn(0f, 1f) * 255f).roundToInt()
 
+    private fun addSurface(builder: FloatBuilder, scene: ToolpathScene, surface: PreviewSurface): Int {
+        val tools = scene.filamentColors.map(::rgbColor)
+        val color = FloatArray(3)
+        val points = surface.points
+        val span = (scene.preview.maxZMm - scene.preview.minZMm).coerceAtLeast(0.001f)
+        var count = 0
+        for (i in points.indices step PreviewSurface.STRIDE) {
+            val role = points[i + 3].toInt()
+            if (role !in scene.visibleRoles) continue
+            val base = if (scene.colorMode == PreviewColorMode.FILAMENT) tools[points[i + 4].toInt()] else roleColors[role]
+            val depth = ((scene.preview.maxZMm - points[i + 2]) / span).coerceIn(0f, 1f)
+            val light = points[i + 5] * (1f - scene.depthContrast * depth * 0.32f)
+            for (channel in 0..2) color[channel] = (base[channel] * light).coerceIn(0f, 1f)
+            builder.vertex(
+                points[i] - scene.bedOriginX, points[i + 1] - scene.bedOriginY, points[i + 2],
+                color, scene.opacity,
+            )
+            count++
+        }
+        return count
+    }
+
     private fun addBed(
         builder: FloatBuilder,
         width: Float,
@@ -1730,7 +1784,9 @@ internal object ToolpathMeshBuilder {
     ) {
         val polygon = bedPolygon.takeIf { bedPolygonIsValid(it, width, depth) }
             ?: rectangularBedPolygon(width, depth)
-        val bedColor = floatArrayOf(0.15f, 0.16f, 0.145f)
+        val bedColor = with(DuckyPalette.bed) { floatArrayOf(red, green, blue) }
+        val gridColor = with(DuckyPalette.grid) { floatArrayOf(red, green, blue) }
+        val rimColor = with(DuckyPalette.rim) { floatArrayOf(red, green, blue) }
         triangulateBedPolygon(polygon).chunked(3).forEach { triangle ->
             triangle.forEach { index ->
                 builder.vertex(polygon[index * 2], polygon[index * 2 + 1], -0.08f, bedColor, 1f)
@@ -1742,7 +1798,7 @@ internal object ToolpathMeshBuilder {
             verticalBedSegments(x, polygon).forEach { (start, end) ->
                 addRibbon(
                     builder, x, start, x, end, -0.06f, -1f, 0f, 0.12f,
-                    floatArrayOf(0.33f, 0.35f, 0.31f), 0.72f,
+                    gridColor, 0.72f,
                 )
             }
             x += step
@@ -1752,7 +1808,7 @@ internal object ToolpathMeshBuilder {
             horizontalBedSegments(y, polygon).forEach { (start, end) ->
                 addRibbon(
                     builder, start, y, end, y, -0.06f, 0f, 1f, 0.12f,
-                    floatArrayOf(0.33f, 0.35f, 0.31f), 0.72f,
+                    gridColor, 0.72f,
                 )
             }
             y += step
@@ -1774,7 +1830,7 @@ internal object ToolpathMeshBuilder {
                 -(y2 - y1) / length,
                 (x2 - x1) / length,
                 0.35f,
-                floatArrayOf(0.96f, 0.75f, 0.18f),
+                rimColor,
                 0.9f,
             )
         }
@@ -1862,6 +1918,7 @@ internal data class ToolpathUploadPayload(
     val renderPlanNanos: Long = 0L,
     val geometryPackNanos: Long = 0L,
     val nativePackingUsed: Boolean = false,
+    val pointCount: Int = 0,
 ) {
     val stagingByteCount: Int
         get() = bedVertices.remaining() * Float.SIZE_BYTES +

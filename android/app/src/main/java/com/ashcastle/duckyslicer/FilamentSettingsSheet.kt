@@ -1597,7 +1597,7 @@ internal fun FilamentColorSetting(
         onClick = { pickerOpen = true },
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
         color = Color.Transparent,
-        contentColor = Color(0xFFF4F4EE),
+        contentColor = DuckyPalette.text,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -1615,7 +1615,7 @@ internal fun FilamentColorSetting(
                 Text(label, fontWeight = FontWeight.SemiBold)
                 Text(
                     stringResource(R.string.filament_color_for_tool, slot + 1),
-                    color = Color(0xFFC8C9C2),
+                    color = DuckyPalette.textMuted,
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -1629,8 +1629,9 @@ internal fun FilamentColorSetting(
         val customColor = parseFilamentColor(customColorText)
         ModalBottomSheet(
             onDismissRequest = { pickerOpen = false },
-            containerColor = Color(0xFF282925),
-            contentColor = Color(0xFFF4F4EE),
+            containerColor = DuckyPalette.glassSheet,
+            contentColor = DuckyPalette.text,
+            dragHandle = { GlassSheetHandle() },
         ) {
             Column(
                 modifier =
@@ -1680,7 +1681,7 @@ internal fun FilamentColorSetting(
                 ) {
                     Text(stringResource(R.string.use_filament_color))
                 }
-                HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+                HorizontalDivider(color = DuckyPalette.hairline)
                 (listOfNotNull(profileDefaultColor, color) + DefaultFilamentColors)
                     .distinct()
                     .chunked(4)

@@ -395,6 +395,7 @@ def verify_resilience(sources: dict[str, str]) -> None:
     for marker in (
         "ViewModelProvider(this)[ProfileLibraryViewModel::class.java]",
         "profileLibraryModel.state.collectAsStateWithLifecycle()",
+        "bundledCatalogUnavailable = profileLibraryState.catalogLoaded && profileLibraryState.bundledCatalogUnavailable",
         "completion.optionsForSession(session.sessionRevision)",
         "profileLibraryModel.recordSelection(options)",
         "profileLibraryModel.flushRecentPersistence()",
@@ -412,7 +413,8 @@ def verify_resilience(sources: dict[str, str]) -> None:
         if marker not in profile_store:
             raise VerificationError(f"bundled profile catalog recovery contract is missing: {marker}")
     for marker in (
-        "bundledCatalogUnavailable = profileCatalog.usesBundledFallback()",
+        "bundledCatalogUnavailable: Boolean = profileCatalog.usesBundledFallback()",
+        "bundledCatalogUnavailable = bundledCatalogUnavailable",
     ):
         if marker not in workspace:
             raise VerificationError(f"bundled profile catalog warning UI is missing: {marker}")

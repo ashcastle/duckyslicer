@@ -25,6 +25,8 @@ internal enum class RemoteOperationMessage(val isError: Boolean = false) {
     REQUEST_CANCELED,
     PROFILE_SAVED,
     PROFILE_DELETED,
+    SETUP_APPLIED,
+    SETUP_UNSUPPORTED(isError = true),
     ACCESS_DENIED(isError = true),
     CONNECTION_FAILED(isError = true),
     COMMAND_FAILED(isError = true),
@@ -34,6 +36,7 @@ internal enum class RemoteOperationMessage(val isError: Boolean = false) {
 
 internal enum class RemoteNetworkOperationKind {
     REFRESH,
+    SETUP,
     UPLOAD,
     COMMAND,
 }
@@ -56,6 +59,7 @@ internal data class RemoteOperationState(
     val storageUnavailable: Boolean = false,
     val selectedProfileId: String? = null,
     val status: RemoteStatusSnapshot? = null,
+    val autoSetup: RemoteAutoSetup? = null,
     val upload: RemoteUpload? = null,
     val uploadProgress: Int? = null,
     val messageProfileId: String? = null,
@@ -96,6 +100,7 @@ internal data class RemoteOperationState(
 
 internal sealed interface RemoteOperationOutcome {
     data class Refreshed(val status: RemoteDeviceStatus) : RemoteOperationOutcome
+    data class SetupRead(val setup: RemoteAutoSetup) : RemoteOperationOutcome
     data class Uploaded(val upload: RemoteUpload) : RemoteOperationOutcome
     data class RequestCanceled(val kind: RemoteNetworkOperationKind) : RemoteOperationOutcome
     data class Commanded(
@@ -135,6 +140,7 @@ internal fun RemoteOperationState.beginRemoteOperation(
         busy = true,
         activeProfileId = profileId,
         activeNetworkOperation = networkOperation,
+        autoSetup = null,
         activeArtifactRevision = artifactRevision.takeIf {
             networkOperation == RemoteNetworkOperationKind.UPLOAD
         },
@@ -208,6 +214,14 @@ internal fun RemoteOperationState.finishRemoteOperation(
     )
     if (uploadBecameStale) return settled
     return when (effectiveOutcome) {
+        is RemoteOperationOutcome.SetupRead -> {
+            val setup = effectiveOutcome.setup
+            if (
+                operationKind == RemoteNetworkOperationKind.SETUP &&
+                profileId == selectedProfileId && profileId == setup.profileId &&
+                selectedProfile()?.kind == setup.kind
+            ) settled.copy(autoSetup = setup) else settled
+        }
         is RemoteOperationOutcome.Refreshed -> settled.copy(
             status = RemoteStatusSnapshot(profileId, effectiveOutcome.status),
             message = RemoteOperationMessage.CONNECTED,
@@ -333,6 +347,7 @@ internal fun RemoteOperationState.changeRemoteSelection(profileId: String): Remo
     if (busy || profiles.none { it.id == profileId }) return this
     return copy(
         selectedProfileId = profileId,
+        autoSetup = null,
         status = null,
         upload = upload?.takeIf { it.profileId == profileId },
         uploadProgress = null,
@@ -379,6 +394,28 @@ internal class RemoteOperationViewModel(application: Application) : AndroidViewM
         clearStatusOnFailure = true,
     ) { client, credential, _, cancellation ->
         RemoteOperationOutcome.Refreshed(client.status(profile, credential, cancellation))
+    }
+
+    @Synchronized
+    fun readAutoSetup(profileId: String, timeoutSeconds: Int): Boolean {
+        val selected = mutableState.value.selectedProfile()?.takeIf { it.id == profileId } ?: return false
+        return launchOperation(selected, timeoutSeconds, RemoteNetworkOperationKind.SETUP) {
+                client, credential, _, cancellation ->
+            val setup = client.readAutoSetup(selected, credential, cancellation)
+            if (setup != null) RemoteOperationOutcome.SetupRead(setup)
+            else RemoteOperationOutcome.Failed(RemoteOperationMessage.SETUP_UNSUPPORTED, false)
+        }
+    }
+
+    fun closeAutoSetup(setup: RemoteAutoSetup, applied: Boolean) {
+        mutableState.update { current ->
+            if (current.autoSetup !== setup || current.selectedProfileId != setup.profileId) current
+            else current.copy(
+                autoSetup = null,
+                messageProfileId = setup.profileId,
+                message = RemoteOperationMessage.SETUP_APPLIED.takeIf { applied },
+            )
+        }
     }
 
     @Synchronized

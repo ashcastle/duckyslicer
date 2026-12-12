@@ -702,6 +702,19 @@ class PrepareModelRendererInstrumentedTest {
                     it.retainedTopologyBufferCountForTest() > 0
             }
             assertFalse("Recovered Prepare rendering must remain available", unavailable.get())
+
+            // Docking the controls changes the viewport without a gesture or a new submission.
+            val resized = PreviewSurfaceSize(logical.width * 3 / 4, logical.height / 2)
+            scenario.onActivity {
+                surface.layoutParams = surface.layoutParams.apply {
+                    width = resized.width
+                    height = resized.height
+                }
+            }
+            waitForPrepareSurface(surface) {
+                it.logicalSurfaceSizeForTest() == resized && it.renderBufferSizeForTest() == resized
+            }
+            assertFalse("Resizing the workspace must preserve the GPU scene", unavailable.get())
         }
     }
 

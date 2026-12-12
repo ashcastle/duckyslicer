@@ -35,6 +35,43 @@ class PreviewModelsTest {
     }
 
     @Test
+    fun boundedSurfaceTailSupportsBothDecodersAndCannotChangeThePathIndex() {
+        val base = floatArrayOf(
+            17_491f, 4f, 0f, 1f, 2f, 0.2f, 0.4f, 2f, 2f, 2f,
+            1f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 1f,
+            0.2f, 0.4f,
+            1f, 2f, 3f, 4f, 0.2f, 0f, 0f,
+            3f, 4f, 5f, 6f, 0.4f, 9f, 1f,
+            1f, 2f,
+        )
+        val tail = floatArrayOf(0.7f, -3f, 12f, 0.4f, 0f, 0f, 1f)
+        val raw = base + tail
+        val direct = ByteBuffer.allocateDirect(raw.size * Float.SIZE_BYTES).order(ByteOrder.nativeOrder())
+        direct.asFloatBuffer().put(raw)
+        for (preview in listOf(
+            GcodeLayerPreview.fromNative(raw),
+            GcodeLayerPreview.fromTrustedNative(direct, raw.size),
+        )) {
+            assertEquals(1, preview.surface?.count)
+            assertEquals(2, preview.buildRenderPlan(10).segmentCount)
+            assertEquals(1f, preview.frame!!.x, 0f)
+            assertEquals(7f, preview.frame!!.y, 0f)
+            assertEquals(0.3f, preview.frame!!.z, 0.0001f)
+            val scene = ToolpathScene(preview, 220f, 220f, 0.92f, 0.75f, PreviewDetail.PERFORMANCE)
+            assertEquals(1, ToolpathMeshBuilder.build(scene, useNativePacking = false).pointCount)
+            assertEquals(0, ToolpathMeshBuilder.build(scene.copy(visibleRoles = setOf(9)), false).pointCount)
+            assertEquals(0, ToolpathMeshBuilder.build(scene.copy(opacity = 0.5f), false).pointCount)
+        }
+        for ((index, badValue) in listOf(0 to -1f, 2 to Float.NaN, 4 to 10f, 5 to 1.5f, 6 to Float.POSITIVE_INFINITY)) {
+            val invalid = tail.copyOf().apply { this[index] = badValue }
+            assertThrows(IllegalStateException::class.java) { GcodeLayerPreview.fromNative(base + invalid) }
+        }
+        assertThrows(IllegalStateException::class.java) {
+            GcodeLayerPreview.fromTrustedNative(direct, raw.size - 1)
+        }
+    }
+
+    @Test
     fun trustedDirectPayloadKeepsExactMetadataAndRejectsInvalidBuffers() {
         val payload = floatArrayOf(
             17_491f, 4f, 0f, 1f, 2f, 0.2f, 0.4f, 2f, 2f, 2f,
