@@ -287,6 +287,12 @@ data class ProjectHistoryState(
     val canUndo: Boolean get() = undoStates.isNotEmpty()
     val canRedo: Boolean get() = redoStates.isNotEmpty()
 
+    internal fun referencedPlateIds(): Set<String> = buildSet {
+        current.plates.forEach { add(it.id) }
+        undoStates.forEach { snapshot -> snapshot.plates.forEach { add(it.id) } }
+        redoStates.forEach { snapshot -> snapshot.plates.forEach { add(it.id) } }
+    }
+
     fun add(projectObject: ProjectObject): ProjectHistoryState {
         require(current.allObjects.none { it.id == projectObject.id }) { "Duplicate project object id" }
         require(current.allObjects.size < ProjectStore.MAX_PROJECT_OBJECTS) {
@@ -298,6 +304,32 @@ data class ProjectHistoryState(
                 selectedObjectId = projectObject.id,
             ),
         )
+    }
+
+    internal fun replaceActiveObjects(
+        objects: List<ProjectObject>,
+        selection: String? = current.selectedObjectId,
+    ): ProjectHistoryState {
+        val next = current.updateActivePlate(objects, selection)
+        if (next.allObjects.size > ProjectStore.MAX_PROJECT_OBJECTS ||
+            next.allObjects.sumOf { it.volumes.size } > ProjectStore.MAX_PROJECT_VOLUMES
+        ) return this
+        return record(next)
+    }
+
+    internal fun moveToNewPlate(objectId: String, newPlateId: String, placement: ModelTransform): ProjectHistoryState {
+        if (current.plates.size >= MAX_PROJECT_PLATES || current.plates.any { it.id == newPlateId }) return this
+        val obj = current.objects.firstOrNull { it.id == objectId } ?: return this
+        val source = current.activePlate
+        val left = source.objects.filterNot { it.id == objectId }
+        val original = source.copy(
+            objects = left, selectedObjectId = source.selectedObjectId?.takeUnless { it == objectId } ?: left.lastOrNull()?.id,
+        )
+        val next = ProjectPlate(newPlateId, listOf(obj.copy(transform = placement)), obj.id)
+        return record(current.copy(
+            plates = current.plates.map { if (it.id == source.id) original else it } + next,
+            selectedPlateId = newPlateId,
+        ))
     }
 
     fun addAll(projectObjects: List<ProjectObject>): ProjectHistoryState {
@@ -615,7 +647,9 @@ data class ProjectHistoryState(
         ),
     )
 
-    fun moveObjectToPlate(objectId: String, targetPlateId: String): ProjectHistoryState {
+    fun moveObjectToPlate(
+        objectId: String, targetPlateId: String, placement: ModelTransform? = null,
+    ): ProjectHistoryState {
         val sourcePlateId = current.selectedPlateId
         if (targetPlateId == sourcePlateId) return this
         val movingObject = current.objects.firstOrNull { it.id == objectId } ?: return this
@@ -633,7 +667,7 @@ data class ProjectHistoryState(
                     selectedObjectId = sourceSelection,
                 )
                 targetPlateId -> plate.copy(
-                    objects = plate.objects + movingObject,
+                    objects = plate.objects + movingObject.copy(transform = placement ?: movingObject.transform),
                     selectedObjectId = movingObject.id,
                 )
                 else -> plate
@@ -651,6 +685,7 @@ data class ProjectHistoryState(
         objectId: String,
         targetPlateId: String,
         newId: String,
+        placement: ModelTransform? = null,
     ): ProjectHistoryState {
         val sourcePlateId = current.selectedPlateId
         if (targetPlateId == sourcePlateId) return this
@@ -661,8 +696,10 @@ data class ProjectHistoryState(
             "Project has too many objects"
         }
 
+        require(current.plates.availableCopies(sourceObject) > 0) { "Project has too many volumes" }
         val copiedObject = sourceObject.copy(
             id = newId,
+            transform = placement ?: sourceObject.transform,
             volumes = sourceObject.rebaseVolumeIds(newId),
         )
         return record(
@@ -708,16 +745,18 @@ data class ProjectHistoryState(
         )
     }
 
-    fun duplicate(objectId: String, newId: String): ProjectHistoryState {
+    fun duplicate(objectId: String, newId: String, placement: ModelTransform? = null): ProjectHistoryState {
         val selected = current.objects.firstOrNull { it.id == objectId } ?: return this
         require(current.allObjects.none { it.id == newId }) { "Duplicate project object id" }
         require(current.allObjects.size < ProjectStore.MAX_PROJECT_OBJECTS) {
             "Project has too many objects"
         }
+        require(current.plates.availableCopies(selected) > 0) { "Project has too many volumes" }
         val duplicate = selected.copy(
             id = newId,
             volumes = selected.rebaseVolumeIds(newId),
-            transform = selected.transform.copy(
+            // Legacy callers that have no printer profile cannot plan against a bed.
+            transform = placement ?: selected.transform.copy(
                 offsetXmm = selected.transform.offsetXmm + 12f,
                 offsetYmm = selected.transform.offsetYmm + 12f,
             ),

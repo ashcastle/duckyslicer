@@ -123,6 +123,7 @@ def verify_project_archive(sources: dict[str, str]) -> None:
         "project_archive_share_paths.xml",
         "MainActivity.kt",
         "WorkspaceScreen.kt",
+        "PlateBrowser.kt",
         "ObjectProcessSettingsSheet.kt",
         "AndroidManifest.xml",
         "AndroidTestManifest.xml",
@@ -954,8 +955,9 @@ def verify_project_archive(sources: dict[str, str]) -> None:
             "canDuplicateSelectedPlate",
             "R.string.duplicate_plate",
             "R.string.rename_plate",
-            "R.string.move_plate_previous",
-            "R.string.move_plate_next",
+            "PlateBrowser(",
+            "onMove = onMovePlate",
+            "onMove = onMove,",
             "R.string.plates",
             "R.string.plate_actions",
             "val positionLabel = \"${selectedIndex + 1}/${plates.size}\"",
@@ -987,6 +989,16 @@ def verify_project_archive(sources: dict[str, str]) -> None:
         ),
     )
     project_transfer = sources["ProjectTransfer.kt"]
+    _require_markers(
+        "PlateBrowser.kt",
+        sources["PlateBrowser.kt"],
+        (
+            "R.string.move_plate_previous",
+            "R.string.move_plate_next",
+            "onMove(selectedIndex - 1) }, enabled = selectedIndex > 0",
+            "onMove(selectedIndex + 1) }, enabled = selectedIndex < plates.lastIndex",
+        ),
+    )
     _require_markers(
         "ProjectTransfer.kt",
         project_transfer,
@@ -1432,6 +1444,7 @@ def read_sources() -> dict[str, str]:
             package / "ProjectEditCompletionEffect.kt"
         ).read_text(encoding="utf-8"),
         "WorkspaceScreen.kt": (package / "WorkspaceScreen.kt").read_text(encoding="utf-8"),
+        "PlateBrowser.kt": (package / "PlateBrowser.kt").read_text(encoding="utf-8"),
         "ObjectProcessSettingsSheet.kt": (
             package / "ObjectProcessSettingsSheet.kt"
         ).read_text(encoding="utf-8"),

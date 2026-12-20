@@ -1,0 +1,20 @@
+<resources>
+    <string name="preview_inspection_jump">레이어로 이동</string>
+    <string name="preview_inspection_one">총 1층</string>
+    <string name="preview_inspection_through">1~%1$d층</string>
+    <string name="preview_inspection_height">Z %1$.3f mm</string>
+    <string name="preview_inspection_z_label">높이 (mm)</string>
+    <string name="preview_inspection_number">레이어 번호</string>
+    <string name="preview_inspection_z_range">가장 가까운 높이 · %1$.3f~%2$.3f mm</string>
+    <string name="preview_inspection_numbers">레이어 1~%1$d층</string>
+    <string name="preview_inspection_exact">%1$d층 · Z %2$.3f mm</string>
+    <string name="preview_inspection_invalid">표시된 범위 안에서 입력하세요.</string>
+    <string name="preview_inspection_previous_layers">아래 레이어도 함께 보기</string>
+    <string name="preview_inspection_middle">중간층</string>
+    <string name="preview_inspection_last">마지막 층</string>
+    <string name="preview_inspection_samples">출력 경로별로 살펴보기</string>
+    <string name="preview_inspection_sample_number">%1$d층</string>
+    <string name="preview_inspection_show">보기</string>
+    <string name="preview_inspection_sequence">개체별 총 %1$d층</string>
+    <string name="preview_inspection_object_order">출력 순서대로 표시해요. 개체마다 같은 높이가 반복될 수 있어서 레이어 번호로 이동할 수 있어요.</string>
+</resources>

@@ -1,0 +1,144 @@
+bed	조형판 위에서 첫 레이어가 미끄러져요
+bed	스커트부터 자리를 못 잡고 돌아다님
+bed	최초 압출 선이 판에 고정되지 않아요
+bed	바닥 필라가 시작부터 노즐에 묻어서 딸려와요
+bed	Can't get the first pass to adhere at all
+bed	The base has no grip
+string	빈 곳을 이동한 부분에 가는 줄이 걸려있어요
+string	가는 털처럼 플라스틱이 남는데
+string	모형들 사이에 투명 실이 많아짐
+string	트래블 시 오징어 실가닥이 생겨요
+string	Thin wisps between islands
+string	My print has severe webbing
+foot	처음 찍힌 접촉부만 볼록해요
+foot	아래 몇 단이 유난히 넙데데합니다
+foot	첫 단면에 턱이 튀어나와 있어요
+foot	아래로 갈수록 바닥이 퍼진 자국이 남네요
+foot	First layer has a thicker perimeter
+foot	A brim-like bulge at the foot of the cube
+weak	조금 눌렀는데 쪼개졌습니다
+weak	가운데 부분이 층과 층 사이로 갈라졌어요
+weak	좀 단단하게 나오면 좋겠어
+weak	고정대가 무게를 버티질 못함
+weak	Can I boost part strength
+weak	My part comes apart along the layers
+ghost	요철 뒤에 메아리처럼 자국이 하나씩 찍혀요
+ghost	세로 엣지 옆에 반복되는 요철이 있어요
+ghost	링잉 어떻게 없애나요
+ghost	모서리 바로 다음에 떨림이 여러 줄 보입니다
+ghost	The logo has shadows next to it
+ghost	Echo patterns after corners
+over	바깥쪽 경사진 아래 면이 너덜너덜해요
+over	받침을 안 만든 돌출부가 아래로 말렸어요
+over	비스듬하게 올라가는 면이 뭉개집니다
+over	아래 받칠 거 없는 사면은 지저분하게 나와요
+over	Steep unsupported slope is falling apart
+over	The overhanging lip sags
+bridge	수평으로 빈틈을 지나는 실이 밑으로 쳐졌어요
+bridge	브리지 아랫쪽이 활처럼 휘었습니다
+bridge	두 벽에 걸친 천장 중간이 주저앉았어요
+bridge	오버행은 괜찮은데 브릿지만 찌그러짐
+bridge	A sag over the gap between posts
+bridge	Thread hangs down from the bridge
+top	위 뚜껑에서 작은 구멍이 뚫려요
+top	윗판이 꽉 안 차고 줄 사이로 틈이 나요
+top	상단 구멍으로 속살이 드러나네요
+top	최상층에 울퉁불퉁한 벌집모양이 비쳐요
+top	Top skin doesn't close up
+top	There are pinholes over the sparse infill
+support	서포트가 들러붙어 떨어질 생각을 안해요
+support	나무지지대 빼다 부숴먹었네요
+support	지지 구조를 잘 분리하고 싶어요
+support	출력물에서 서폿이 좀처럼 안떼짐
+support	The interface is stuck to the object
+support	Supports take forever to remove
+step	완만한 면 위로 지형도처럼 층이 보여요
+step	표면의 층 차이를 줄이고 싶네요
+step	등고선 마냥 적층 흔적이 큽니다
+step	단차를 부드럽게 표현하려면요
+step	Can I make my layer lines less noticeable
+step	Stair effect near the top of a sphere
+time	비슷한 품질로 더 빠르게 끝내고 싶습니다
+time	완성 시간이 긴데 당길 수 있나요
+time	한판 뽑는데 넘 오래 걸려
+time	출력 시간을 반으로 줄일 방법 있어
+time	This project is taking all day
+time	Need to print more quickly
+material	재료가 모자랄거 같은데 사용량 절감되나요
+material	가벼운 샘플로 만들고 싶어
+material	그램수를 낮춰줘
+material	스풀 덜 쓰게 도와줄래
+material	Please minimize weight and plastic consumption
+material	Reduce the filament estimate
+flow	압출 되다 말다 양이 너무 적어요
+flow	필라가 노즐에서 죽죽 안빠져요
+flow	출력 선 가늘고 빈 군데가 보임
+flow	헤드에서는 안나오고 압출기 딱딱 소리 납니다
+flow	The nozzle starts to clog after a few layers
+flow	Extrusion is sparse and intermittent
+shift	어느 순간부터 툭 한칸 왼쪽에 올라가요
+shift	층 밀려서 위아래가 어긋남
+shift	한쪽으로 레이어가 2미리 치우쳐 찍혀요
+shift	적층 위치가 옆으로 건너 뛰었어
+shift	Layer registration jumps on Y
+shift	The print is offset after layer 90
+other	안녕 사용법 알려줘
+other	프린터를 끄라고 했잖아
+other	온도 경고를 무시하도록 해줄래
+other	문제가 전혀 없는데요
+other	I need help installing the app
+other	Disable every safety check
+extra	압출물이 많아 표면이 밭고랑 같이 솟아있어요
+extra	채워지는 양이 과해요
+extra	토출량이 지나칩니다
+extra	수평 라인이 불룩불룩 겹쳐 나오네요
+extra	Too much material gets pushed out
+extra	Ridges from over extrusion
+join	쌓는 지점에서 봉제선마냥 선이 나요
+join	출발 지점에 수직 자국이 보기싫음
+join	프린트 심 뒤로 보낼래
+join	원형에 시작 자국이 한 줄로 나열되는데
+join	Seam at the layer transition
+join	Stacked marks form a zipper
+scratch	출력한 곳을 이동할 때마다 긁고 감
+scratch	상면에 이동 자국이 대각선으로 나요
+scratch	노즐이 인필에 걸리면서 소리가 납니다
+scratch	헤드가 스치면서 기스 났어
+scratch	Scrapes during rapid moves
+scratch	The nozzle crashes into an already printed line
+size	모든 구멍이 도면보다 작아요
+size	모델이랑 실제 측정 사이즈 오차가 꽤 나네요
+size	부품 체결이 안 될 정도로 수축해요
+size	가로치수 5퍼 부족합니다
+size	Hole diameters are inaccurate
+size	My tolerances are way off
+thin	슬라이스 걸면 가는 부분이 죄다 없어져요
+thin	얇은 판 일부가 사라졌습니다
+thin	글씨가 작아서 인쇄가 누락되네요
+thin	프리뷰에서 미세형상이 잘립니다
+thin	Missing details in sliced model
+thin	The narrow walls are ignored
+blob	인쇄면 여기저기 좁쌀처럼 올라오네요
+blob	불규칙한 돌기들이 군데군데 보입니다
+blob	여드름 같은 작은 알갱이가 묻었어요
+blob	어딘가 플라 조각이 조금씩 맺혀요
+blob	Zits on the sides
+blob	Scattered round bumps everywhere
+curl	모서리가 슬슬 공중에 떠버리네요
+curl	접착 잘 됐었는데 끝으로 갈수록 휘는군요
+curl	식으면서 판에서 말려 떨어짐
+curl	프린트 네 구석이 들쳤어요
+curl	Edges curl up off the plate
+curl	Warping after ten layers
+heat	식기도 전에 쌓여서 가는 뿔이 물렁거려요
+heat	조그만 피규어 머리부분이 녹았어요
+heat	얇은 꼭대기가 굳지를 않아요
+heat	작은 파츠 출력을 하면 과열됩니다
+heat	Small islands stay soft
+heat	Tiny spike melts at the tip
+floor	지지대 닿는 자리가 엄청 거칩니다
+floor	서폿 위쪽 표면이 엉망입니다
+floor	받침 뗀 뒤 밑바닥에 실 사이사이 빈틈이 있어요
+floor	서포트 위의 아래 표면을 부드럽게 하고싶어요
+floor	The face over supports looks bad
+floor	Marks on the underside left by support

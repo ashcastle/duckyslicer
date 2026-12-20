@@ -56,6 +56,16 @@ def mutation_regressions() -> str:
 
 
 class VerifyNativeSafetyTest(unittest.TestCase):
+    def test_test_only_helper_does_not_hide_a_production_panic(self) -> None:
+        code = native_source(production_panic='#[cfg(test)]\nfn helper() {}\nfn bad() { panic!("oops"); }')
+        with self.assertRaisesRegex(VerificationError, "panic-prone"):
+            verify_source(code)
+
+    def test_layer_activity_requires_its_own_unwind_boundary(self) -> None:
+        code = native_source(unguarded="Java_com_ashcastle_duckyslicer_NativeEngine_previewLayerActivity")
+        with self.assertRaisesRegex(VerificationError, "unwind boundary"):
+            verify_source(code)
+
     def test_capability_probe_is_part_of_the_export_contract(self) -> None:
         self.assertIn(
             "Java_com_ashcastle_duckyslicer_NativeEngine_vulkanCapabilities",

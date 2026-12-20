@@ -80,6 +80,7 @@ internal data class ProjectEditCompletion(
     val clearedObjectSettings: Boolean = false,
     val triangleCount: Int = 0,
     val displayName: String? = null,
+    val placementReview: Boolean = false,
 )
 
 internal sealed interface ProjectTransferCompletion {
@@ -226,10 +227,16 @@ internal fun ProjectTransferState.withUpdatedSession(
         return null
     }
     if (nextHistory == history && nextOptions == sliceOptions) return null
+    val updated = plateOptions + (nextHistory.current.selectedPlateId to nextOptions)
+    // Deleted plates remain undoable, but do not retain their settings forever.
+    val retained = if (updated.size <= nextHistory.current.plates.size) updated else {
+        val keep = nextHistory.referencedPlateIds()
+        updated.filterKeys { it in keep }
+    }
     return copy(
         history = nextHistory,
         sliceOptions = nextOptions,
-        plateOptions = plateOptions + (nextHistory.current.selectedPlateId to nextOptions),
+        plateOptions = retained,
         linkedDocumentDirty = linkedDocument != null,
         persistenceMessage = ProjectPersistenceMessage.STORAGE_UNAVAILABLE.takeIf {
             persistenceBlocked
@@ -776,9 +783,10 @@ internal class ProjectTransferViewModel(application: Application) : AndroidViewM
         displayName: String,
     ): Boolean {
         val snapshot = mutableState.value.history.current
-        val objectCount = snapshot.objects.size
         if (
-            snapshot.allObjects.size >= ProjectStore.MAX_PROJECT_OBJECTS || !sizeMm.isFinite() ||
+            snapshot.allObjects.size >= ProjectStore.MAX_PROJECT_OBJECTS ||
+            snapshot.allObjects.sumOf { it.volumes.size } >= ProjectStore.MAX_PROJECT_VOLUMES ||
+            !sizeMm.isFinite() ||
             sizeMm !in MIN_PRIMITIVE_SIZE_MM..MAX_PRIMITIVE_SIZE_MM
         ) {
             return false
@@ -795,21 +803,14 @@ internal class ProjectTransferViewModel(application: Application) : AndroidViewM
                     baseline.operation.requestId,
                 )
                 installed = listOf(created)
-                val distance = ((objectCount + 1) / 2) * 24f
-                val offset = when {
-                    objectCount == 0 -> 0f
-                    objectCount % 2 == 1 -> distance
-                    else -> -distance
-                }
-                val placed = created.copy(
-                    transform = created.transform.copy(offsetXmm = offset),
-                )
-                val nextHistory = baseline.history.addAll(listOf(placed))
+                val placed = IncomingPlacement().place(installed, snapshot.objects, baseline.options)
+                val nextHistory = baseline.history.addAll(placed ?: installed)
                 if (
                     !completeEditSuccess(
                         baseline,
                         nextHistory,
                         displayName = displayName,
+                        placementReview = placed == null,
                     )
                 ) {
                     listOf(created).deleteInstalledModels()
@@ -931,7 +932,6 @@ internal class ProjectTransferViewModel(application: Application) : AndroidViewM
             requestedUris.any { it.scheme != ContentResolver.SCHEME_CONTENT }
         ) return false
         val snapshot = mutableState.value.history.current
-        val objectCount = snapshot.objects.size
         val totalObjectCount = snapshot.allObjects.size
         val totalVolumeCount = snapshot.allObjects.sumOf { it.volumes.size }
         if (
@@ -944,7 +944,7 @@ internal class ProjectTransferViewModel(application: Application) : AndroidViewM
         viewModelScope.launch(Dispatchers.IO) {
             var installed = emptyList<ProjectObject>()
             try {
-                val placed = ArrayList<ProjectObject>()
+                val groups = ArrayList<List<ProjectObject>>()
                 var importOptions = baseline.options
                 requestedUris.forEach { uri ->
                     var restoreObjectSettings = true
@@ -1007,20 +1007,18 @@ internal class ProjectTransferViewModel(application: Application) : AndroidViewM
                         totalVolumeCount + installed.sumOf { it.volumes.size } <=
                             ProjectStore.MAX_PROJECT_VOLUMES
                     ) { "Project has too many imported volumes" }
-                    val groupPosition = objectCount + placed.size
-                    val distance = ((groupPosition + 1) / 2) * 24f
-                    val offset = when {
-                        groupPosition == 0 -> 0f
-                        groupPosition % 2 == 1 -> distance
-                        else -> -distance
-                    }
-                    placed += imported.map { projectObject ->
-                        projectObject.copy(
-                            transform = projectObject.transform.copy(
-                                offsetXmm = projectObject.transform.offsetXmm + offset,
-                            ),
-                        )
-                    }
+                    groups.add(imported)
+                }
+                // Settings review may change the bed. Place whole file groups only
+                // after the last review so all offsets refer to the same printer.
+                val placement = IncomingPlacement()
+                val placed = ArrayList<ProjectObject>()
+                var placementReview = false
+                for (group in groups) {
+                    cancellation.throwIfRequested()
+                    val result = placement.place(group, snapshot.objects + placed, importOptions)
+                    placementReview = placementReview || result == null
+                    placed.addAll(result ?: group)
                 }
                 val nextHistory = baseline.history.addAll(placed)
                 val volumeFilamentSlots = placed
@@ -1039,6 +1037,7 @@ internal class ProjectTransferViewModel(application: Application) : AndroidViewM
                         nextHistory,
                         nextOptions = nextOptions,
                         objectCount = placed.size,
+                        placementReview = placementReview,
                     )
                 ) {
                     installed.deleteInstalledModels()
@@ -1662,6 +1661,7 @@ internal class ProjectTransferViewModel(application: Application) : AndroidViewM
         clearedObjectSettings: Boolean = false,
         triangleCount: Int = 0,
         displayName: String? = null,
+        placementReview: Boolean = false,
     ): Boolean = synchronized(this) {
         val completion = ProjectEditCompletion(
             id = baseline.operation.id,
@@ -1670,6 +1670,7 @@ internal class ProjectTransferViewModel(application: Application) : AndroidViewM
             clearedObjectSettings = clearedObjectSettings,
             triangleCount = triangleCount,
             displayName = displayName,
+            placementReview = placementReview,
         )
         val updated = mutableState.value.withCompletedEdit(
             operation = baseline.operation,

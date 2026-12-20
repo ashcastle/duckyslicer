@@ -1,0 +1,40 @@
+bridge	T26@36	bridge_check	K2 플러스에서 PCTG로 팬과 유량을 바꿔 봐도 다리 가운데가 계속 내려가요	The K2 Plus still sags across a span after several cooling and flow adjustments
+weak	T26@37	bonding	PCTG 본딩 핀을 똑같이 뽑았는데 매번 다르게 부러져요	Repeating the PCTG bond pin print gives inconsistent fractures
+blob	T26@67	check_nozzle	노즐이 상한 뒤로 온도타워 어디서나 알갱이가 맺혀요	A damaged nozzle leaves blobs at every temperature band
+string	T26@73	retraction	리트랙션 타워에서 뒤로 더 많이 당기는 구간일수록 가는 털이 붙어요	Longer pulls on the retraction tower progressively add hairs
+foot	T26@80	foot_layers	0.6 노즐로 출력한 테스트 베이스가 아래쪽 여러 단에 걸쳐 한쪽으로 0.57씩 불어나요	The lower courses of the calibration base flare by over half a millimeter on each side
+bridge	T26@90	bridge_check	덮개에 틈이 생긴 다음부터 똑같은 파일로 다리를 뽑아도 배가 훨씬 아래로 처집니다	My 40 mm span droops more with an enclosure leak using identical G-code
+string	T26@133	retraction	기계 기본 리트거리를 썼더니 긴 이동에서 수염이 더 생겼어요	Inheriting the machine retraction distance adds whiskers on real travels
+blob	T26@169	check_nozzle	ABS 온도타워의 더 뜨거운 구간일수록 옆면에 작은 구덩이가 늘어나네요	ABS gets more little pits toward the hot side of the tower
+extra	T26@172	pressure	PA 보정 패턴 값이 낮은 칸에서 코너마다 볼록한 살이 남습니다	The low pressure advance samples have heavy bulges at each turn
+extra	T26@173	check_flow	유량 테스트 윗면에 동그란 테두리처럼 남는 플라가 쌓이네요	Calibration patches build a high rim as the flow factor increases
+top	T26@173	roof_layers	유량 테스트 조각 중 일부에서 천장에 가느다랗게 골이 뚫려 있어요	Fine open grooves remain in the top of several flow tiles
+over	T26@174	cooling	65도 넘는 날개가 팬을 바꿔도 휘어 말려요	Fins beyond 65 degrees curl at either fan level
+string	T26@175	retraction	ABS가 1mm까지는 깨끗한데 후퇴 길이를 더 늘리자 실이 심하게 나요	On ABS webbing appears only after I retract more than a millimeter
+size	T26@177	measure	ABS로 뽑은 프레임 크기가 전체적으로 같은 비율로 줄어요	Length checks across multiple ABS frames give a consistent scale error
+size	T26@210	measure	두 방향 모두 0.4퍼센트 정도씩 치수가 다르네요	X and Y measurements have the same percentage bias
+string	T26@247	check_dry	PC-PBT로 뜨거운 구간을 뽑을 때 피규어 사이에 털 같은 가닥이 많이 늘었어	More strands cling to parts at the hotter PC-PBT settings
+extra	T26@252	check_flow	유량 보정 시험에서 높은 수치 쪽만 재료가 넘쳤어요	The higher flow coupons all accumulate excess plastic
+bridge	T26@254	bridge_speed	PC-PBT 40mm 다리가 팬을 조절한 뒤에도 아직 휘는데 속도를 볼까요	I adjusted the bridge fan and my 40 mm PC-PBT span still sags
+bed	T26@255	check_plate	치수 보정 프레임이 처음부터 붙는 데 실패하네요	My dimensional calibration frame fails to adhere at the start
+curl	T26@256	brim	120미리짜리 외곽 프레임에서만 찍다 보니 끝부분이 들리네요	Only the edges of my biggest calibration frame peel away while printing
+curl	T26@263	check_draft	작은 시험편은 괜찮았는데 수축 큰 소재로 진짜 부품을 뽑으니 뒤틀렸어요	The high shrink material stays flat on coupons but warps on the larger part
+top	T26@307	roof_speed	페트카본 유량 타일이 맨 위가 제대로 안 닫히고 라인이 보여요	Top lines on the PET-CF flow samples will not close
+over	T26@308	cooling	PET-CF 돌출된 부분 제일 끝이 휘어 올라가요	The PET-CF overhang turns up at the lip
+bridge	T26@309	bridge_speed	브리지 속도를 높이면 가로다리 두께랑 모양이 더 나빠져요	My bridge deck loses thickness as I speed up the crossing
+size	T26@311	measure	20짜리랑 70짜리 외경이 똑같이 0.27미리 정도 크네요	Both my large and small parts measure about a quarter millimeter too wide
+string	T26@314	check_nozzle	좁은 돌기 주변에만 짧은 솜털이 생기고 후퇴를 늘려도 똑같아요	Fine whiskers around tiny details stay even with additional retraction
+support	T26@328	check_support	지지대가 0.2 간격인데도 프로젝트 한 부품에서만 심하게 붙었어요	One component holds on to the tree supports despite a configured gap
+floor	T26@329	interface	동심원 모양으로 서폿 형성했더니 떼낸 자리에 둥근 자국이 남아요	Circular marks remain on the contact face above each support branch
+support	T26@330	support_gap	서포트 접촉면에 아이러닝 주니까 통째로 달라붙네요	Ironing my interface welded it to the part
+curl	T26@347	brim	ABS로 베이스 블록 뽑는 중인데 한 모퉁이가 살짝 올라옵니다	One corner of the ABS calibration block is lifting midway
+flow	T26@349	check_flow	속도를 올리는 나선 테스트에서 어느 순간부터 벽에 압출이 비고 구멍이 생겨요	My increasing flow spiral develops missing sections as it gets faster
+foot	T26@355	foot_offset	기준 치수는 괜찮았는데 출력물 아래 테두리만 0.3 정도 삐져나옴	Only the bottom lip of the validation print extends about 0.3 mm
+bridge	T26@365	bridge_check	채널 위를 덮을 때 다리처럼 이어지는 실이 바닥으로 떨어집니다	The strands that should span a channel drop into the opening
+bridge	T26@389	bridge_speed	벤치 배 모형 창문 위에 가로로 건너는 데가 주저앉아요	The header above the cabin window on my test boat bows down
+weak	T26@390	bonding	온도별 접합 시험에서 낮은 쪽 핀은 손힘에도 뚝 끊겨요	The cooler bond pins break with barely any force
+bridge	T26@410	bridge_check	팬을 더 강하게 하고 나서부터 양끝까지 다리 전체가 가라앉았네요	The whole span sits lower at both ends with stronger cooling
+extra	T26@437	check_flow	스냅메이커에서 유량을 늘린 샘플이 바깥으로 능선같이 솟아요	On the U1 the higher extrusion coupons grow a raised ring
+over	T26@439	overhang	55도는 나오는데 70도 기울기 날개가 끝까지 못 올라가요	A steep 70 degree fin collapses although the shallower test works
+size	T26@441	measure	XY는 전체적으로 치수가 달라지고 원형 홀은 크기마다 오차가 달라요	XY is off proportionally but the hole errors are not constant
+other	T26@444	ask	최대 체적속도 타워에서 테스트 속도 자체가 프로필에 막힙니다	My flow rate ramp is capped by a preset before the test begins

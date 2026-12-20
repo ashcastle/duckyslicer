@@ -30,6 +30,13 @@ details and reduces each entry to its time, a fixed app-or-slicer process kind, 
 fixed exit reason. It does not read the system description, trace, raw process name,
 or memory sample.
 
+The optional AI print advisor runs on the device. Symptom text and its diagnosis
+are kept in memory while the advisor is open. DuckySlicer does not include them in
+projects, support details, training data or network requests. Changes you apply
+become ordinary settings on the chosen plate. Downloaded AI files, including a
+paused download, stay in private app storage. Remove them from AI management.
+The small adapter included with the app stays installed with the app.
+
 Background slicing uses an Android notification to show progress and let you reopen
 the app or cancel the current slice. It does not send models or G-code to the
 DuckySlicer project.
@@ -51,6 +58,15 @@ DuckySlicer sends data only when you choose an action that requires it:
   support details, saved printer addresses, or access keys. Profile bundles are written
   only to the location you select; opening one from Android Files adds its validated
   profiles to local app-private storage.
+- Choosing to download or resume the AI model makes an HTTPS request to Hugging
+  Face and its delivery network. They receive the request for the model, your IP
+  address, an app identifier and, for a resume, a file offset. Their handling of
+  requests follows the [Hugging Face privacy policy](https://huggingface.co/privacy).
+  Picking a file instead uses your selected storage provider. Its own network and
+  retention practices may apply. Removing the app's copy leaves your original file.
+  The manual symptom picker and local analysis do not require this download request.
+- When you search for local printers, Android uses local network service discovery
+  to locate nearby printer services. No printer access key is sent in discovery.
 - Optional OctoPrint and Klipper connections send status requests, the access key
   required by your server, and G-code uploads directly to the printer address you
   configured. This traffic does not pass through a DuckySlicer-operated service.
@@ -123,6 +139,12 @@ Android 11 이상에서는 Android가 이전 앱 프로세스의 종료 이력�
 축약합니다. 시스템 설명, 추적 정보, 원래 프로세스 이름 또는 메모리 표본은 읽지
 않습니다.
 
+AI 출력 도우미는 선택 기능입니다. 도우미가 열려 있는 동안 기기 메모리에서 증상과
+분석 결과를 처리합니다. 앱은 이 내용을 네트워크로 전송하거나 프로젝트, 지원 정보,
+학습 데이터에 기록하지 않습니다. 직접 적용한 값은 선택한 판의 일반 설정으로
+저장됩니다. 받다 만 파일과 설치한 모델은 앱 전용 저장 공간에 보관되며 AI 관리에서
+지울 수 있습니다. 앱에 포함된 소형 어댑터는 앱을 제거할 때 함께 삭제됩니다.
+
 백그라운드 슬라이싱은 진행 상태를 보여주고 앱을 다시 열거나 현재 슬라이싱을
 취소할 수 있도록 Android 알림을 사용합니다. 모델이나 G-code를 DuckySlicer
 프로젝트로 보내지 않습니다.
@@ -143,6 +165,14 @@ DuckySlicer는 사용자가 다음 동작을 선택한 경우에만 필요한 �
   프린터 주소 또는 접속 키는 포함되지 않습니다. 프로필 묶음은 사용자가 선택한
   위치에만 저장되며 Android 파일 앱에서 열면 검증된 프로필만 앱 전용 저장
   공간에 추가됩니다.
+- AI 모델 받기나 이어받기를 선택하면 Hugging Face와 콘텐츠 전송망에 HTTPS 요청을
+  보냅니다. 요청을 받은 곳은 모델 파일 경로, IP 주소, 앱 식별 문자열, 이어받을 파일
+  위치를 확인할 수 있습니다. 요청 정보는 [Hugging Face 개인정보처리방침](https://huggingface.co/privacy)에
+  따라 처리됩니다. 직접 파일을 선택하면 해당 저장소 제공자의 네트워크 및 보관 정책이
+  적용될 수 있습니다. 앱에서 모델을 삭제해도 선택한 원본 파일은 남습니다.
+  증상을 직접 고르거나 설치된 모델로 분석할 때는 모델 다운로드 요청을 보내지 않습니다.
+- 주변 프린터 찾기를 선택하면 Android가 로컬 네트워크에서 프린터 서비스를 검색합니다.
+  검색 중에는 프린터 접속 키를 전송하지 않습니다.
 - 선택 기능인 OctoPrint 및 Klipper 연결은 상태 요청, 서버에 필요한 접속 키와
   G-code를 사용자가 설정한 프린터 주소로 직접 보냅니다. 이 트래픽은
   DuckySlicer가 운영하는 서비스를 거치지 않습니다. HTTPS 연결에는 Android의

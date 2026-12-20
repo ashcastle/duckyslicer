@@ -23,13 +23,33 @@ jobs, previewing layers, and exporting G-code directly on your device.
 
 ## Features
 
-- On-device slicing with a lightweight G-code surface overview and single-layer inspection
+- On-device slicing with a bounded 3D overview, layer playback and individual move inspection
 - Experimental non-planar finishing on shallow top surfaces
 - Printer, filament, and slicing profiles
-- Multi-object projects, automatic arrangement, and support painting
+- Multi-plate comparisons, model checks, orientation suggestions, batch copies and support painting
+- Korean and English print advice with an optional local Qwen3 model and DuckySlicer LoRA
 - Touch-first phone and tablet interface
 - Optional OctoPrint and Klipper/Moonraker connections with read-only printer setup
 - 22 app languages, with English as the default
+
+See the [mobile workflow review in Korean](docs/MOBILE_SLICING_REVIEW.ko.md)
+for the changes in this checkout, sample measurements and scope of the comparisons.
+New workflow controls include English and Korean text. Other locales fall back to English for these controls.
+
+## Print advisor
+
+Open **AI** in the slicing panel. The first tap offers a separate 397 MB model
+download from Hugging Face, installation from a matching local file, or a
+manual symptom list. The download can be paused and resumed. A project and
+its print settings are never sent to a model server.
+
+Describe one symptom in Korean or English. The on-device model ranks 23 print
+issues plus an unknown category. Review the check, adjust a proposed value
+and try it on a copy of your plate. Applying a setting requires an explicit
+tap. Open AI settings to remove the downloaded model.
+
+See the [Korean guide](docs/ADVISOR.ko.md) and [local training procedure](tools/advisor/README.md)
+for provenance, accuracy on authored examples and limits.
 
 ## Printer support
 
@@ -47,6 +67,22 @@ including its origin. Choose the firmware explicitly. Klipper axis limits can
 include parking travel, so verify the usable size and the lower-left origin.
 Check temperatures, motion limits and start/end scripts before printing.
 The setup request never writes to the printer or imports macros.
+The add-printer sheet can discover advertised Moonraker and OctoPrint services
+on the local network on request. Selecting a result only fills in the address.
+Review the endpoint before entering a key. Manual entry remains available.
+
+## Preparing a plate
+
+Open **Setup** to choose a print intent and review the changed values.
+Try a different process on a duplicate plate to compare time and material after
+slicing. The plate list separates pending jobs from plates with results.
+
+From the placement check, tap a model footprint and choose **Check model**.
+For parts with at most 262,144 triangles, this reads the original mesh. Open
+edges and ambiguous shells need review. A cleanup copies the plate, preserving
+the original geometry and its settings. It is available only for unpainted,
+single-part objects with a single unambiguous closed shell after removing
+redundant triangles. It does not fill holes or test for self-intersections.
 
 ## Inspecting a slice
 
@@ -54,6 +90,13 @@ The setup request never writes to the printer or imports macros.
 surface for large models. **First** and **Section** load a single layer for
 closer inspection. The slider reloads on release. Use the expanded panel to
 filter paths by feature or filament and inspect a layer range.
+
+Tap the layer count to jump by number or height, find an empty layer, or select
+**Step through moves**. Tap a line to see its source command, endpoints,
+extrusion change and commanded feed. Use the arrows to include Z moves and
+extruder-only commands. The separate move view shows the original sequence
+across all tools, including moves hidden in the 3D view. The speed display
+does not simulate firmware acceleration, macros or machine limits.
 
 For experimental top finishing, select one model, open **… → Variable layer
 height** and enable **Non-planar tops**. The setting stays in the local draft.
@@ -79,7 +122,9 @@ open the APK.
 
 Requirements: the latest security update of JDK 17 (OpenJDK 17.0.21.0.2 or
 Corretto 17.0.21.0.10 or newer, including the CVE-2026-91403 fix),
-Android SDK 36, Android NDK 28.2, Rust, `cargo-ndk`, CMake, Ninja, and Git.
+Android SDK 36, Android NDK 28.2, Rust, `cargo-ndk`, CMake, Ninja, Python 3,
+curl, tar and Git. The first build fetches checksum-pinned llama.cpp sources.
+The adapter ships with the app. Building does not require MLX or a base model.
 
 ```shell
 git submodule update --init --recursive

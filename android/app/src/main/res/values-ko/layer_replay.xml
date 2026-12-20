@@ -1,0 +1,9 @@
+<resources>
+    <string name="replay_full">전체 화면으로 검사</string>
+    <string name="replay_exit">전체 화면 닫기</string>
+    <string name="replay_play">층별로 재생</string>
+    <string name="replay_pause">층별 재생 일시 정지</string>
+    <string name="replay_step">%1$d층씩</string>
+    <string name="replay_reset">모든 경로 표시</string>
+    <string name="replay_no_path">이 층에 선택한 경로가 없습니다</string>
+</resources>

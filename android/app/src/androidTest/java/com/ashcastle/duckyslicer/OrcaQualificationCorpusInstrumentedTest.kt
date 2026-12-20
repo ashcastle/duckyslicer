@@ -222,11 +222,23 @@ class OrcaQualificationCorpusInstrumentedTest {
         val filament = FilamentProfile.GENERIC_PLA.copy(
             compatiblePrinters = listOf(PrinterProfile.U1_04.name),
         )
+        // The original reference profiles have explicit widths. An automatic (zero)
+        // width lets the engine choose different wall and organic support paths.
+        val widths = profile.getJSONObject("lineWidthsMm")
         val options = SliceOptions()
             .selectPrinter(PrinterProfile.U1_04)
             .selectFilament(filament)
             .selectQuality(QualityProfile.STANDARD)
-            .copy(brimType = "no_brim", brimWidth = 0f, skirtLoops = 0)
+            .copy(
+                brimType = "no_brim", brimWidth = 0f, skirtLoops = 0,
+                initialLayerLineWidth = widths.getDouble("initial_layer_line_width").toFloat(),
+                outerWallLineWidth = widths.getDouble("outer_wall_line_width").toFloat(),
+                innerWallLineWidth = widths.getDouble("inner_wall_line_width").toFloat(),
+                topSurfaceLineWidth = widths.getDouble("top_surface_line_width").toFloat(),
+                sparseInfillLineWidth = widths.getDouble("sparse_infill_line_width").toFloat(),
+                internalSolidInfillLineWidth = widths.getDouble("internal_solid_infill_line_width").toFloat(),
+                supportLineWidth = widths.getDouble("support_line_width").toFloat(),
+            )
         assertEquals(profile.getDouble("nozzleDiameterMm").toFloat(), options.nozzleDiameter)
         assertEquals(profile.getDouble("layerHeightMm").toFloat(), options.layerHeight)
         assertEquals(profile.getDouble("firstLayerHeightMm").toFloat(), options.firstLayerHeight)

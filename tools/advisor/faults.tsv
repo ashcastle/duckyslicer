@@ -1,0 +1,42 @@
+flow	J@73	check_supply	릴에 남아있는게 없어 노즐이 그냥 왔다갔다해요	Toolhead keeps moving after the roll runs empty
+flow	J@73	check_supply	필라 다쓴줄 몰랐는데 상단 절반은 압출이 안된 상태	No deposition on the upper half after the filament ran out
+flow	J@77	check_supply	보우덴 튜브가 빠지더니 갑자기 노즐에 공급이 안돼요	The nozzle stopped receiving material when the Bowden tube came out
+flow	J@77	check_supply	필라는 풀리는데 튜브가 이탈해서 밖으로만 나와요	Filament feeds outside the detached tube
+string	J@79,T26@133	retraction	네 기둥 넘나들면서 실이 걸립니다 후퇴 관련일까요	Can retraction explain wisps between the four towers
+string	J@79,T26@133	retraction	리트 세팅 다시 하고 나니까 이동 위치 따라서 거미줄 생기는데	I see threads along travel moves after changing retraction
+other	J@83	stop	프린터 델타 암 하나가 빠져버렸는데요	One of the printer arms has come off
+other	J@83	stop	팔이 고장나서 헤드가 기울어졌어요	The print head is tilting because of a broken arm
+bed	J@85	check_plate	노즐은 멀쩡한데 쌓던 게 이미 판에서 분리돼 끌려다닙니다	The print has detached and is getting dragged around
+bed	J@85	check_plate	네 개 다 베드에 고정이 안 돼서 밀고 다녀	None of the four towers stays on the build plate
+other	J@89	ask	인쇄 중에 찍던 거 하나를 뺐는데 어떻게 이어가죠	I removed a part while the printer was running
+other	J@67	ask	테스트용 기둥 전부 이상없이 완성됐습니다	All four sample towers finished without a fault
+bed	P103,P101	check_level	z 오프셋을 바꾼 뒤로 뽑기 시작할 때 판에 닿지도 않습니다	After adjusting the offset the initial pass never reaches the bed
+flow	P103	check_flow	그리는 속도를 높였더니 나오는 재료가 모자란지 뜨문뜨문 비어요	Lines become patchy when I increase the head speed
+flow	P103	check_flow	가로로 빨리 그을 때만 나오는 양이 현저히 줄어요	Much less plastic comes out on fast horizontal strokes
+flow	P103	check_level	덜 뽑히는 건지 간격 탓인지 전반적으로 선들이 가늘고 성겨요	I cannot tell if sparse lines come from low flow or a wide nozzle gap
+flow	P103	check_flow	플로우를 너무 낮췄나 연속된 줄이 안 나와요	The bead won't stay continuous after I reduced flow
+extra	P103	check_flow	출력 도중 유량을 올렸더니 갑자기 선들이 겹쳐 밀려납니다	The lines began to overlap when I turned up flow mid print
+extra	P103	check_level	재료가 노즐 아래서 양쪽으로 삐져나와 융기가 생겼어요	There are ridges where plastic squeezes out either side of the nozzle
+extra	P103	check_flow	같은 속도로 찍어도 압출량 높인 뒤엔 면마다 재료가 남아요	There is surplus material across the surface at the higher extrusion rate
+other	P103	ask	카메라로 출력 중 오류를 감지해서 스스로 보정할 수 있나	Can a camera adjust the printer while it runs
+other	P103	ask	출력 중에 바꿨던 속도랑 온도를 기록하고 싶어요	I want to track changes to printing speed and temperature
+bed	P101	check_level	붙긴 붙었는데 하는 순간부터 표면을 따라 끌려다니더니 바로 떨어지네요	The first pass drags instead of staying on the plate
+foot	P101	check_level	바닥에 눌린 자리가 도면보다 대략 0.3 정도 더 커요	My first layer is squashed about point three wider than the design
+weak	P101	bonding	겉에 금이 보여서 살짝만 당겼더니 층째 떨어져요	It splits clean across a layer when pulled
+ghost	KResonance_Compensation	resonance	가속이 확 붙을 때 외곽에 복사한 것처럼 무늬가 따라다녀요	A repeated outline follows the acceleration out of corners
+over	P101	overhang	서폿 없이 허공에 내민 쪽만 무너져 내렸습니다	Only the unsupported cantilever collapses
+bridge	P101	bridge_check	양끝 간격이 벌어질수록 중간이 실타래처럼 풀려 내려와요	The centre of each span droops more as the ends move apart
+top	P101	roof_layers	본체는 멀쩡한데 맨 위 마무리 한 면이 벌집 그대로 보임	Honeycomb shows through just the final face
+support	P101	support_gap	트리 서폿은 잡는 족족 본품이랑 붙어있어서 안 뜯겨요	Every branch sticks too tightly to break off
+step	P102	layer	곡률 있는 데를 손으로 훑어 봤더니 층마다 턱이 걸려요	I can feel each stair on my curved surface
+time	P101	layer_fast	한 장 만드는데 걸리는 총 시간을 확 줄일 방법 찾아요	I want a lower total duration for a whole build
+material	P101	infill_less	모형 한 개 뽑을 때 그램 수만 줄여볼까 합니다	I would like to save a few grams per model
+shift	P101	check_belts	한 지점에서 헤드가 튀더니 이후 모든 층이 엉뚱한 좌표로 이동	The rest of the print moved sideways after a single jump
+join	T08	seam	매번 시작할 때 남는 세로자국을 잘 안 보이게 하려면	How can I hide the vertical line of restart points
+scratch	Gscarring	routing	노즐이 벽 넘어가다 칠 때마다 사선으로 긴 금이 남네요	The nozzle leaves diagonal marks on each crossing
+size	P102	measure	스냅핏을 꽉 맞게 그렸는데 조립하니 헐렁합니다	A snug snap fit came out loose
+thin	Gmissing_parts	thin_wall	슬라이싱만 하면 얇은 다리 하나를 건너 뛰고 경로가 짜여요	The sliced path skips an entire skinny leg
+blob	P101	check_nozzle	표면에 이따금씩 동글동글한 살이 추가로 붙어버려요	Small rounded deposits appear at random
+curl	P102	check_draft	바닥은 초반에 잘 버티다가 양끝이 판과 멀어지기 시작합니다	The ends pull away from the plate after a good start
+heat	Gcool_min_layer_time	cooling	바늘 끝처럼 가늘게 올라가는 마지막 몇 층이 안 굳고 떡져요	The last few needle thin layers turn soft and sticky
+floor	P101	interface	받침대 쉽게 뗐는데 거기만 국수처럼 늘어져서 고민입니다	The support comes off easily but the face above it sags

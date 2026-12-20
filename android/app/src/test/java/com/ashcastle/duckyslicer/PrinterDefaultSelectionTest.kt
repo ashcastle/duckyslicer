@@ -6,6 +6,39 @@ import org.junit.Test
 
 class PrinterDefaultSelectionTest {
     @Test
+    fun selectingBundledProcessFitsOnlyTheHeightsOutsideTheDeviceLimits() {
+        val target = printer().copy(minLayerHeight = 0.12f, maxLayerHeight = 0.24f)
+        val preset = quality("vendor", "Vendor fine", target).copy(
+            layerHeightMm = 0.10f, firstLayerHeightMm = 0.30f,
+        )
+        val selected = SliceOptions().selectPrinter(target).selectQuality(preset)
+        assertSame(preset, selected.quality)
+        assertEquals(0.12f, selected.layerHeight, 0f)
+        assertEquals(0.24f, selected.firstLayerHeight, 0f)
+        val fine = preset.copy(layerHeightMm = 0.15f)
+        val fineOptions = selected.selectQuality(fine)
+        assertEquals(0.15f, fineOptions.layerHeight, 0f)
+        assertEquals(0.24f, fineOptions.firstLayerHeight, 0f)
+        assertEquals(0.30f, fine.firstLayerHeightMm, 0f)
+    }
+
+    @Test
+    fun printerChangePreservesTypedValuesAndUserProfilesForExplicitReview() {
+        val target = printer().copy(minLayerHeight = 0.12f, maxLayerHeight = 0.24f)
+        val preset = quality("vendor", "Vendor fine", target).copy(
+            layerHeightMm = 0.10f, firstLayerHeightMm = 0.30f,
+        )
+        val typed = SliceOptions().selectQuality(preset).copy(layerHeight = 0.11f).selectPrinter(target)
+        assertEquals(0.11f, typed.layerHeight, 0f)
+        assertEquals(0.24f, typed.firstLayerHeight, 0f)
+        val user = typed.selectQuality(preset.copy(builtIn = false))
+        assertEquals(0.10f, user.layerHeight, 0f)
+        assertEquals(0.30f, user.firstLayerHeight, 0f)
+        val invalid = target.copy(minLayerHeight = 0.3f, maxLayerHeight = 0.1f)
+        assertEquals(0.10f, user.selectPrinter(invalid).selectQuality(preset).layerHeight, 0f)
+    }
+
+    @Test
     fun automaticWidthsAreNotReplacedOnConstructionOrProfileSelection() {
         val auto = QualityProfile.STANDARD.copy(
             outerWallLineWidth = 0f, innerWallLineWidth = 0f, topSurfaceLineWidth = 0f,

@@ -11,6 +11,12 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 
+if __package__:
+    from .advisor.verify_package import verify_archive
+else:
+    from advisor.verify_package import verify_archive
+
+
 ANDROID_ARM64_MACHINE = 183
 ELF64_HEADER_SIZE = 64
 ELF64_PROGRAM_HEADER_SIZE = 56
@@ -24,6 +30,7 @@ ALLOWED_NATIVE_LIBRARIES = frozenset(
     {
         "lib/arm64-v8a/libandroidx.graphics.path.so",
         "lib/arm64-v8a/libc++_shared.so",
+        "lib/arm64-v8a/libduck_assist.so",
         "lib/arm64-v8a/libduckyslicer.so",
         "lib/arm64-v8a/libprusaslicer-jni.so",
     }
@@ -50,6 +57,7 @@ REQUIRED_LEGAL_ASSETS = {
         b"DuckySlicer third-party licenses",
         b"Resolved component index",
         b"native:orca-vendored-admesh@",
+        b"native:llama_cpp@",
         b"pkg:cargo/jni@",
         b"pkg:maven/androidx.activity/activity-compose@",
         b"Apache License",
@@ -225,6 +233,10 @@ def verify_apk(apk: Path, *, require_runtime_profiles: bool = False) -> tuple[in
                 f"expected one binary profile catalog, found {sorted(catalog_entries)}"
             )
 
+        try:
+            verify_archive(archive)
+        except ValueError as error:
+            raise VerificationError(str(error)) from error
         inspect_legal_assets(
             {
                 name: archive.read(name)
@@ -273,7 +285,7 @@ def main() -> None:
     print(
         f"Verified {apk}: {library_count} allowlisted ARM64 libraries, "
         f"{load_count} 16 KB-compatible LOAD segments, one binary profile catalog, "
-        f"{profile_summary}and offline privacy and legal materials"
+        f"{profile_summary}the verified print advisor, and offline privacy and legal materials"
     )
 
 

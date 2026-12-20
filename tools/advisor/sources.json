@@ -1,0 +1,868 @@
+{
+  "schema": 1,
+  "repositories": {
+    "hyungjungkim": {
+      "repo": "hyungjungkim/3D-printing-troubleshooting-guide",
+      "commit": "cedd5fba7b53cf71ecf2ba3a83ff70de53dcebba",
+      "credit": "Jingu Kang, Kangmin Ahn and Hyungjung Kim",
+      "license": "CC-BY-4.0",
+      "use": "FDM topic index only. No linked third-party guide text or images.",
+      "files": {
+        "3D-Printer-Troubleshooting-Guide-Markdown.md": {
+          "id": "H",
+          "sha256": "86dcd9500b0f70b5da81ddb3c23a8607087c83cffe6675e0b5057eb264dd8916"
+        },
+        "LICENSE": {
+          "id": "notice",
+          "sha256": "9e5f1b3c610b9c2da5c313bf81d577a7d1acec686bdb0384edefa6df0f90cd94"
+        },
+        "README.md": {
+          "id": "notice",
+          "sha256": "8100a430d2d3b781f1d842adf83f270a77adcea569c2cc85bbb4c23451b55d3e"
+        }
+      }
+    },
+    "dougbrion": {
+      "repo": "dougbrion/3d-printing-guide",
+      "commit": "e99e406845d30e030131b7df905fbddd73c87481",
+      "credit": "Douglas Brion (2019)",
+      "license": "MIT",
+      "use": "Troubleshooting topic index only.",
+      "files": {
+        "LICENSE": {
+          "id": "notice",
+          "sha256": "564bb4e01523b8e47e34196aeee399d5446af02f06752efc8747d554dd2f3fdd"
+        },
+        "troubleshooting-guide.md": {
+          "id": "D",
+          "sha256": "06efa0e272dc1eafe27206005c2ebbaee5c117e42a45a4562913b80741d04f23"
+        }
+      }
+    },
+    "Ghostkeeper": {
+      "repo": "Ghostkeeper/SettingsGuide",
+      "commit": "d7d700427b45743845f0eac8dceec575bee19332",
+      "credit": "Ghostkeeper and contributors",
+      "license": "AGPL-3.0",
+      "use": "Setting identifiers and technical facts only.",
+      "files": {
+        "LICENSE.md": {
+          "id": "notice",
+          "sha256": "27f83ea17e1c805f2767c014952c740719af85c6e9836e4bb587587b8157e78a"
+        },
+        "resources/articles/cooling/cool_fan_enabled.md": {
+          "id": "Gcool_fan_enabled",
+          "sha256": "c247169e8473bd8ed2385e3bba0db55e0fb4baa8063ab9a3df265d181faac3b7"
+        },
+        "resources/articles/cooling/cool_min_layer_time.md": {
+          "id": "Gcool_min_layer_time",
+          "sha256": "39709466f8020ff638f2485bbf9ba0eac41416e9353ed475d85612ec07222104"
+        },
+        "resources/articles/cooling/cool_min_speed.md": {
+          "id": "Gcool_min_speed",
+          "sha256": "a15ba19e9985438fe42f0bdcafc80d38129dec64f1f1d2fa736504d0e176a16d"
+        },
+        "resources/articles/experimental/adaptive_layer_height_enabled.md": {
+          "id": "Gadaptive_layer_height_enabled",
+          "sha256": "98781d638a130829fac59f58c6609dfa18fb46c5fdb31704d5905112d10059ff"
+        },
+        "resources/articles/experimental/bridge_fan_speed.md": {
+          "id": "Gbridge_fan_speed",
+          "sha256": "24d598d53d9ef0459ae8cb9eb0d37fee54310ab62cef6d4b53555c2a327619cb"
+        },
+        "resources/articles/experimental/bridge_settings_enabled.md": {
+          "id": "Gbridge_settings_enabled",
+          "sha256": "d523f3e3374babff55f285a54d9d97e81f3d6cdacbfaf50f07b04395b0ddf463"
+        },
+        "resources/articles/experimental/bridge_skin_speed.md": {
+          "id": "Gbridge_skin_speed",
+          "sha256": "7aed3c57428c0009d899b0e2c3481f0dd616df001f80d5fe3da4e8c185d5e20c"
+        },
+        "resources/articles/experimental/bridge_wall_speed.md": {
+          "id": "Gbridge_wall_speed",
+          "sha256": "1f45d4551cd2a467a054379b9263e7496d0fe9c55ae38f951e762935154b3a9e"
+        },
+        "resources/articles/experimental/draft_shield_enabled.md": {
+          "id": "Gdraft_shield_enabled",
+          "sha256": "e7f997756728e85c298765f4a65ca53fd9a1efd62868e73018a5cf90ef136414"
+        },
+        "resources/articles/experimental/flow_rate_extrusion_offset_factor.md": {
+          "id": "Gflow_rate_extrusion_offset_factor",
+          "sha256": "30e576208aff1b598b9ed5535541f513a3d641643e3760810eaadc602ee2e5c4"
+        },
+        "resources/articles/experimental/wall_overhang_speed_factor.md": {
+          "id": "Gwall_overhang_speed_factor",
+          "sha256": "10c1f75f250ec29307d760827dd36d317e8f64a3088061eb651fece9bb201d33"
+        },
+        "resources/articles/infill/infill_overlap.md": {
+          "id": "Ginfill_overlap",
+          "sha256": "3b92a88e943a55607248a2ecb105e44b82687c082ca5d7affcccf0ad8811b578"
+        },
+        "resources/articles/infill/infill_pattern.md": {
+          "id": "Ginfill_pattern",
+          "sha256": "6dfd0fd86002a988aec536469c90cd74ccc2a1a18bb85d7cc5a8912dd05f43b6"
+        },
+        "resources/articles/infill/infill_sparse_density.md": {
+          "id": "Ginfill_sparse_density",
+          "sha256": "ffaba2a5fc9328103adbe5b4cde5bb27286eec243386fc4c5993d1017bf70311"
+        },
+        "resources/articles/machine_settings/machine_nozzle_size.md": {
+          "id": "Gmachine_nozzle_size",
+          "sha256": "f5aa956b538c42ee1080d52619ad7cba54f5e75587ceb560ee1b9b2c0c4826f2"
+        },
+        "resources/articles/material/material_bed_temperature.md": {
+          "id": "Gmaterial_bed_temperature",
+          "sha256": "18c7d9975e90f36a10964764f01e973e8a17cf57e22b0f0859350eef201d8b8d"
+        },
+        "resources/articles/material/material_flow.md": {
+          "id": "Gmaterial_flow",
+          "sha256": "536032c7f81d63c25814a0a15769c93a01b7ed8e7c1e1ccbe90b15c65fcb5ba8"
+        },
+        "resources/articles/material/material_print_temperature.md": {
+          "id": "Gmaterial_print_temperature",
+          "sha256": "e0252ae6b0a856557e3b6f475dfcf9b540dd83b5b119b373ec94e1950f8e5538"
+        },
+        "resources/articles/meshfix/meshfix_maximum_resolution.md": {
+          "id": "Gmeshfix_maximum_resolution",
+          "sha256": "f951d91fabc75f57168a473676737a1581d4700af3a1c90e5f2555c74a8a75cc"
+        },
+        "resources/articles/platform_adhesion/adhesion_type.md": {
+          "id": "Gadhesion_type",
+          "sha256": "28ebd6b8fe11f484b7129c89d6e6de2c2dc37e33a9e78084364dd311d2170526"
+        },
+        "resources/articles/platform_adhesion/brim_line_count.md": {
+          "id": "Gbrim_line_count",
+          "sha256": "751dff5fa08ca8cbaf8cd1999225bc2ce526f1045d4197121c11e986db4d4bf5"
+        },
+        "resources/articles/platform_adhesion/brim_width.md": {
+          "id": "Gbrim_width",
+          "sha256": "bb87a958261eca054c72f967883a05e3ffef173b011d59437f22e24134c32356"
+        },
+        "resources/articles/resolution/layer_height.md": {
+          "id": "Glayer_height",
+          "sha256": "e0bc221615f557e004b8c3d51530f5d65a984eb47d5d19630a8e43296fd0ea92"
+        },
+        "resources/articles/resolution/layer_height_0.md": {
+          "id": "Glayer_height_0",
+          "sha256": "290527fd11c0cb422a73f95af5f55a11162f269e9bf520140faf14453dc67e34"
+        },
+        "resources/articles/resolution/wall_line_width.md": {
+          "id": "Gwall_line_width",
+          "sha256": "ef2c7d0f2f1dd5ff396d770ede7c6642a78f0a5e9fa6342676a49fb7318bd191"
+        },
+        "resources/articles/resolution/wall_line_width_0.md": {
+          "id": "Gwall_line_width_0",
+          "sha256": "3681a6dfbcf89872a00fda1ff27863b28a8de7386179a845b9a11dbb943f75ca"
+        },
+        "resources/articles/shell/fill_outline_gaps.md": {
+          "id": "Gfill_outline_gaps",
+          "sha256": "5ea7efd19e6432cd8f959954c4f4ac97a4a286e008e7d78806d6bc65cb0a9617"
+        },
+        "resources/articles/shell/hole_xy_offset.md": {
+          "id": "Ghole_xy_offset",
+          "sha256": "b43f445846e16de7845eceea899cdf8b007a151194a143e0099e35d1b2399ac8"
+        },
+        "resources/articles/shell/min_bead_width.md": {
+          "id": "Gmin_bead_width",
+          "sha256": "d4cdae921b7e2d6abebde4ca1c4726d09cbe100f628f23db12d27d502b43c8b0"
+        },
+        "resources/articles/shell/wall_0_inset.md": {
+          "id": "Gwall_0_inset",
+          "sha256": "e2009aac95760f4e5583a23afd544fcc71cbbfa7c1ffc5ee1fc90b0a24f4028c"
+        },
+        "resources/articles/shell/wall_line_count.md": {
+          "id": "Gwall_line_count",
+          "sha256": "896bf82efd34231f101fbe97021a53175dc1d7437a8cf382648554239700d83c"
+        },
+        "resources/articles/shell/wall_min_flow.md": {
+          "id": "Gwall_min_flow",
+          "sha256": "feb33d4f135a671505d6f63c47727a2e119c4202a5867127062d6f02bfbe927c"
+        },
+        "resources/articles/shell/wall_thickness.md": {
+          "id": "Gwall_thickness",
+          "sha256": "f0287319643858f485af817fea8c97ee6d1259e478878ba4f813ba479fd0f24a"
+        },
+        "resources/articles/shell/xy_offset.md": {
+          "id": "Gxy_offset",
+          "sha256": "5eca59c0e4e7a385f2ee823dd9d63ae7b104729e014fc17bb52a8502e10aa301"
+        },
+        "resources/articles/shell/xy_offset_layer_0.md": {
+          "id": "Gxy_offset_layer_0",
+          "sha256": "45960b6190827bc4cd4a722afb9a4fa198977e869d30a755d681b541c90bfd6d"
+        },
+        "resources/articles/shell/z_seam_corner.md": {
+          "id": "Gz_seam_corner",
+          "sha256": "c3cf1609a3739e0fc9512cc755b55615f15452855989a1d03beb0ab7a86160d4"
+        },
+        "resources/articles/shell/z_seam_type.md": {
+          "id": "Gz_seam_type",
+          "sha256": "4e96723878681b520f4cc50690f1559bc41253a6a95f3f495ad1df92431bf6fe"
+        },
+        "resources/articles/shell/z_seam_x.md": {
+          "id": "Gz_seam_x",
+          "sha256": "9e14a07be323833c1ce47c5151db1a66e4aca486514d58266a9a1f72efb65057"
+        },
+        "resources/articles/speed/acceleration_wall_0.md": {
+          "id": "Gacceleration_wall_0",
+          "sha256": "6d0826d24cc270f2fe45e01c6f1988b027cc2d8e893ca2a7838406042661c169"
+        },
+        "resources/articles/speed/speed_layer_0.md": {
+          "id": "Gspeed_layer_0",
+          "sha256": "6495cdc7e8b7b8dfd0cd7588fb69bd227019ddd124355c872510e3ace4d89be0"
+        },
+        "resources/articles/speed/speed_print.md": {
+          "id": "Gspeed_print",
+          "sha256": "c8a601b0db6eae51577e8a440f5711b6e09b6758e19c685fa5b7f91008255d63"
+        },
+        "resources/articles/speed/speed_topbottom.md": {
+          "id": "Gspeed_topbottom",
+          "sha256": "e096e00dab245d19a8cae1f8b63a8a21bccfb8e5dd50eda4de50062f4a270fe7"
+        },
+        "resources/articles/speed/speed_wall_0.md": {
+          "id": "Gspeed_wall_0",
+          "sha256": "6382a416a7c589a5c307e3a9c0df8478c03179b37bc15fe0f48a6c96ffab4be1"
+        },
+        "resources/articles/support/support_angle.md": {
+          "id": "Gsupport_angle",
+          "sha256": "e65b66f14b184106c32e2bc3f773a9219ba8677f618a394a00a4451aec30d22e"
+        },
+        "resources/articles/support/support_bottom_distance.md": {
+          "id": "Gsupport_bottom_distance",
+          "sha256": "69f3d5c1a45aeae5f42ba48a670b7d71ffa8994c6b5e5139e9f3eb8aa2192f28"
+        },
+        "resources/articles/support/support_interface_density.md": {
+          "id": "Gsupport_interface_density",
+          "sha256": "5de44584f82f8afb957a16a72d649bd72727ced9bc4720c0da55ff0a844ec74f"
+        },
+        "resources/articles/support/support_interface_enable.md": {
+          "id": "Gsupport_interface_enable",
+          "sha256": "4cae08d111a5e34994309b3de791744090d79af257439b7ca9b5b618752d2a98"
+        },
+        "resources/articles/support/support_pattern.md": {
+          "id": "Gsupport_pattern",
+          "sha256": "bd974902ae0548036298f683561298d6e6d0731d229d9f90fb5bb53d6c5199da"
+        },
+        "resources/articles/support/support_roof_density.md": {
+          "id": "Gsupport_roof_density",
+          "sha256": "0baafc47003526e2566809cf0c6a7eb16a323adefa4e4b8c12615721ed4ee9fa"
+        },
+        "resources/articles/support/support_roof_enable.md": {
+          "id": "Gsupport_roof_enable",
+          "sha256": "1d7a0dc7fee3708aa63b22c1a49999fe57ac2726979913d37addfb784aa41086"
+        },
+        "resources/articles/support/support_top_distance.md": {
+          "id": "Gsupport_top_distance",
+          "sha256": "6f0efa4f3d47ddfc8070060e8f622c6658dbcc48b9f95f68ff56f21df5083b23"
+        },
+        "resources/articles/support/support_z_distance.md": {
+          "id": "Gsupport_z_distance",
+          "sha256": "1c389e49e6d755b3f50a5547ef5c18a95fab9c16773feb2fe883d9a94ec57ace"
+        },
+        "resources/articles/top_bottom/ironing_enabled.md": {
+          "id": "Gironing_enabled",
+          "sha256": "40f4ccd78924530462684679c6113d6f582646d4a6b8d186a074c7b0e2b38298"
+        },
+        "resources/articles/top_bottom/roofing_layer_count.md": {
+          "id": "Groofing_layer_count",
+          "sha256": "6319a8f37c8fa56bdf48024fe1f17039fb5e7d8eae3dd04903e3fc3dd0597b49"
+        },
+        "resources/articles/top_bottom/top_layers.md": {
+          "id": "Gtop_layers",
+          "sha256": "32fb6a441c800cba5303d824fdf73a9e24bec95e54382d5d7dd43c931469e7b7"
+        },
+        "resources/articles/top_bottom/top_thickness.md": {
+          "id": "Gtop_thickness",
+          "sha256": "65c3d206a3cc1ba941b8344b77c0b5ec68b91d210f34187ebbf8c92906504da3"
+        },
+        "resources/articles/travel/layer_start_x.md": {
+          "id": "Glayer_start_x",
+          "sha256": "6dbcd7bac228c159f9cfc3f4fd86fbc7edb1adf52b57859460883c7f10c4acfb"
+        },
+        "resources/articles/travel/retraction_amount.md": {
+          "id": "Gretraction_amount",
+          "sha256": "1d4d7d28e4d5a3d4c8c4ecc16b5664e3b2b6865c35bbdc923b826255fe9e4f08"
+        },
+        "resources/articles/travel/retraction_combing.md": {
+          "id": "Gretraction_combing",
+          "sha256": "f10e8e5225f37558cbdbaf12404857e639a27436892e41cb4e7a5cd37f204c7e"
+        },
+        "resources/articles/travel/retraction_enable.md": {
+          "id": "Gretraction_enable",
+          "sha256": "03a1bed87283e6d65421dd42ee3faf9f23c08f69a4540811a5f6fa1ede3b092e"
+        },
+        "resources/articles/travel/retraction_extra_prime_amount.md": {
+          "id": "Gretraction_extra_prime_amount",
+          "sha256": "4406dec941f2a07564bd3f33defd29258824f2f3200c9d39459d0654ff0b388f"
+        },
+        "resources/articles/travel/retraction_hop.md": {
+          "id": "Gretraction_hop",
+          "sha256": "e869c2029a95c5b42abbe789ea2c804ddd0f470fff21dd9bd53bd267fa474398"
+        },
+        "resources/articles/travel/retraction_hop_enabled.md": {
+          "id": "Gretraction_hop_enabled",
+          "sha256": "238a55bea0dc089b852d0b861d8ac04bf7d0439b726562f2c70560ea9853c69c"
+        },
+        "resources/articles/travel/retraction_min_travel.md": {
+          "id": "Gretraction_min_travel",
+          "sha256": "58250a2dc881c03aeb41f87941201d1391850a345cfe582775f8c2c0b3471cbe"
+        },
+        "resources/articles/travel/retraction_speed.md": {
+          "id": "Gretraction_speed",
+          "sha256": "20da1b36d0f2bce9f10509095eb2591e84a0f99f38a6e6c53cf613ee30f1467d"
+        },
+        "resources/articles/travel/travel_avoid_other_parts.md": {
+          "id": "Gtravel_avoid_other_parts",
+          "sha256": "3bf8ab80b71fc9f617868898cdca4f19b8a6fbc200cf98c9ce0d3289868c501b"
+        },
+        "resources/articles/troubleshooting/bed_adhesion_problems.md": {
+          "id": "Gbed_adhesion_problems",
+          "sha256": "6bfb6ba23494bd8b0888469c5fe32ebe7f0a1a1673e1ad3931744dd1bf5982f4"
+        },
+        "resources/articles/troubleshooting/blobs.md": {
+          "id": "Gblobs",
+          "sha256": "39ea753b062650bd049210c4214d8adcb24b8af22cda6f6c057441804bca7761"
+        },
+        "resources/articles/troubleshooting/elephants_foot.md": {
+          "id": "Gelephants_foot",
+          "sha256": "c576d9354d557b1e9aa070fe8253a7e876b0cc198132a170847355098d5447ae"
+        },
+        "resources/articles/troubleshooting/layer_shift.md": {
+          "id": "Glayer_shift",
+          "sha256": "6edcf9d2d57a94c469d10943810277648f4276d3c90677c380057b322255c460"
+        },
+        "resources/articles/troubleshooting/layer_splitting.md": {
+          "id": "Glayer_splitting",
+          "sha256": "552d2e178a1d98de688048d09ca834f4e6f0bd2215e88caf2690bff8d591ec21"
+        },
+        "resources/articles/troubleshooting/missing_parts.md": {
+          "id": "Gmissing_parts",
+          "sha256": "f45a23d3ebb7b6125fb1be8fac0481ecc866ea2edab400e9b7b5e2759b0f5b54"
+        },
+        "resources/articles/troubleshooting/overextrusion.md": {
+          "id": "Goverextrusion",
+          "sha256": "fecfc63eb03cf6f4b478aab6b5855d1b7de6b0ae018e332fd12359e43b34c754"
+        },
+        "resources/articles/troubleshooting/pillowing.md": {
+          "id": "Gpillowing",
+          "sha256": "569f946b251aa5b9d6a044b9735ea5cec3f629fe0532b7a5eae18fe9818470af"
+        },
+        "resources/articles/troubleshooting/ringing.md": {
+          "id": "Gringing",
+          "sha256": "1c27e7fd97fa78fbdf942185c1f331524e5c143ea61f91db9bad37e17803d10a"
+        },
+        "resources/articles/troubleshooting/sagging.md": {
+          "id": "Gsagging",
+          "sha256": "8e8d101c5dbb79e1d50de0bbb5744f6de21102bd8b435242fefd38236ecb4ea1"
+        },
+        "resources/articles/troubleshooting/scarring.md": {
+          "id": "Gscarring",
+          "sha256": "476385f8601ec90861f11311fcbc8d39f8bb3afb40c5e26211486eba44280e4d"
+        },
+        "resources/articles/troubleshooting/seam.md": {
+          "id": "Gseam",
+          "sha256": "a48f079f38c49fd95e5e8844ce371bd5b669028101478b7a16da21f0515804a8"
+        },
+        "resources/articles/troubleshooting/stringing.md": {
+          "id": "Gstringing",
+          "sha256": "4a661e9cb2eb39fbf18a7b1a5d83a63a27789a831bbcfce49ffbed1983e0c743"
+        },
+        "resources/articles/troubleshooting/topography.md": {
+          "id": "Gtopography",
+          "sha256": "0a1fa59bf85690115fcdff01c857831f76262a13bf5ceab02efe3ad396f89b2a"
+        },
+        "resources/articles/troubleshooting/underextrusion.md": {
+          "id": "Gunderextrusion",
+          "sha256": "e4c6d22a4dfbff71cafd83db0225965ff1a633b187d6508061c8145270ab9fb3"
+        },
+        "resources/articles/troubleshooting/unfinished_print.md": {
+          "id": "Gunfinished_print",
+          "sha256": "efbeaec0dc6e32dec8854b3af27f74dd146c98e7441c2dd8d636eec32fff13c1"
+        },
+        "resources/articles/troubleshooting/warping.md": {
+          "id": "Gwarping",
+          "sha256": "378129697dd7b8a98b3b998e10f031474543b9d955f8a5ee6cd91e7a714e5ee2"
+        }
+      }
+    },
+    "Klipper3d": {
+      "repo": "Klipper3d/klipper",
+      "commit": "9ef7a5b018ce7e5c35ea1a5f25ffe332d9bf9247",
+      "credit": "Klipper contributors",
+      "license": "GPL-3.0",
+      "use": "Mechanical checks and technical terminology only.",
+      "files": {
+        "COPYING": {
+          "id": "notice",
+          "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+        },
+        "docs/Bed_Level.md": {
+          "id": "KBed_Level",
+          "sha256": "58df31fb6b5f0251f501e4d9db79393e1adaceed6a40bb9a09505ddb15b09f51"
+        },
+        "docs/Bed_Mesh.md": {
+          "id": "KBed_Mesh",
+          "sha256": "56e75da0c5afd7653d63fca0bbf46be919e8d3d6247bb93f9378a7268a7e080f"
+        },
+        "docs/Measuring_Resonances.md": {
+          "id": "KMeasuring_Resonances",
+          "sha256": "260a7d950fc1724cba8259bda9ce5f385023b85c53671020747f6006c9fa12c2"
+        },
+        "docs/Pressure_Advance.md": {
+          "id": "KPressure_Advance",
+          "sha256": "af24ed8ba67419f34d4997ba65dba5e4e64329f84cf25e26252f9deb7317a855"
+        },
+        "docs/Probe_Calibrate.md": {
+          "id": "KProbe_Calibrate",
+          "sha256": "c8a52e8f2281c44cfe6bd072216b501333ec26e81a5801fdaac246ebe66b8e3a"
+        },
+        "docs/Resonance_Compensation.md": {
+          "id": "KResonance_Compensation",
+          "sha256": "db0061a78c4cceca2d9428c5f807b6e0b288e9b2ec2e7927091c57839eb34232"
+        },
+        "docs/Rotation_Distance.md": {
+          "id": "KRotation_Distance",
+          "sha256": "49242111fd182d883a9d8b18d956bf5d4f69ff21916e013daba65c76e1ba5912"
+        },
+        "docs/Skew_Correction.md": {
+          "id": "KSkew_Correction",
+          "sha256": "217b8675c97c0bba14847bd2fa371daa5f7005c6c7abd43b7c7e2396df536aaf"
+        }
+      }
+    },
+    "VoronDesign": {
+      "repo": "VoronDesign/Voron-Documentation",
+      "commit": "065f360e667d981c509c36776678d82a9524d1a5",
+      "credit": "Voron Design contributors",
+      "license": "GPL-3.0",
+      "use": "Technical concepts only.",
+      "files": {
+        "LICENSE": {
+          "id": "notice",
+          "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+        },
+        "community/troubleshooting/shiftingtech/rotation_distance.md": {
+          "id": "Vrotation_distance",
+          "sha256": "24a68e5fbe2b7e37965c39e15e25898d0ace49d2564faf487bde401bfbd85447"
+        },
+        "tuning/filament_tuning.md": {
+          "id": "Vfilament_tuning",
+          "sha256": "adc900417c54eea180cef3d4a142801389806041f361edde19720f7d5c740c05"
+        },
+        "tuning/secondary_printer_tuning.md": {
+          "id": "Vsecondary_printer_tuning",
+          "sha256": "a83a76445a4bdee8f88066c38a426426a011180c5d647750526025e9cbb3c1e0"
+        }
+      }
+    },
+    "MarlinFirmware": {
+      "repo": "MarlinFirmware/MarlinDocumentation",
+      "commit": "9f046e4c2e39f169a5814a201bf3df4ee052b5a1",
+      "credit": "Marlin Documentation contributors",
+      "license": "GPL-3.0",
+      "use": "Technical concepts only.",
+      "files": {
+        "LICENSE": {
+          "id": "notice",
+          "sha256": "a187395428b34e87a0279ba67f1dba3c929eec303bea0d2200a2effd55787829"
+        },
+        "docs/features/bed_tramming.md": {
+          "id": "Mbed_tramming",
+          "sha256": "f6bc6b264ad625eae3b9d07d775899afb5827c35764d01b743c60e0dbb4f5436"
+        },
+        "docs/features/input_shaping.md": {
+          "id": "Minput_shaping",
+          "sha256": "5e03a29a382f44f2a2673b3da654ab6f752f4cb80072a024434f296902ea2c92"
+        },
+        "docs/features/lin_advance.md": {
+          "id": "Mlin_advance",
+          "sha256": "af4cbb158ef16cd14d39a66cf3cbe9d38b5ecc29489a8a77f299905c6cb1592f"
+        }
+      }
+    },
+    "Tinman-FP": {
+      "repo": "Tinman-FP/tinmans-tuning-guide",
+      "commit": "018857a8247e389369780cd74ad6ff78fd54c0dc",
+      "credit": "William Tinney (2026), with assistance from OpenAI Codex and Anthropic Claude, see CREDITS.md",
+      "license": "CC-BY-4.0",
+      "use": "X = selected matrix symptoms, with labels and variations added. T = technical facts and worked examples restated independently.",
+      "files": {
+        "CREDITS.md": {
+          "id": "notice",
+          "sha256": "9daa67f89a6646bfe99ddf1b96fe31777e3b796bfe1cbcc2fed87804b3356e64"
+        },
+        "LICENSE": {
+          "id": "notice",
+          "sha256": "53db5c5d4fae64f0d88a194be17d90343b044c3094568b2732658283a6c42cb2"
+        },
+        "guide/01-foundations.md": {
+          "id": "T01",
+          "sha256": "f384a25a2b3682a1896c72487e5da6723734b3a43798a2baf72fbd045a78ec00"
+        },
+        "guide/02-conditioning-and-temperature.md": {
+          "id": "T02",
+          "sha256": "5a93d5d5b693f7b8a4a61f91ec80801dae3f22e1d4ee744d739d9156d442bf7b"
+        },
+        "guide/03-volumetric-flow.md": {
+          "id": "T03",
+          "sha256": "59eea354b2c4c66cefdce0e344011fc6f6c8c41f7bba8e33701e30a195b35c8f"
+        },
+        "guide/04-pressure-advance.md": {
+          "id": "T04",
+          "sha256": "780e3324b8ba2188981251459de3e2b460880a9054ad9e7e0a5a973cd6db3282"
+        },
+        "guide/05-flow-ratio.md": {
+          "id": "T05",
+          "sha256": "60f59a0882f6f68923480eb1cdf30db9fe8ce3f560533f3fa88da4c4ff37252f"
+        },
+        "guide/06-cooling-and-retraction.md": {
+          "id": "T06",
+          "sha256": "eb5f11a26bf8b0793b196e03070b4b7c47fd0ec3b5a53a763d3a6c3730cf8233"
+        },
+        "guide/07-dimensional-accuracy.md": {
+          "id": "T07",
+          "sha256": "7fbb63f319bed8f554c23613238be172a3d5eea8ff53d77768a7eac34dade703"
+        },
+        "guide/08-seams-and-surfaces.md": {
+          "id": "T08",
+          "sha256": "8c397d50b4e5ade6b0a0d0b4b4634c35b8d162621f08197358c4f15627b796e4"
+        },
+        "guide/09-validation.md": {
+          "id": "T09",
+          "sha256": "977068f20a1f32e89909a419491bc86252e264e64cd8817739fb8ec09147b664"
+        },
+        "guide/10-material-families.md": {
+          "id": "T10",
+          "sha256": "e7842be82786e531d671f09a723814b5f5d5c40bcca00e0a84c494f686c37f60"
+        },
+        "guide/12-quality-tab.md": {
+          "id": "T12",
+          "sha256": "2cad9e81cb2cc9acf49a36ab2f3ac3cf52edf895f769d928674128e85c092b87"
+        },
+        "guide/13-strength-tab.md": {
+          "id": "T13",
+          "sha256": "496a8e03bf243d80edccf5697d0fc289706f068548349513c0b95f8b51e1b3c5"
+        },
+        "guide/14-speed-tab.md": {
+          "id": "T14",
+          "sha256": "6cda8329f0df13532300599cc04193e4758c689099a2d91d4be55dbc9608c588"
+        },
+        "guide/15-support-tab.md": {
+          "id": "T15",
+          "sha256": "d4dc18bf7a4f58b19de45d54ce9a82eff9e2e8abd8079bd16ddc65d6090c5f00"
+        },
+        "guide/16-multimaterial-tab.md": {
+          "id": "T16",
+          "sha256": "7eece4a741ac3bf24471d64d38a152d58e51e8f35d3a6822f7825a1be6d2f165"
+        },
+        "guide/17-others-tab.md": {
+          "id": "T17",
+          "sha256": "59545afee9357d5334fa2813eddba0993d561148c3e7c481bdc34fa0292ff0a8"
+        },
+        "guide/18-tinmanx1-fiber-and-strength-tools.md": {
+          "id": "T18",
+          "sha256": "4d3a0d1da02853244890b0ecd7602175c6b0f116559a1fa423c139a195497d3d"
+        },
+        "guide/19-motion-diagnostics.md": {
+          "id": "T19",
+          "sha256": "cd9e3f42994100c65df22101db75d9c9a1dd6d311dd5661960f96ab08dc75c1c"
+        },
+        "guide/20-profile-integrity-and-experimental-resets.md": {
+          "id": "T20",
+          "sha256": "6e7cd82af7b1110515e43bd3b7d9affe6d2ea9dc8f9f7a910483c3e5f2a3994b"
+        },
+        "guide/21-slicer-upgrades-and-calibration-changes.md": {
+          "id": "T21",
+          "sha256": "1380ebe139256e94edf6181e6c1d1b5a5dec506628a8d4ce07394ddc88495492"
+        },
+        "guide/22-filament-and-printer-settings.md": {
+          "id": "T22",
+          "sha256": "aa659b57960b33004a1a11c982c870eeb815e172ff939f57cf057f9f2044a95c"
+        },
+        "guide/24-benchy-inspection-and-measurement.md": {
+          "id": "T24",
+          "sha256": "e05996dbcd0a4702e90bae41131ebf2e209b8c128fc52cfc603804dbbba7681a"
+        },
+        "guide/25-running-tinman-calibrations.md": {
+          "id": "T25",
+          "sha256": "8c1ea137eeab866482e44cd1a5f6e635f7a2bde45cfc4f947394de56c7b17448"
+        },
+        "guide/26-worked-examples.md": {
+          "id": "T26",
+          "sha256": "45fa39b68f96bc2a0e05a3bfeb37f0fa4b8504b55c3b8603978dffcb23ab1f56"
+        },
+        "guide/27-prusaslicer.md": {
+          "id": "T27",
+          "sha256": "5a7e02d395d5f7c73dc5a2364cb121b5dc10bd991b6d937124e3d34311ae1d18"
+        },
+        "guide/diagnostic-matrix.md": {
+          "id": "X",
+          "sha256": "ff42003f9d33b2bb51e353c8482a2d8777d39f0b545ad3d812162a4a81ffa9f1"
+        }
+      }
+    },
+    "Ultimaker": {
+      "repo": "Ultimaker/Cura",
+      "commit": "8169ee22b0a4a6d7b9c740586c6d35ada726cca4",
+      "credit": "UltiMaker Cura contributors",
+      "license": "LGPL-3.0",
+      "use": "Short setting names only.",
+      "files": {
+        "LICENSE": {
+          "id": "notice",
+          "sha256": "f361bfaa2b63576ba829b3fb608f3f8baf5c25df51ebaba8c3554a7f3108e87d"
+        },
+        "resources/i18n/ko_KR/fdmprinter.def.json.po": {
+          "id": "C",
+          "sha256": "c10b36ff00db13c2a0c2cc37811e9d7d0facfcadf018dc2b8735d6f40e04a9b0"
+        }
+      }
+    },
+    "bambulab": {
+      "repo": "bambulab/BambuStudio",
+      "commit": "e80c5de18619d4a242c687fe2684c53fe4501ed9",
+      "credit": "Bambu Studio contributors",
+      "license": "AGPL-3.0",
+      "use": "Short setting names only.",
+      "files": {
+        "LICENSE": {
+          "id": "notice",
+          "sha256": "57c8ff33c9c0cfc3ef00e650a1cc910d7ee479a8bc509f6c9209a7c2a11399d6"
+        },
+        "bbl/i18n/ko/BambuStudio_ko.po": {
+          "id": "B",
+          "sha256": "3734ffc7db3817672c62f20ae1275ba75481fabf7739501752de5a842d1d7315"
+        }
+      }
+    },
+    "joanna-": {
+      "repo": "joanna-/3D-Printing-Data",
+      "commit": "6d32ac07198614a63e7db183fe00171c7cca9c07",
+      "credit": "T. Szydlo, J. Sendorek, M. Windak and R. Brzoza-Woch. Dataset for Anomalies Detection in 3D Printing (2021). https://doi.org/10.1007/978-3-030-77970-2_50",
+      "license": "CC-BY-4.0",
+      "use": "Descriptions of the MonkeyFab Spire experimental fault scenarios. Original symptom expressions and contrasts only. No images, models, or sensor streams.",
+      "files": {
+        "README.md": {
+          "id": "J",
+          "sha256": "ad1b543ee0ff559f64931fc230930fcebbcd8fe50591f89f9cfabe9ced5674e4"
+        },
+        "LICENSE": {
+          "id": "notice",
+          "sha256": "7e7170e3cebf88a9f60c7b8421418323c09304da1af4d5e90f4da1dc1c8a2661"
+        }
+      }
+    }
+  },
+  "articles": {
+    "P11": {
+      "title": "Investigation on Bridging Defects in 3D-Printed Polylactic Acid Beams Using Fused Filament Fabrication",
+      "doi": "https://doi.org/10.3390/polym18020261",
+      "publication_year": 2026,
+      "authors": [
+        "Hao He",
+        "Zhi Hong Zhu",
+        "Y.X. Zhang",
+        "Richard (Chunhui) Yang"
+      ],
+      "license": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    "P17": {
+      "title": "Accuracy and Part Quality in Fused Filament Fabrication: A Critical Review and Evidence Map",
+      "doi": "https://doi.org/10.1002/pen.71060",
+      "publication_year": 2026,
+      "authors": [
+        "Grigorios Kostopoulos",
+        "George Dimitrakopoulos",
+        "Stelios K. Georgantzinos"
+      ],
+      "license": "http://creativecommons.org/licenses/by/4.0/"
+    },
+    "P20": {
+      "title": "Effects of key process parameters on tensile properties and interlayer bonding behavior of 3D printed PLA using fused filament fabrication",
+      "doi": "https://doi.org/10.1007/s40964-024-00704-y",
+      "publication_year": 2024,
+      "authors": [
+        "Tusharbhai Gajjar",
+        "Richard Yang",
+        "Lin Ye",
+        "Y.X. Zhang"
+      ],
+      "license": "https://creativecommons.org/licenses/by/4.0"
+    },
+    "P22": {
+      "title": "Wave-inspired path-planning strategy for support-free horizontal overhangs in FDM",
+      "doi": "https://doi.org/10.1016/j.addlet.2026.100392",
+      "publication_year": 2026,
+      "authors": [
+        "Janis Andersons",
+        "Salomé Sanchez",
+        "Tom Vaneker"
+      ],
+      "license": "http://creativecommons.org/licenses/by/4.0/"
+    },
+    "P39": {
+      "title": "Thermal Deformations of Thermoplast during 3D Printing: Warping in the Case of ABS",
+      "doi": "https://doi.org/10.3390/ma14227070",
+      "publication_year": 2021,
+      "authors": [
+        "Jakub Ramian",
+        "Jan Ramian",
+        "Daniel Dziob"
+      ],
+      "license": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    "P4": {
+      "title": "Establishing a Framework for Fused Filament Fabrication Process Optimization: A Case Study with PLA Filaments",
+      "doi": "https://doi.org/10.3390/polym15081945",
+      "publication_year": 2023,
+      "authors": [
+        "Jack Grubbs",
+        "Bryer C. Sousa",
+        "Danielle L. Cote"
+      ],
+      "license": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    "P43": {
+      "title": "Effects of Process Parameters on Tensile Properties of 3D-Printed PLA Parts Fabricated with the FDM Method",
+      "doi": "https://doi.org/10.3390/polym17141934",
+      "publication_year": 2025,
+      "authors": [
+        "Seçil Ekşi",
+        "Çetin Karakaya"
+      ],
+      "license": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    "P47": {
+      "title": "Comparative Analysis of Dimensional Accuracy in PLA-Based 3D Printing: Effects of Key Printing Parameters and Related Variables",
+      "doi": "https://doi.org/10.3390/polym17121698",
+      "publication_year": 2025,
+      "authors": [
+        "Yifan Li",
+        "Amin Molazem",
+        "Hong-I Kuo",
+        "Vincent Ahmadi",
+        "Venkatram Prasad Shastri"
+      ],
+      "license": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    "P53": {
+      "title": "The Effects of Combined Infill Patterns on Mechanical Properties in FDM Process",
+      "doi": "https://doi.org/10.3390/polym12122792",
+      "publication_year": 2020,
+      "authors": [
+        "Mohammadreza Lalegani Dezaki",
+        "Mohd Khairol Anuar Mohd Ariffin"
+      ],
+      "license": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    "P55": {
+      "title": "An Experimental Study on the Impact of Layer Height and Annealing Parameters on the Tensile Strength and Dimensional Accuracy of FDM 3D Printed Parts",
+      "doi": "https://doi.org/10.3390/ma16134574",
+      "publication_year": 2023,
+      "authors": [
+        "Jelena R. Stojković",
+        "Rajko Turudija",
+        "Nikola Vitković",
+        "Filip Górski",
+        "Ancuța Păcurar",
+        "Alin Pleşa",
+        "Alexandru Ianoși-Andreeva-Dimitrova",
+        "Răzvan Păcurar"
+      ],
+      "license": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    "P57": {
+      "title": "Surface Roughness Quality and Dimensional Accuracy—A Comprehensive Analysis of 100% Infill Printed Parts Fabricated by a Personal/Desktop Cost-Effective FDM 3D Printer",
+      "doi": "https://doi.org/10.4236/msa.2018.91002",
+      "publication_year": 2018,
+      "authors": [
+        "Mohammad S. Alsoufi",
+        "Abdulrhman E. Elsayed"
+      ],
+      "license": "http://creativecommons.org/licenses/by/4.0/"
+    },
+    "P58": {
+      "title": "Using Laser Profilometry to Investigation FDM Printing Parameters for Outer-Perimeter Analysis and Surface Quality Improvement",
+      "doi": "https://doi.org/10.3390/app14209405",
+      "publication_year": 2024,
+      "authors": [
+        "Olha Kalman",
+        "Jozef Husár",
+        "Peter Lazorík"
+      ],
+      "license": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    "P64": {
+      "title": "Material-Dependent Effect of Common Printing Parameters on Residual Stress and Warpage Deformation in 3D Printing: A Comprehensive Finite Element Analysis Study",
+      "doi": "https://doi.org/10.3390/polym15132893",
+      "publication_year": 2023,
+      "authors": [
+        "Hussein Alzyod",
+        "Péter Ficzere"
+      ],
+      "license": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    "P8": {
+      "title": "Effects of Environmental Temperature and Humidity on the Geometry and Strength of Polycarbonate Specimens Prepared by Fused Filament Fabrication",
+      "doi": "https://doi.org/10.3390/ma13194414",
+      "publication_year": 2020,
+      "authors": [
+        "Lichen Fang",
+        "Yishu Yan",
+        "Ojaswi Agarwal",
+        "Shengyu Yao",
+        "Jonathan E. Seppala",
+        "Sung Hoon Kang"
+      ],
+      "license": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    "P87": {
+      "title": "Influence of 3D Microstructure Pattern and Infill Density on the Mechanical and Thermal Properties of PET-G Filaments",
+      "doi": "https://doi.org/10.3390/polym15102268",
+      "publication_year": 2023,
+      "authors": [
+        "Lucas Emanoel Mateus Pereira Lopes",
+        "Daniel Costa Reis",
+        "Adilson de Paula",
+        "Manuela Guedes de Almeida"
+      ],
+      "license": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    "P101": {
+      "title": "An Overview of Material Extrusion Troubleshooting",
+      "doi": "https://doi.org/10.3390/app10144776",
+      "publication_year": 2020,
+      "authors": [
+        "Giselle Hsiang Loh",
+        "Eujin Pei",
+        "Joamin Gonzalez-Gutierrez",
+        "Mario Monzón"
+      ],
+      "license": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    "P102": {
+      "title": "Understanding and Resolving 3D Printing Challenges: A Systematic Literature Review",
+      "doi": "https://doi.org/10.3390/pr13061772",
+      "publication_year": 2025,
+      "authors": [
+        "Seulhee Kwon",
+        "Dongwook Hwang"
+      ],
+      "license": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    "P103": {
+      "title": "Generalisable 3D printing error detection and correction via multi-head neural networks",
+      "doi": "https://doi.org/10.1038/s41467-022-31985-y",
+      "publication_year": 2022,
+      "authors": [
+        "Douglas A. J. Brion",
+        "Sebastian W. Pattinson"
+      ],
+      "license": "https://creativecommons.org/licenses/by/4.0"
+    }
+  },
+  "project_terms": {
+    "path": "localization/i18n/ko/OrcaSlicer_ko.po",
+    "sha256": "b12441b1e6adcf27ba742ab6316e27bba9941f5d3d0189f021474d17661098d8",
+    "credit": "OrcaSlicer contributors (AGPL-3.0). Short setting names only."
+  }
+}

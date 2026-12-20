@@ -14,6 +14,8 @@ internal object NativeEngine {
 
     external fun inspectStlPayload(path: String): FloatArray?
 
+    external fun checkMesh(path: String, destination: String, triangles: Int): String
+
     external fun transformStl(inputPath: String, outputPath: String, transformJson: String): String
 
     external fun transformStlGroup(requestJson: String): String
@@ -21,6 +23,10 @@ internal object NativeEngine {
     external fun layOnFace(requestJson: String): String
 
     external fun selectConnectedFacets(requestJson: String): String
+
+    external fun previewLayerActivity(path: String): IntArray?
+
+    external fun previewLayerMoves(path: String, layer: Int, from: Int): IntArray?
 
     external fun previewGcodeRangeInto(
         path: String,
@@ -53,6 +59,8 @@ internal fun inspectModel(path: String): ModelInfo = ModelInfo.fromNative(
 )
 
 internal fun loadGcodePreview(path: String, startLayer: Int, endLayer: Int): GcodeLayerPreview {
+    val read = PreviewOverviewCache.begin(path, startLayer, endLayer)
+    read.cached?.let { return it }
     val payload = NativePreviewBufferPool.acquire()
     return try {
         val usedFloats = NativeEngine.previewGcodeRangeInto(
@@ -61,7 +69,13 @@ internal fun loadGcodePreview(path: String, startLayer: Int, endLayer: Int): Gco
             endLayer = endLayer,
             output = payload.buffer,
         )
-        GcodeLayerPreview.fromTrustedNative(payload.buffer, usedFloats)
+        val preview = GcodeLayerPreview.fromTrustedNative(
+            payload.buffer, usedFloats, allowSequentialOrder = true,
+        )
+        val activity = if (read.navigation == null && preview.isWholePrint) {
+            LayerActivity.decode(NativeEngine.previewLayerActivity(path), preview.layerCount)
+        } else null
+        PreviewOverviewCache.finish(read, path, preview, activity)
     } finally {
         NativePreviewBufferPool.release(payload)
     }
@@ -96,6 +110,7 @@ internal object NativePreviewBufferPool {
     }
 
     fun trimForMemoryPressure() {
+        PreviewOverviewCache.clear()
         synchronized(available) {
             generation += 1L
             available.clear()

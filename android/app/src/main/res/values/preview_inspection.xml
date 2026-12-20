@@ -1,0 +1,20 @@
+<resources>
+    <string name="preview_inspection_jump">Go to layer</string>
+    <string name="preview_inspection_one">1 layer</string>
+    <string name="preview_inspection_through">Layers 1–%1$d</string>
+    <string name="preview_inspection_height">Z %1$.3f mm</string>
+    <string name="preview_inspection_z_label">Print Z (mm)</string>
+    <string name="preview_inspection_number">Layer</string>
+    <string name="preview_inspection_z_range">Nearest Z · %1$.3f–%2$.3f mm</string>
+    <string name="preview_inspection_numbers">Layer 1–%1$d</string>
+    <string name="preview_inspection_exact">Layer %1$d · Z %2$.3f mm</string>
+    <string name="preview_inspection_invalid">Enter a value in the range shown.</string>
+    <string name="preview_inspection_previous_layers">Include layers below</string>
+    <string name="preview_inspection_middle">Middle</string>
+    <string name="preview_inspection_last">Last</string>
+    <string name="preview_inspection_samples">Inspect a feature</string>
+    <string name="preview_inspection_sample_number">Layer %1$d</string>
+    <string name="preview_inspection_show">Show</string>
+    <string name="preview_inspection_sequence">%1$d layers by object</string>
+    <string name="preview_inspection_object_order">Layers follow print order. Each object can use the same Z heights, so choose a layer by number.</string>
+</resources>

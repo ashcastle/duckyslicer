@@ -154,7 +154,11 @@ internal object ForegroundSliceStore {
         put("requestId", record.requestId)
         put("phase", record.phase.name)
         record.plateId?.let { put("plateId", it) }
-        record.outcome?.let { outcome ->
+        record.outcome?.let { writeOutcome(this, it) }
+    }.toString()
+
+    internal fun writeOutcome(value: JSONObject, outcome: SliceOutcome) {
+        with(value) {
             put("outputPath", outcome.output.canonicalPath)
             put("layers", outcome.layers)
             put("estimatedSeconds", outcome.estimatedSeconds.toDouble())
@@ -166,7 +170,42 @@ internal object ForegroundSliceStore {
                 put("topCorrection", JSONArray().put(it.layerIndex).put(it.maxDropMicrons).put(it.strokes))
             }
         }
-    }.toString()
+    }
+
+    internal fun readOutcome(context: Context, value: JSONObject, version: Int = RECORD_VERSION): SliceOutcome =
+        SliceOutcome(
+            output = File(value.getString("outputPath")),
+            layers = value.getInt("layers"),
+            estimatedSeconds = value.getDouble("estimatedSeconds").toFloat(),
+            filamentMm = value.getDouble("filamentMm").toFloat(),
+            filamentGrams = value.getDouble("filamentGrams").toFloat(),
+            suggestedName = if (version >= 3) {
+                safeGcodeFileName(value.getString("suggestedName"))
+            } else {
+                "model.gcode"
+            },
+            warnings = if (version >= 4) {
+                val warningCodes = requireNotNull(value.optJSONArray("warningCodes")) {
+                    "Slice warnings are unavailable"
+                }
+                require(warningCodes.length() <= MAX_SLICE_WARNING_CODES) {
+                    "Too many slice warnings"
+                }
+                parseSliceWarningCodes(
+                    List(warningCodes.length(), warningCodes::getString),
+                )
+            } else {
+                emptySet()
+            },
+            topCorrection = value.optJSONArray("topCorrection")?.let {
+                TopCorrection(it.getInt(0), it.getInt(1), it.getInt(2))
+            },
+        ).also {
+            require(it.isRestorableFrom(context.filesDir)) {
+                "Foreground slice result is unavailable"
+            }
+        }
+
 
     private fun decode(context: Context, text: String): ForegroundSliceRecord {
         val value = JSONObject(text)
@@ -183,38 +222,7 @@ internal object ForegroundSliceStore {
         }
         val phase = ForegroundSlicePhase.valueOf(value.getString("phase"))
         val outcome = if (phase == ForegroundSlicePhase.COMPLETED) {
-            SliceOutcome(
-                output = File(value.getString("outputPath")),
-                layers = value.getInt("layers"),
-                estimatedSeconds = value.getDouble("estimatedSeconds").toFloat(),
-                filamentMm = value.getDouble("filamentMm").toFloat(),
-                filamentGrams = value.getDouble("filamentGrams").toFloat(),
-                suggestedName = if (version >= 3) {
-                    safeGcodeFileName(value.getString("suggestedName"))
-                } else {
-                    "model.gcode"
-                },
-                warnings = if (version >= 4) {
-                    val warningCodes = requireNotNull(value.optJSONArray("warningCodes")) {
-                        "Slice warnings are unavailable"
-                    }
-                    require(warningCodes.length() <= MAX_SLICE_WARNING_CODES) {
-                        "Too many slice warnings"
-                    }
-                    parseSliceWarningCodes(
-                        List(warningCodes.length(), warningCodes::getString),
-                    )
-                } else {
-                    emptySet()
-                },
-                topCorrection = value.optJSONArray("topCorrection")?.let {
-                    TopCorrection(it.getInt(0), it.getInt(1), it.getInt(2))
-                },
-            ).also {
-                require(it.isRestorableFrom(context.filesDir)) {
-                    "Foreground slice result is unavailable"
-                }
-            }
+            readOutcome(context, value, version)
         } else {
             null
         }

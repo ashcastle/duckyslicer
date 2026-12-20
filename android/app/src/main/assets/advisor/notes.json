@@ -1,0 +1,163 @@
+{
+  "bed": {
+    "ko": "첫 층을 판 전체에서 비교하면 특정 위치의 문제인지 구분할 수 있습니다. 떨어진 시점에 노즐이 부딪쳤는지도 확인하세요.",
+    "en": "A first-layer check across the bed helps isolate local problems. Check whether a collision dislodged the part.",
+    "title": "Tinmans Tuning Guide",
+    "url": "https://github.com/Tinman-FP/tinmans-tuning-guide/blob/018857a8247e389369780cd74ad6ff78fd54c0dc/guide/01-foundations.md",
+    "example": ""
+  },
+  "string": {
+    "ko": "이 실험에선 리트랙션을 더 길게 했을 때 가는 실이 늘었습니다. 거리를 한 방향으로 계속 늘리기보다 작은 시험편으로 양쪽을 비교하세요.",
+    "en": "Longer retraction left more hairs in this run. Compare shorter and longer distances on a small test.",
+    "title": "Tinmans Tuning Guide",
+    "url": "https://github.com/Tinman-FP/tinmans-tuning-guide/blob/018857a8247e389369780cd74ad6ff78fd54c0dc/guide/26-worked-examples.md#L133",
+    "example": "Creality K2 Plus · PCTG"
+  },
+  "foot": {
+    "ko": "여러 층에 걸쳐 바닥 폭이 넓어진 사례입니다. 보정 전에 첫 층만 튀어나왔는지 몇 층까지 이어지는지 확인하세요.",
+    "en": "The base flared over multiple layers. Measure how many layers are affected before adjusting compensation.",
+    "title": "Tinmans Tuning Guide",
+    "url": "https://github.com/Tinman-FP/tinmans-tuning-guide/blob/018857a8247e389369780cd74ad6ff78fd54c0dc/guide/26-worked-examples.md#L80",
+    "example": "Creality K2 Plus · PCTG"
+  },
+  "weak": {
+    "ko": "이 실험에서는 이송 속도와 노즐 온도가 층간 접합에 영향을 줬습니다. 벽 두께를 바꿔도 층이 갈라지면 접합 상태를 따로 확인하세요.",
+    "en": "In this experiment, feed rate and nozzle temperature affected interlayer bonding. Check bonding if a thicker shell still splits.",
+    "title": "Effects of key process parameters on tensile properties and interlayer bonding behavior of 3D printed PLA using fused filament fabrication",
+    "url": "https://doi.org/10.1007/s40964-024-00704-y",
+    "example": ""
+  },
+  "ghost": {
+    "ko": "진동이 남는 축과 속도 구간을 구분하면 원인을 좁힐 수 있습니다. 펌웨어 보정은 프린터별 절차를 따르세요.",
+    "en": "Identify the affected axis and speed range. Follow the printer’s own procedure for firmware calibration.",
+    "title": "Klipper Documentation",
+    "url": "https://github.com/Klipper3d/klipper/blob/9ef7a5b018ce7e5c35ea1a5f25ffe332d9bf9247/docs/Resonance_Compensation.md",
+    "example": ""
+  },
+  "over": {
+    "ko": "이 기록에서는 완만한 시험 날개만 통과했고 가파른 날개는 실패했습니다. 실제 부품과 비슷한 경사로 확인하세요.",
+    "en": "The shallower test fins passed while a steeper one failed. Check an angle representative of your part.",
+    "title": "Tinmans Tuning Guide",
+    "url": "https://github.com/Tinman-FP/tinmans-tuning-guide/blob/018857a8247e389369780cd74ad6ff78fd54c0dc/guide/26-worked-examples.md#L439",
+    "example": "Snapmaker U1 · ABS"
+  },
+  "bridge": {
+    "ko": "팬과 유량을 각각 조정한 뒤 속도를 바꿨을 때 40mm 구간의 처짐이 절반으로 줄어든 사례입니다.",
+    "en": "In this 40 mm span, changing speed after separate fan and flow checks halved the sag.",
+    "title": "Tinmans Tuning Guide",
+    "url": "https://github.com/Tinman-FP/tinmans-tuning-guide/blob/018857a8247e389369780cd74ad6ff78fd54c0dc/guide/26-worked-examples.md#L254",
+    "example": "Prusa CORE One+ · PC-PBT"
+  },
+  "top": {
+    "ko": "같은 층 수라도 레이어 높이가 낮으면 지붕 두께가 줄어듭니다. 미리보기에서 내부 채움 위 첫 줄과 최종면을 비교하세요.",
+    "en": "At the same layer count, a smaller layer height makes a thinner roof. Compare the first lines over infill with the last layer.",
+    "title": "Settings Guide for Cura",
+    "url": "https://github.com/Ghostkeeper/SettingsGuide/blob/d7d700427b45743845f0eac8dceec575bee19332/resources/articles/top_bottom/top_layers.md",
+    "example": ""
+  },
+  "support": {
+    "ko": "서포트 접촉면을 다림질하자 본체와 붙어버렸습니다. 다림질을 끄고 접촉면과 냉각 조건을 함께 바꾼 뒤 분리가 쉬워졌습니다.",
+    "en": "Ironing fused the interface to the part. Release improved after disabling ironing and revising interface and cooling settings.",
+    "title": "Tinmans Tuning Guide",
+    "url": "https://github.com/Tinman-FP/tinmans-tuning-guide/blob/018857a8247e389369780cd74ad6ff78fd54c0dc/guide/26-worked-examples.md#L330",
+    "example": "Qidi Plus4 · PET-CF"
+  },
+  "step": {
+    "ko": "전체 높이를 같게 두고 레이어를 얇게 할수록 곡면을 더 많은 층으로 표현합니다. 단면 미리보기로 바뀐 층 수를 확인하세요.",
+    "en": "Thinner layers approximate a curve in more steps. Check the layer count and contour in the preview.",
+    "title": "Settings Guide for Cura",
+    "url": "https://github.com/Ghostkeeper/SettingsGuide/blob/d7d700427b45743845f0eac8dceec575bee19332/resources/articles/resolution/layer_height.md",
+    "example": ""
+  },
+  "time": {
+    "ko": "외벽 속도를 올려도 작은 부품은 냉각과 가속 한계 때문에 시간이 그대로일 수 있습니다. 실제 예상 시간을 비교하세요.",
+    "en": "Small parts may be limited by cooling or acceleration even at a higher outer wall speed. Compare the resulting estimates.",
+    "title": "Tinmans Tuning Guide",
+    "url": "https://github.com/Tinman-FP/tinmans-tuning-guide/blob/018857a8247e389369780cd74ad6ff78fd54c0dc/guide/14-speed-tab.md",
+    "example": ""
+  },
+  "material": {
+    "ko": "내부 채움의 양을 바꿔도 외벽과 덮개는 남습니다. 얇은 부품이라면 절약되는 양이 작을 수 있습니다.",
+    "en": "Changing sparse infill leaves the shells in place. Savings may be small on thin parts.",
+    "title": "Settings Guide for Cura",
+    "url": "https://github.com/Ghostkeeper/SettingsGuide/blob/d7d700427b45743845f0eac8dceec575bee19332/resources/articles/infill/infill_sparse_density.md",
+    "example": ""
+  },
+  "flow": {
+    "ko": "저속에서는 정상이다가 체적 유량을 올리면서 벽에 구멍이 생겼습니다. 이 경우 전체 유량을 키우기 전에 속도별로 비교합니다.",
+    "en": "Holes appeared as the volumetric rate increased. Compare speeds before raising overall flow.",
+    "title": "Tinmans Tuning Guide",
+    "url": "https://github.com/Tinman-FP/tinmans-tuning-guide/blob/018857a8247e389369780cd74ad6ff78fd54c0dc/guide/26-worked-examples.md#L349",
+    "example": "Qidi Plus4 · ABS"
+  },
+  "shift": {
+    "ko": "특정 위치에서 한 번 밀리면 이동 중 걸림을, 빠른 움직임마다 반복되면 구동부와 가속 조건을 먼저 살펴보세요.",
+    "en": "A single offset suggests checking for an obstruction. Repeated shifts on fast moves warrant a drive and acceleration check.",
+    "title": "Settings Guide for Cura",
+    "url": "https://github.com/Ghostkeeper/SettingsGuide/blob/d7d700427b45743845f0eac8dceec575bee19332/resources/articles/troubleshooting/layer_shift.md",
+    "example": ""
+  },
+  "extra": {
+    "ko": "유량 시험편에서 일정 값 이상일 때 테두리가 볼록해졌습니다. 한 장의 시험편에서 조금씩 다른 조건을 비교한 사례입니다.",
+    "en": "The flow samples showed raised rims above a certain ratio. Small changes were compared on the same test plate.",
+    "title": "Tinmans Tuning Guide",
+    "url": "https://github.com/Tinman-FP/tinmans-tuning-guide/blob/018857a8247e389369780cd74ad6ff78fd54c0dc/guide/26-worked-examples.md#L437",
+    "example": "Snapmaker U1 · ABS"
+  },
+  "join": {
+    "ko": "이음선 위치를 바꿔 자국도 함께 옮겨지는지 확인할 수 있습니다. 같은 자리에 남으면 다른 원인일 수 있습니다.",
+    "en": "Move the seam and check whether the mark follows. A stationary defect may have another cause.",
+    "title": "Tinmans Tuning Guide",
+    "url": "https://github.com/Tinman-FP/tinmans-tuning-guide/blob/018857a8247e389369780cd74ad6ff78fd54c0dc/guide/08-seams-and-surfaces.md",
+    "example": ""
+  },
+  "scratch": {
+    "ko": "평평한 면 위를 가로지르는 이동 경로에 자국이 남을 수 있습니다. 미리보기에서 노즐의 이동선을 확인하세요.",
+    "en": "Travel across a flat top can leave a scar. Compare the mark with travel lines in the preview.",
+    "title": "Settings Guide for Cura",
+    "url": "https://github.com/Ghostkeeper/SettingsGuide/blob/d7d700427b45743845f0eac8dceec575bee19332/resources/articles/troubleshooting/scarring.md",
+    "example": ""
+  },
+  "size": {
+    "ko": "서로 다른 세 크기의 시험편에서 외곽이 모두 0.27mm씩 컸습니다. 오차가 일정하면 전체 배율을 바꾸기 전에 외곽 보정을 검토하세요.",
+    "en": "Three sizes were all 0.27 mm too wide. A fixed error suggests checking contour compensation before rescaling.",
+    "title": "Tinmans Tuning Guide",
+    "url": "https://github.com/Tinman-FP/tinmans-tuning-guide/blob/018857a8247e389369780cd74ad6ff78fd54c0dc/guide/26-worked-examples.md#L311",
+    "example": "Qidi Plus4 · PET-CF"
+  },
+  "thin": {
+    "ko": "점이나 면이 잘못 이어진 모델도 미리보기에서 부분이 사라집니다. 선폭을 바꿔도 같다면 모델 검사를 실행하세요.",
+    "en": "Mesh defects can also remove geometry from the preview. Check the mesh if line width changes do not help.",
+    "title": "Settings Guide for Cura",
+    "url": "https://github.com/Ghostkeeper/SettingsGuide/blob/d7d700427b45743845f0eac8dceec575bee19332/resources/articles/troubleshooting/missing_parts.md",
+    "example": ""
+  },
+  "blob": {
+    "ko": "손상된 노즐에서 실과 작은 덩어리가 함께 생겼고, 노즐 교체 후 같은 파일에서 온도별 차이를 구분할 수 있었습니다.",
+    "en": "A damaged nozzle produced hairs and blobs. A new nozzle restored a clear temperature trend using the same file.",
+    "title": "Tinmans Tuning Guide",
+    "url": "https://github.com/Tinman-FP/tinmans-tuning-guide/blob/018857a8247e389369780cd74ad6ff78fd54c0dc/guide/26-worked-examples.md#L67",
+    "example": "Creality K2 Plus · PCTG"
+  },
+  "curl": {
+    "ko": "작은 시험편에선 문제가 없었지만 실제로 큰 부품을 뽑자 뒤틀렸습니다. 비슷한 바닥 길이로 비교하세요.",
+    "en": "Small coupons passed, but a larger validation print warped. Compare similar footprint lengths.",
+    "title": "Tinmans Tuning Guide",
+    "url": "https://github.com/Tinman-FP/tinmans-tuning-guide/blob/018857a8247e389369780cd74ad6ff78fd54c0dc/guide/26-worked-examples.md#L263",
+    "example": "Prusa CORE One+ · PC-PBT"
+  },
+  "heat": {
+    "ko": "작은 층은 한 바퀴를 금방 돌아 이전 층이 식기 전에 다시 덮입니다. 최소 속도 제한 때문에 감속 효과가 작을 수도 있습니다.",
+    "en": "Very short layers can be covered before cooling. A minimum speed limit can reduce the effect of slowdown.",
+    "title": "Settings Guide for Cura",
+    "url": "https://github.com/Ghostkeeper/SettingsGuide/blob/d7d700427b45743845f0eac8dceec575bee19332/resources/articles/cooling/cool_min_layer_time.md",
+    "example": ""
+  },
+  "floor": {
+    "ko": "동심원 접촉층은 분리가 쉬웠지만 가지 끝마다 원형 자국이 남았습니다. 지지대 패턴과 닿는 면을 함께 비교하세요.",
+    "en": "The concentric interface released easily but left circular marks at branch tips. Compare the pattern with the contact surface.",
+    "title": "Tinmans Tuning Guide",
+    "url": "https://github.com/Tinman-FP/tinmans-tuning-guide/blob/018857a8247e389369780cd74ad6ff78fd54c0dc/guide/26-worked-examples.md#L329",
+    "example": "Qidi Plus4 · PET-CF"
+  }
+}

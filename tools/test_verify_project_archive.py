@@ -332,7 +332,7 @@ def valid_sources() -> dict[str, str]:
             "onPlateSelected onAddPlate "
             "onDuplicatePlate onRemovePlate PlateSwitcher( canDuplicateSelectedPlate "
             "onRenamePlate onMovePlate R.string.duplicate_plate R.string.rename_plate "
-            "R.string.move_plate_previous R.string.move_plate_next R.string.plates "
+            "PlateBrowser( onMove = onMovePlate onMove = onMove, R.string.plates "
             "R.string.plate_actions "
             'val positionLabel = "${selectedIndex + 1}/${plates.size}" stateDescription = positionLabel confirmReplacement '
             "R.string.replace_project_title R.string.replace_project_body "
@@ -347,6 +347,11 @@ def valid_sources() -> dict[str, str]:
             "CREATABLE_AUXILIARY_VOLUME_ROLES onRemoveAuxiliaryVolume "
             "AuxiliaryVolumeEditSheet( onEditAuxiliaryVolume R.string.apply_region_changes "
             "HeightRangeModifiersSheet( onHeightRangeModifiersChanged"
+        ),
+        "PlateBrowser.kt": (
+            "R.string.move_plate_previous R.string.move_plate_next "
+            "onMove(selectedIndex - 1) }, enabled = selectedIndex > 0 "
+            "onMove(selectedIndex + 1) }, enabled = selectedIndex < plates.lastIndex"
         ),
         "ObjectProcessSettingsSheet.kt": (
             "fun HeightRangeModifiersSheet( ObjectSettingCategory.QUALITY "

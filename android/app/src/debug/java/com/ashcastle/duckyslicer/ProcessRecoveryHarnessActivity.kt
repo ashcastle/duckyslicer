@@ -30,16 +30,18 @@ class ProcessRecoveryHarnessActivity : ComponentActivity() {
                     ProjectObject(
                         id = "process-recovery",
                         model = inspectModel(modelFile.absolutePath),
-                        transform = ModelTransform(scale = 1.5f),
+                        transform = ModelTransform(scale = 2.4f),
                     )
                 }
+                // Keep the foreground job large enough for reattachment without
+                // going below the selected nozzle's allowed layer height.
+                val defaults = SliceOptions()
                 check(
                     operation.start(
                         legacyProjectPlateId(),
                         listOf(projectObject),
-                        SliceOptions().copy(
-                            layerHeight = 0.02f,
-                            firstLayerHeight = 0.04f,
+                        defaults.copy(
+                            layerHeight = defaults.profileLayerRange.start,
                             perimeters = 6,
                             fillDensity = 0.50f,
                         ),
@@ -57,7 +59,9 @@ class ProcessRecoveryHarnessActivity : ComponentActivity() {
                 ) {
                     delay(20)
                 }
-                check(operation.state.value.slicing) { "Process recovery slice finished too early" }
+                check(operation.state.value.slicing) {
+                    "Process recovery slice finished too early (${operation.state.value.terminalStatus})"
+                }
                 check(operation.state.value.progress > 0) { "Process recovery slice made no progress" }
                 check(SlicerProcessClient.workerIsForegroundForTest(this@ProcessRecoveryHarnessActivity)) {
                     "Process recovery slice is not foreground"

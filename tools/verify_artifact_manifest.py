@@ -358,6 +358,7 @@ def _expected_components(variant: str) -> set[tuple[str, str, bool, str | None]]
     common = {
         ("activity", f"{PACKAGE_NAME}.MainActivity", True, None),
         ("service", f"{PACKAGE_NAME}.SlicerProcessService", False, None),
+        ("service", f"{PACKAGE_NAME}.AdvisorService", False, None),
         ("provider", f"{PACKAGE_NAME}.GcodeShareProvider", False, None),
         ("provider", f"{PACKAGE_NAME}.ProfileBundleShareProvider", False, None),
         ("provider", f"{PACKAGE_NAME}.ProjectArchiveShareProvider", False, None),
@@ -472,6 +473,14 @@ def verify_manifest(root: ManifestNode, variant: str) -> None:
             or not share_metadata[0].attributes.get("resource")
         ):
             raise VerificationError(f"{label} share provider path metadata changed")
+    advisor = next(
+        node
+        for node in application.direct("service")
+        if node.attributes.get("name") == f"{PACKAGE_NAME}.AdvisorService"
+    )
+    if advisor.attributes.get("process") != ":advisor" or "foregroundServiceType" in advisor.attributes:
+        raise VerificationError("advisor service isolation or service type changed")
+
     services = [
         node
         for node in application.direct("service")

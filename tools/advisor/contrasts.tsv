@@ -1,0 +1,141 @@
+bed	모서리가 아니라 출력 시작부터 통째로 안 붙음
+bed	첫 레이어가 올라가질 못하고 노즐만 따라다녀요
+bed	레벨링을 해도 바닥에 선이 고정되지 않아
+bed	압출은 돼요 근데 바닥에 붙을 생각을 안 해요
+bed	No warping, the very first stroke doesn't adhere at all
+string	얇은 선이 빠진 게 아니라 빈 곳에 가는 실들이 떠있어요
+string	지지대 없이 잘 나오는데 빈공간마다 솜털 날림
+string	브리지 문제가 아니라 이동할 때 질질 실을 끌고 가네요
+string	리트랙션 설정 볼까요? 두 부품 사이에 국수 가닥이 걸쳐져 있어서요
+string	No blobs just spiderweb between pegs
+foot	뒤틀리진 않고 베드에 붙은 쪽만 테두리 살찜
+foot	구멍만 좁은 게 아니고 아래쪽 한 겹 전체가 퍼졌네요
+foot	정착은 잘되는데 납작 눌려서 맨 밑이 커짐
+foot	모서리가 뜨는거 아니고 첫 줄이 바깥으로 나옵니다
+foot	Dimensions all good except for a lip right at the bed
+weak	바닥 접착 말고 층끼리 서로 안 붙어요
+weak	치수는 맞는데 손으로 꺾으니까 툭 반으로 갈라짐
+weak	가볍긴 충분히 가볍고 세로로 힘주면 너무 약해요
+weak	플라스틱을 더 써도 되니까 단단하게 뽑히게
+weak	My layers split even though bed adhesion is perfect
+ghost	줄이 밀린 건 아니고 꼭짓점 왼쪽에 약해지는 줄이 계속 보임
+ghost	한쪽으로 튀어나온 건 아니고 표면에 텍스트 그림자가 여러 개 겹쳐요
+ghost	기포는 없는데 방향 꺾을 때 벽에 잔물결 생깁니다
+ghost	레이어 자국말고 로고가 복사된듯 옆에 같이 찍혀요
+ghost	No shifted layers, echoes around text only
+over	두 점을 잇는 곳 말고 한쪽만 지지받는 면 쪽이 내려앉음
+over	서포트를 안 썼는데 바깥으로 뻗는 날개 밑이 처져요
+over	처음 몇층은 멀쩡한데 공중으로 나오는 턱이 말립니다
+over	다리는 괜찮아도 경사 벽 아래가 한없이 늘어짐
+over	Not a bridge, one end just hangs in the air and curls
+bridge	서포트를 안 쓰고 기둥을 연결하는 천장이 가운데가 휘어요
+bridge	거미줄 아니고 창틀의 위 가로대가 실처럼 처진거임
+bridge	오버행은 깨끗하고 양쪽을 연결하는 부분만 휘어요
+bridge	좌우는 잘 쌓이는데 그 사이 빈 공간을 건너지를 못해요
+bridge	Overhangs pass but the gap between the piers droops
+top	아랫면 말고 제일 위에 구멍이 자꾸 나요
+top	압출은 정상, 맨 위 덮개 부분에 속이 보여요
+top	서포트는 없고 최종 레이어가 안 덮입니다
+top	벽에는 틈이 하나도 없는데 윗판만 작은 구멍
+top	Lines look solid everywhere except the roof
+support	표면은 괜찮은데 받침을 분리할 수가 없다
+support	베드에서 부품은 잘 떼지는데 나무서폿이 안떨어짐
+support	오버행은 처지지 않는데 서포터가 용접되었어요
+support	서포트 자국이 아니고 떼다가 본체까지 부러졌어요
+support	Surface is fine but I cannot pry the support off
+step	레이어가 틀어진 건 아니고 구면에 층간 계단 모양이 도드라져요
+step	시간은 더 걸려도 되니까 한층한층 줄무늬를 더 촘촘히 해줘
+step	처지는 게 아니고 경사면 단차를 줄이고 싶음
+step	이음새 말고 가로 적층무늬를 줄이려면요
+step	No shift, just visible stairs on the dome
+time	앱 속도 문제 아니고 실제 기계가 찍는데 15시간이에요 줄여주세요
+time	필라는 많이 써도 되니까 끝나는 시간만 당겼으면
+time	품질은 만족하고 테스트 출력만 간단히 빨리 뽑고 싶어요
+time	슬라이스는 빨랐는데 출력 완료까지 너무 오래 걸림
+time	Slice time is fast, actual print time is painfully long
+material	시간은 여유있는데 필라 남은게 너무 적어서 양 조절하고 싶네요
+material	소요시간보단 플라스틱 낭비를 줄여줘요
+material	단단할 필요가 없어서 무게 절약하고 싶어
+material	출력 속도는 그대로 괜찮아 재료만 덜 들었으면
+material	Reduce plastic usage, not the time
+flow	미리보기에는 다 나오는데 실제로는 필라가 드문드문 끊겨서 나와요
+flow	윗면만 그런게 아니고 전체적으로 선마다 비어 있어요
+flow	첫층 잘 붙음 그 후부터 압출기가 헛돌고 선이 가늘어짐
+flow	미리보기 완벽. 출력 시작하니 익스트루더만 도는데 왜 안 나와요
+flow	Preview looks good but the nozzle is barely feeding
+shift	일반적인 층결과 달리 중간에서 프린트 통째로 옆으로 밀림
+shift	서로 층이 떨어진 게 아니고 특정 높이부터 중심축이 어긋나네요
+shift	바닥엔 잘 붙어있고 위쪽만 갑자기 옆으로 이동했어요
+shift	고스트처럼 울리는 게 아니라 위아래 모양이 갑자기 틀어져요
+shift	No ringing. Whole print shifted to the right halfway up
+other	안 떨어져요
+other	아예 붙어버렸어요
+other	약간만 바꿔줘
+other	실도 없고 거미줄도 없는 상태
+other	베드에 너무 딱 붙어서 완성된 출력물을 못 떼겠어요
+other	잘 뽑히긴 해
+other	탈조 전혀 없음
+other	다행히 안 휘고 안 떠요
+other	붙긴 붙는데요
+other	지지대 분리가 잘돼요
+other	좋은 설정값 알려줘
+other	이제는 다 고쳤어
+other	사이즈는 정확해요
+other	말귀 못알아들어?
+other	오버행이나 브릿지 모두 이상무
+other	피규어 하나 뽑으려고
+other	필라멘트가 없어요 사야해
+other	이게 뭔지 아나
+other	영상 어떻게 올려요
+other	실 안나오니 좋아
+other	드디어 깔끔하게 출력됨
+other	No more wisps between my prints
+other	I can't get it off
+other	All those problems went away
+other	Everything sticks well
+other	The supports collapsed before reaching the part
+extra	아래 한층 말고 전체가 두껍고 필라가 넘칩니다
+extra	뾰루지 몇 개 말고 선마다 빡빡하게 뭉쳐올라와요
+extra	토출이 적은 게 아니라 오히려 너무 많네
+extra	부분적으로 찍힌게 아니고 모든 줄 사이에 여분이 삐져나와
+extra	Too much plastic on every single pass, not random zits
+join	표면 전체가 아니라 딱 한군데만 일렬로 점이 찍힘
+join	잔물결 없는데 시작점이 정면에서 눈에 띕니다
+join	레이어마다 똑같은 위치에서 이음매 세로줄 하나
+join	기포 무작위 아니고 딱 마감하는 지점이 보기 싫어요
+join	Instead of random zits they all line up at the layer change
+scratch	실이 달라붙는게 아니고 노즐이 지나가면서 긁고감
+scratch	압출할 때는 괜찮고 트래블에서만 덜컥거리면서 부딪힘
+scratch	윗판 구멍은 없고 헤드가 대각선으로 파고감
+scratch	벽을 옮겨갈때마다 드르륵 부딪치는 것 같은데
+scratch	There are no strings but travel scars cut the surface
+size	첫층만 그런 게 아니고 조립구멍이 전부 작음
+size	미리보기에 구멍은 보이는데 실제로 치수가 달라서 나사가 안들어가요
+size	표면은 말끔한데 재보니 스케일이 이상해
+size	바닥 퍼짐은 없습니다만 핀과 구멍이 안 맞네요
+size	Not just the base, every outside measurement is off
+thin	압출 말고 슬라이스 결과에서 글씨 획이 보이지 않아요
+thin	찍어보기도 전에 프리뷰에서 칸막이 부분이 사라지네요
+thin	구멍 크기는 맞고 주변에 아주 얇은 형상이 없어짐
+thin	노즐 문제 아님 경로 화면상 이미 가는 부분이 안 나옴
+thin	Extrusion works, but the path for my thin wall is missing
+blob	한 줄로 정렬 안되고 사방에 랜덤하게 콩알이 맺혀요
+blob	이음선이 하나 있는데 거기 말고 다른 데에도 혹이 심해
+blob	전체 과압출은 아니고 가끔 물방울처럼 돌기가 남아요
+blob	실은 없는데 작은 좁쌀 같은 게 여기저기 찍혀요
+blob	Not along the seam. Small pimples in random places
+curl	시작은 잘 붙었는데 한 시간 후 모서리가 떠서 휘어요
+curl	첫층은 정착 잘 돼요 식으면서 큰 판이 오그라들고 활처럼 휨
+curl	코끼리발 말고 평평해야 할 바닥이 말려 올라갑니다
+curl	끝까지 잘 나오나 싶더니 바닥 네 귀퉁이가 떨어졌네
+curl	It stuck well initially then the corners pulled up
+heat	큰 부분은 잘 나오고 끝에 아주 작은 부분은 열 때문에 망가짐
+heat	브리지 문제가 아니라 뾰족하게 올라가는 탑 꼭지만 뭉개져요
+heat	출력물 전체 뒤틀림 아니에요 꼭대기에 작은 뿔만 녹아내림
+heat	처지는게 아니고 위쪽에 쌓자마자 다음 줄이 찍혀서 물렁해요
+heat	It's not a bridge, the tiny tip is still soft each new layer
+floor	서포트는 잘 떨어집니다 그 위에 있던 부분에 군데군데 빈틈이 있어요
+floor	서폿은 쉽게 떼지는데 닿았던 면이 못생김
+floor	윗판은 예쁘고 지지대 뽑은 자리에 실이 축 처져요
+floor	받침 떼는 건 문제없고 분리한 면을 좀 매끈하게 하고 싶네요
+floor	Support comes off easily but the underside looks awful

@@ -1,0 +1,24 @@
+<resources>
+    <string name="inspect_filter_all">전체</string>
+    <string name="inspect_filter_walls">벽</string>
+    <string name="inspect_filter_fill">채우기</string>
+    <string name="inspect_filter_skins">표면</string>
+    <string name="inspect_filter_support">서포트</string>
+    <string name="inspect_filter_bridge">브리지</string>
+    <string name="inspect_filter_adhesion">바닥 접착</string>
+    <string name="inspect_filter_custom">직접 선택</string>
+    <string name="inspect_filter_reset">모두 표시</string>
+    <string name="inspect_filter_apply">선택한 경로 보기</string>
+    <string name="inspect_filter_help">현재 구간에서 화면에 그릴 경로와 표면을 고릅니다. 출력 파일은 그대로 유지됩니다.</string>
+    <string name="inspect_filter_empty">이 구간에 일치하는 경로가 없어요. 필터를 바꾸거나 전체 층을 확인하세요.</string>
+    <string name="inspect_filter_view">경로와 색상</string>
+    <string name="inspect_show_estimate">시간과 재료</string>
+    <string name="inspect_reslice">다시 슬라이스</string>
+    <string name="inspect_open_filters">표시할 경로 선택</string>
+    <string name="inspect_range">%3$d층 중 %1$d–%2$d층</string>
+    <string name="inspect_z">Z %1$s mm</string>
+    <string name="inspect_z_span">Z %1$s–%2$s mm</string>
+    <string name="inspect_tools">필라멘트</string>
+    <string name="inspect_quick">경로 종류</string>
+    <string name="inspect_by_object">개체별 출력은 같은 높이를 여러 번 지나므로 높이별 이벤트를 편집할 수 없습니다.</string>
+</resources>

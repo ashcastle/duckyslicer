@@ -20,7 +20,8 @@ internal fun ProjectEditCompletionEffect(
         val completed = completion ?: return@LaunchedEffect
         if (completed.failure == null) {
             if (completed.sessionChanged) onSessionChanged()
-            val notice = when (completed.kind) {
+            val notice = if (completed.placementReview) resources.getString(R.string.prep_review_placement)
+            else when (completed.kind) {
                 ProjectEditKind.MODEL_IMPORT -> null
                 ProjectEditKind.COLOR_FILL -> null
                 ProjectEditKind.PRIMITIVE -> resources.getString(

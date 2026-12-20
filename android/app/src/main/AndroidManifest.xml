@@ -18,6 +18,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.DuckySlicer">
         <service
+            android:name=".AdvisorService"
+            android:exported="false"
+            android:process=":advisor" />
+        <service
             android:name=".SlicerProcessService"
             android:exported="false"
             android:foregroundServiceType="dataSync"

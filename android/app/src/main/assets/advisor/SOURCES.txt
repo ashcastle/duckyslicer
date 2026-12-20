@@ -1,0 +1,416 @@
+DuckySlicer · On-device print advisor
+
+Qwen Team, Alibaba Cloud — Qwen3-0.6B, Apache License 2.0
+https://huggingface.co/Qwen/Qwen3-0.6B/tree/c1899de289a04d12100db370d81485cdf75e47ca
+Unsloth — Q4_K_M conversion, Apache License 2.0
+https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/tree/50968a4468ef4233ed78cd7c3de230dd1d61a56b
+The unchanged base is optional. DuckySlicer provides a separate, locally trained LoRA for restricted symptom classification. It cannot generate commands.
+Base SHA-256 ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a
+LoRA SHA-256 6f13f4418dc589ebb8af0f846a7001b850836955e164a64dc7636bffb76a0e41
+
+Runtime — llama.cpp, ggml-org and contributors, MIT
+https://github.com/ggml-org/llama.cpp/tree/7b923e60af99239b876f33c192b736623ab573cf
+See the app’s third-party licenses for the runtime license.
+
+Korean training paraphrases · local generation and selection
+Qwen Team · Qwen3-4B-Instruct-2507, Apache License 2.0
+https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507
+MLX Community 4-bit conversion used only during data preparation
+https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/tree/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b
+No teacher model is distributed with DuckySlicer.
+
+Corpus provenance
+Original Korean and English examples, including synthetic variations. Technical checks are interpreted by the app. No user prompts, photos, individual print histories or forum posts. Source references do not imply endorsement.
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+hyungjungkim/3D-printing-troubleshooting-guide — CC-BY-4.0
+Jingu Kang, Kangmin Ahn and Hyungjung Kim
+FDM topic index only. No linked third-party guide text or images.
+https://github.com/hyungjungkim/3D-printing-troubleshooting-guide/tree/cedd5fba7b53cf71ecf2ba3a83ff70de53dcebba
+
+dougbrion/3d-printing-guide — MIT
+Douglas Brion (2019)
+Troubleshooting topic index only.
+https://github.com/dougbrion/3d-printing-guide/tree/e99e406845d30e030131b7df905fbddd73c87481
+
+Ghostkeeper/SettingsGuide — AGPL-3.0
+Ghostkeeper and contributors
+Setting identifiers and technical facts only.
+https://github.com/Ghostkeeper/SettingsGuide/tree/d7d700427b45743845f0eac8dceec575bee19332
+
+Klipper3d/klipper — GPL-3.0
+Klipper contributors
+Mechanical checks and technical terminology only.
+https://github.com/Klipper3d/klipper/tree/9ef7a5b018ce7e5c35ea1a5f25ffe332d9bf9247
+
+VoronDesign/Voron-Documentation — GPL-3.0
+Voron Design contributors
+Technical concepts only.
+https://github.com/VoronDesign/Voron-Documentation/tree/065f360e667d981c509c36776678d82a9524d1a5
+
+MarlinFirmware/MarlinDocumentation — GPL-3.0
+Marlin Documentation contributors
+Technical concepts only.
+https://github.com/MarlinFirmware/MarlinDocumentation/tree/9f046e4c2e39f169a5814a201bf3df4ee052b5a1
+
+Tinman-FP/tinmans-tuning-guide — CC-BY-4.0
+William Tinney (2026), with assistance from OpenAI Codex and Anthropic Claude, see CREDITS.md
+X = selected matrix symptoms, with labels and variations added. T = technical facts and worked examples restated independently.
+https://github.com/Tinman-FP/tinmans-tuning-guide/tree/018857a8247e389369780cd74ad6ff78fd54c0dc
+
+Ultimaker/Cura — LGPL-3.0
+UltiMaker Cura contributors
+Short setting names only.
+https://github.com/Ultimaker/Cura/tree/8169ee22b0a4a6d7b9c740586c6d35ada726cca4
+
+bambulab/BambuStudio — AGPL-3.0
+Bambu Studio contributors
+Short setting names only.
+https://github.com/bambulab/BambuStudio/tree/e80c5de18619d4a242c687fe2684c53fe4501ed9
+
+joanna-/3D-Printing-Data — CC-BY-4.0
+T. Szydlo, J. Sendorek, M. Windak and R. Brzoza-Woch. Dataset for Anomalies Detection in 3D Printing (2021). https://doi.org/10.1007/978-3-030-77970-2_50
+Descriptions of the MonkeyFab Spire experimental fault scenarios. Original symptom expressions and contrasts only. No images, models, or sensor streams.
+https://github.com/joanna-/3D-Printing-Data/tree/6d32ac07198614a63e7db183fe00171c7cca9c07
+
+Tinmans Tuning Guide · Diagnostic Matrix
+https://github.com/Tinman-FP/tinmans-tuning-guide/blob/018857a8247e389369780cd74ad6ff78fd54c0dc/guide/diagnostic-matrix.md
+Selected first-column text only. DuckySlicer assigned common issue IDs and added context, questions and spelling variants. No photographs, diagrams or third-party test models.
+
+Tinmans Tuning Guide is licensed under the Creative Commons Attribution 4.0
+International License (CC BY 4.0).
+
+Copyright (c) 2026 William Tinney
+
+Research, writing, organization, and publication assistance by Codex, OpenAI,
+is credited in CREDITS.md.
+
+You are free to:
+
+- Share: copy and redistribute the material in any medium or format.
+- Adapt: remix, transform, and build upon the material for any purpose,
+  including commercially.
+
+Under the following terms:
+
+- Attribution: You must give appropriate credit, provide a link to the
+  license, and indicate if changes were made. You may do so in any reasonable
+  manner, but not in any way that suggests the licensors endorse you or your
+  use.
+- No additional restrictions: You may not apply legal terms or technological
+  measures that legally restrict others from doing anything the license
+  permits.
+
+No warranties are given. The license may not provide all permissions necessary
+for an intended use. Other rights such as publicity, privacy, or moral rights
+may limit how the material is used.
+
+Official license summary and legal code:
+https://creativecommons.org/licenses/by/4.0/
+
+Third-party names, trademarks, documentation, software, diagrams, and test
+models remain the property of their respective owners and are not relicensed
+by this notice.
+
+OrcaSlicer contributors (AGPL-3.0). Short setting names only.
+https://github.com/OrcaSlicer/OrcaSlicer
+
+Research references · CC BY 4.0
+The authors’ findings informed original examples. No paper text, charts, figures or third-party content were included in the training set.
+
+Investigation on Bridging Defects in 3D-Printed Polylactic Acid Beams Using Fused Filament Fabrication (2026)
+Hao He, Zhi Hong Zhu, Y.X. Zhang, Richard (Chunhui) Yang
+https://doi.org/10.3390/polym18020261
+
+Accuracy and Part Quality in Fused Filament Fabrication: A Critical Review and Evidence Map (2026)
+Grigorios Kostopoulos, George Dimitrakopoulos, Stelios K. Georgantzinos
+https://doi.org/10.1002/pen.71060
+
+Effects of key process parameters on tensile properties and interlayer bonding behavior of 3D printed PLA using fused filament fabrication (2024)
+Tusharbhai Gajjar, Richard Yang, Lin Ye, Y.X. Zhang
+https://doi.org/10.1007/s40964-024-00704-y
+
+Wave-inspired path-planning strategy for support-free horizontal overhangs in FDM (2026)
+Janis Andersons, Salomé Sanchez, Tom Vaneker
+https://doi.org/10.1016/j.addlet.2026.100392
+
+Thermal Deformations of Thermoplast during 3D Printing: Warping in the Case of ABS (2021)
+Jakub Ramian, Jan Ramian, Daniel Dziob
+https://doi.org/10.3390/ma14227070
+
+Establishing a Framework for Fused Filament Fabrication Process Optimization: A Case Study with PLA Filaments (2023)
+Jack Grubbs, Bryer C. Sousa, Danielle L. Cote
+https://doi.org/10.3390/polym15081945
+
+Effects of Process Parameters on Tensile Properties of 3D-Printed PLA Parts Fabricated with the FDM Method (2025)
+Seçil Ekşi, Çetin Karakaya
+https://doi.org/10.3390/polym17141934
+
+Comparative Analysis of Dimensional Accuracy in PLA-Based 3D Printing: Effects of Key Printing Parameters and Related Variables (2025)
+Yifan Li, Amin Molazem, Hong-I Kuo, Vincent Ahmadi, Venkatram Prasad Shastri
+https://doi.org/10.3390/polym17121698
+
+The Effects of Combined Infill Patterns on Mechanical Properties in FDM Process (2020)
+Mohammadreza Lalegani Dezaki, Mohd Khairol Anuar Mohd Ariffin
+https://doi.org/10.3390/polym12122792
+
+An Experimental Study on the Impact of Layer Height and Annealing Parameters on the Tensile Strength and Dimensional Accuracy of FDM 3D Printed Parts (2023)
+Jelena R. Stojković, Rajko Turudija, Nikola Vitković, Filip Górski, Ancuța Păcurar, Alin Pleşa, Alexandru Ianoși-Andreeva-Dimitrova, Răzvan Păcurar
+https://doi.org/10.3390/ma16134574
+
+Surface Roughness Quality and Dimensional Accuracy—A Comprehensive Analysis of 100% Infill Printed Parts Fabricated by a Personal/Desktop Cost-Effective FDM 3D Printer (2018)
+Mohammad S. Alsoufi, Abdulrhman E. Elsayed
+https://doi.org/10.4236/msa.2018.91002
+
+Using Laser Profilometry to Investigation FDM Printing Parameters for Outer-Perimeter Analysis and Surface Quality Improvement (2024)
+Olha Kalman, Jozef Husár, Peter Lazorík
+https://doi.org/10.3390/app14209405
+
+Material-Dependent Effect of Common Printing Parameters on Residual Stress and Warpage Deformation in 3D Printing: A Comprehensive Finite Element Analysis Study (2023)
+Hussein Alzyod, Péter Ficzere
+https://doi.org/10.3390/polym15132893
+
+Effects of Environmental Temperature and Humidity on the Geometry and Strength of Polycarbonate Specimens Prepared by Fused Filament Fabrication (2020)
+Lichen Fang, Yishu Yan, Ojaswi Agarwal, Shengyu Yao, Jonathan E. Seppala, Sung Hoon Kang
+https://doi.org/10.3390/ma13194414
+
+Influence of 3D Microstructure Pattern and Infill Density on the Mechanical and Thermal Properties of PET-G Filaments (2023)
+Lucas Emanoel Mateus Pereira Lopes, Daniel Costa Reis, Adilson de Paula, Manuela Guedes de Almeida
+https://doi.org/10.3390/polym15102268
+
+An Overview of Material Extrusion Troubleshooting (2020)
+Giselle Hsiang Loh, Eujin Pei, Joamin Gonzalez-Gutierrez, Mario Monzón
+https://doi.org/10.3390/app10144776
+
+Understanding and Resolving 3D Printing Challenges: A Systematic Literature Review (2025)
+Seulhee Kwon, Dongwook Hwang
+https://doi.org/10.3390/pr13061772
+
+Generalisable 3D printing error detection and correction via multi-head neural networks (2022)
+Douglas A. J. Brion, Sebastian W. Pattinson
+https://doi.org/10.1038/s41467-022-31985-y
+
+MIT License
+
+Copyright (c) 2019 Douglas Brion
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright 2024 Alibaba Cloud
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.

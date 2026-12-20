@@ -1,0 +1,64 @@
+bed	P101	check_level	베드랑 노즐 간격 조절한 뒤부터 맨 첨에 긋는 줄이 굴러다녀요	Since I moved the nozzle the first pass rolls off the build surface
+bed	P101	check_plate	바닥에 손 댔던 영역만 첫 줄이 벗겨짐	The first line peels where I touched the sheet
+bed	P101	check_level	퍼지 라인은 그어지는데 정작 스커트가 고정이 안됨	Purge succeeds but the skirt won't stay put
+bed	P101	first_speed	접착제까지 발랐는데도 출력 시작하면 바닥에 겉돌아	Nothing sticks on the first pass even on a glued bed
+string	P101	retraction	옆 물건으로 건너갈때마다 사이에 낚싯줄 같은게 걸려	Every hop to another piece leaves a fishing line
+string	P101	check_dry	노즐이 빈자리를 건너뛴 자리에 잔털이 한가득입니다	Tufts across the empty parts of each move
+string	P101	retraction	따로 뽑은 두 개가 실밥으로 엉켜 나왔는데 정상인가요	Separate copies end up stitched together by wisps
+foot	P101	foot_layers	재보니까 밑변 쪽에 딱 한 겹만 살이 더 붙음	An extra lip around only the layer facing the plate
+foot	P101	foot_offset	맨 밑이 찌부돼서 각 모서리가 바깥쪽으로 삐져나오는데	The base squashes and protrudes outside the footprint
+foot	P101	foot_layers	쌓이는 건 반듯한데 바닥하고 맞닿은 데에 턱이 지거든요	There is a flange right at the plate on an otherwise straight part
+weak	P101,P102	bonding	가로로 잡아당기면 멀쩡한데 세로로 힘 좀 주면 층따라 쪼개져요	Strong across the part but pulling vertically splits the layers
+weak	P101	walls	실사용 부품인데 가볍게 구부려도 바로 빠각거리고 나감	The functional clip snaps even with a gentle bend
+weak	P101	bonding	표면은 멀쩡한데 통 잡고 비틀면 결을 타고 쫙 갈라집니다	The print looks fine until twisting opens a crack along a layer
+ghost	P101,KResonance_Compensation	resonance	사각 구멍 지나고부터 외곽에 파동이 점점 옅어져요	A fading ripple after each square cutout
+ghost	P101,KResonance_Compensation	outer_speed	벽에 양각 새긴 쪽만 그 옆으로 상이 여러 개 겹쳐있어요	Multiple echoes of a raised design on the side wall
+over	P101	overhang	받칠게 없는 챙 끝이 밑으로 추욱 떨어지네요	The unsupported lip of the visor curls down
+over	P101	overhang	외벽이 경사져서 삐져나가는 곳만 밑에 필라가 흐른 듯 나와	Just the underside of the outward slope looks runny
+bridge	P101,P11	bridge_check	아치 아니고 반듯한 문틀인데 문 위 가로대 한가운데가 처져요	The horizontal beam over the door bows down in the middle
+bridge	P101	bridge_speed	허공에 일자로 긋는 부분은 팽팽해야 되는데 늘어진 빨랫줄같아	Straight spans droop like a loose clothesline
+top	P101	roof_layers	내부 채움한 게 천장 위로 숭숭 비쳐요	I can see the grid through the ceiling
+top	P101	roof_layers	윗뚜껑 한 겹 더 입혀도 실금처럼 틈이 있어요	Even with another layer on top the lid has tiny slits
+top	P101	roof_speed	상판 꽉 찬 데가 있어야 되는데 여기저기 빈 데가 보입니다	Patches left open in a solid top skin
+support	P101	support_gap	본체에서 보조 구조물 분리하려면 살점까지 뜯겨요	Removing the supports tears chunks out of my part
+support	P101	check_support	받침하고 제품 사이에 간격이 아예 없어서 손으론 못뜯겠네	No clearance to break away the scaffold by hand
+step	P102	layer	완만한 곡률 주고 만든 건데 프린트하면 단차가 한 칸씩 보여요	A smooth radius turns into a row of steps
+step	P102	layer	옆으로 눕혀서 뽑으니 둥근 부분에 층 구분이 확 나거든요	Laying it down makes the layers on the dome really visible
+time	P101	layer_fast	같은 시간에 시제품을 몇 개 더 뽑을 수 있을까요	Can I finish more prototype prints per hour
+time	P101	layer_fast	레이어가 좀 보여도 되는데 한 판이 너무 오래 걸려요	Layer lines are fine if I can get through a plate sooner
+material	P101	infill_less	빈 공간 많은 설계인데 예상 소모량이 한 롤을 넘네 줄이고 싶어	I need to get the material estimate down to one spool
+material	P101	infill_less	속을 조금만 채우면 필라 얼마나 아낄 수 있어요	Will a sparser core lower my filament use
+flow	P101	check_supply	기어에 필라 갈린 가루만 쌓이고 노즐로 안 내려가요	The gear leaves dust and the filament never makes it down
+flow	P101	check_nozzle	중간까진 멀쩡하고 그 뒤에는 모션만 하고 나오는 게 없어요	It moves without laying anything down after halfway
+flow	P101	check_flow	나오는 선이 굵었다 가늘었다 하다가 중간에 뚝 끊겨	Lines become skinny and then break off mid pass
+flow	P101	check_supply	스풀 꼬임 풀었는데도 재료가 안 빨려 들어가네요	The filament won't feed even after untangling the spool
+shift	P101	check_belts	벨트가 헛돈 뒤부터 윗부분이 계단 한 칸만큼 뒤로 감	The whole top moves a notch back when the belt skips
+shift	P101	check_collision	한번 탁 치더니 그 뒤론 좌표가 틀어져 엉뚱한 데 쌓여요	After one knock it prints the remaining layers in the wrong place
+shift	P101	check_belts	정면에서 보면 수직이어야 하는 벽이 층마다 우측으로 조금씩 밀려요	My vertical wall walks to the right with every layer
+other	P101	stop	핫엔드 전체가 플라스틱으로 뒤덮였는데 어떻게 해요	Plastic has encased the whole hot end
+other	P101	stop	출력물은 바닥에 굴러다니고 허공에 국수 잔뜩 뽑았어요	The part has come loose and there's a heap of spaghetti
+other	P102	ask	모델 자체가 구멍 뚫린 메쉬라고 오류가 뜨네요	The mesh is flagged as non watertight
+other	P102	ask	파일을 불러오기만 하면 비정상 삼각형이 있다고 나와요	Model importer reports invalid triangles
+extra	P101	check_flow	유량 올리니까 뽑아낸 줄 사이로 플라가 막 비집고 올라와요	Since raising flow the extra plastic squeezes up between lines
+extra	P101	check_flow	설정한 만큼보다 너무 많이 토해내서 겹치는 데마다 솟네요	It deposits so much that the overlaps bulge
+extra	P101	check_flow	한 줄 찍을 때마다 옆 줄을 밀어내고 남은 재료가 밀려나와	The surplus bead shoves the previous one aside
+join	P101,T08	seam	원주를 다 돌고 다시 만나는 자리에 꼭 점이 하나씩 생겨요	One mark exactly where each circle closes
+scratch	P101	routing	면은 깔끔한데 다른 위치로 건너가면서 노즐로 한 줄 그어 놓네요	One groove from the nozzle crossing an otherwise smooth face
+scratch	P101	routing	빈 이동할 때 칵칵 소리나고 맨 위가 패였어요	It scrapes a trench on top while travelling empty
+size	P102	measure	설계 공차대로 했는데도 맞물리는 돌기가 너무 빡빡해요	Mating lugs bind despite the designed clearance
+size	P101,P102	measure	기준 큐브 세 방향 길이가 미세하게 달라요	All three sides of the calibration cube measure differently
+size	P102	measure	수축하는 건 알겠는데 볼트 들어가야 될 구멍까지 작네요	The hole for the bolt shrinks out of tolerance
+thin	P101	thin_wall	전체 경로에 얇게 세워 놓은 칸막이만 안 뜨는데요	Slice preview omits a slim upright divider
+thin	P101,P102	thin_wall	원본에 양각 표시가 있는데 출력 경로로 보면 죄다 날아감	The embossed marks disappear when toolpaths are generated
+thin	P101	thin_wall	0.4 노즐에서 가느다란 획만 빼먹고 슬라이스해요	Delicate strokes are skipped with a 0.4 nozzle
+blob	P101	check_dry	외벽에 가끔 쌀알보다 작은 게 톡톡 튀어 나와 있어요	The wall is peppered with little grains
+blob	P101	pressure	일렬로 난 건 아니고 중간중간에 도드라진 점들이 보여요	Isolated raised specks rather than a single line
+curl	P101,P102	check_draft	두 시간쯤 지나면 창가쪽 귀퉁이가 판에서 일어나 있어	After two hours the corner by the window lifts off
+curl	P102	brim	바닥 넓은 네모판 다 뽑고 나면 네 귀가 활처럼 휘어요	All four corners of a large square plate bow upwards
+curl	P102	check_draft	바닥은 잘 붙어 있었는데 식으면서 한쪽 끝이 위로 들리더라	The print held at first then the far end lifted while cooling
+heat	P101	cooling	맨 꼭대기 좁아지는 데선 한바퀴 도는 동안 굳지도 못해요	The tiny tip cannot set before the next pass
+heat	P101	cooling	작은 뿔 끝이 녹은 초처럼 돼 버려요	The little horn tip resembles a melted candle
+heat	P101	cooling	여럿 놓고 뽑음 괜찮고 하나만 세우면 뾰족한 윗부분이 흐물흐물해요	Printing a single one leaves a soft tip unlike printing a batch
+floor	P101	interface	지지대 떼어 내고 보니 그 위에 얹힌 바닥이 너덜너덜해요	After removing supports the supported bottom is ragged
+floor	P101	check_support	받쳐서 만든 곳만 하부 결이 엉망이고 나머지는 깨끗합니다	Only the underside on the temporary scaffold has a rough finish
+floor	P101	interface	나무 서포트 끝하고 만나는 부분은 선끼리 붙지도 않고 엉켜 나왔어요	The lines are tangled at the interface with the tree tips

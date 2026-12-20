@@ -1,7 +1,11 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 mod facet_fill;
+mod mesh_audit;
+mod preview_seek;
+mod preview_trace;
 
+use preview_seek::{Checkpoint, LayerIndex, LayerMarker, MotionState};
 use std::cmp::Ordering as CmpOrdering;
 use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::ffi::c_char;
@@ -13,7 +17,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use jni::errors::LogErrorAndDefault;
 use jni::objects::{JByteBuffer, JClass, JFloatArray, JIntArray, JString};
-use jni::sys::{jboolean, jfloat, jfloatArray, jint, jstring};
+use jni::sys::{jboolean, jfloat, jfloatArray, jint, jintArray, jstring};
 use jni::{Env, EnvUnowned};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -199,7 +203,7 @@ const TOOLPATH_ROLE_COLORS: [[f32; 3]; TOOLPATH_ROLE_COUNT] = [
     [0.369, 0.902, 0.659],
     [1.0, 0.42, 0.42],
     [1.0, 0.624, 0.263],
-    [0.906, 0.906, 0.886],
+    [0.275, 0.396, 0.565],
     [0.0, 0.843, 0.741],
 ];
 const TOOLPATH_ROLE_WIDTHS_MM: [f32; TOOLPATH_ROLE_COUNT] =
@@ -241,7 +245,12 @@ fn packed_toolpath_color(red: f32, green: f32, blue: f32, alpha: f32) -> f32 {
     f32::from_bits(channel(alpha) << 24 | channel(blue) << 16 | channel(green) << 8 | channel(red))
 }
 
-fn pack_toolpath_geometry(request: ToolpathPackingRequest<'_>) -> Result<Vec<f32>, EngineError> {
+// Deliver complete records directly to the upload destination. At the 120k
+// segment limit this avoids a second 3.84 MB buffer and a full-payload copy.
+fn write_toolpath_geometry(
+    request: ToolpathPackingRequest<'_>,
+    mut write: impl FnMut(&[f32; PACKED_TOOLPATH_FLOATS]) -> Result<(), EngineError>,
+) -> Result<(), EngineError> {
     if !request
         .segments
         .len()
@@ -306,10 +315,6 @@ fn pack_toolpath_geometry(request: ToolpathPackingRequest<'_>) -> Result<Vec<f32
             "Toolpath packing selection exceeds its bound".to_owned(),
         ));
     }
-    let output_capacity = selected_segment_count
-        .checked_mul(PACKED_TOOLPATH_FLOATS)
-        .ok_or_else(|| EngineError::Parse("Toolpath packing size overflow".to_owned()))?;
-    let mut output = Vec::with_capacity(output_capacity);
     let z_span = (request.max_z_mm - request.min_z_mm).max(0.001);
     let mut color_z_bits: Option<u32> = None;
     let mut height_shade_multiplier = 1.0f32;
@@ -333,7 +338,7 @@ fn pack_toolpath_geometry(request: ToolpathPackingRequest<'_>) -> Result<Vec<f32
             ));
         }
         let role_value = source[5];
-        if !role_value.is_finite() || role_value.fract() != 0.0 {
+        if !role_value.is_finite() || role_value < 0.0 || role_value.fract() != 0.0 {
             return Err(EngineError::Parse(
                 "Toolpath packing role is invalid".to_owned(),
             ));
@@ -345,7 +350,7 @@ fn pack_toolpath_geometry(request: ToolpathPackingRequest<'_>) -> Result<Vec<f32
             ));
         }
         let tool_value = source[6];
-        if !tool_value.is_finite() || tool_value.fract() != 0.0 {
+        if !tool_value.is_finite() || tool_value < 0.0 || tool_value.fract() != 0.0 {
             return Err(EngineError::Parse(
                 "Toolpath packing tool is invalid".to_owned(),
             ));
@@ -400,9 +405,9 @@ fn pack_toolpath_geometry(request: ToolpathPackingRequest<'_>) -> Result<Vec<f32
         let color = packed_colors[color_index];
         let render_z = z + TOOLPATH_Z_OFFSET_MM;
         if request.render_as_lines {
-            output.extend_from_slice(&[x1, y1, render_z, color, x2, y2, render_z, color]);
+            write(&[x1, y1, render_z, color, x2, y2, render_z, color])?;
         } else {
-            output.extend_from_slice(&[
+            write(&[
                 x1,
                 y1,
                 render_z,
@@ -411,7 +416,7 @@ fn pack_toolpath_geometry(request: ToolpathPackingRequest<'_>) -> Result<Vec<f32
                 render_z,
                 TOOLPATH_ROLE_WIDTHS_MM[role] / 2.0,
                 color,
-            ]);
+            ])?;
         }
         Ok(())
     };
@@ -433,7 +438,7 @@ fn pack_toolpath_geometry(request: ToolpathPackingRequest<'_>) -> Result<Vec<f32
             }
         }
     }
-    Ok(output)
+    Ok(())
 }
 
 struct StlInspection {
@@ -686,12 +691,18 @@ impl SurfaceGrid {
         for key in keys {
             let cell = &self.voxels[&key];
             let [x, y, z] = cell.center();
-            let outward = match cell.role {
-                ToolpathRole::TopSurface | ToolpathRole::Adhesion => [0.0, 0.0, 1.0],
-                ToolpathRole::BottomSurface => [0.0, 0.0, -1.0],
-                _ => [x - center[0], y - center[1], z - center[2]],
+            // Planar skin normals are known. A local fit can mix in bridges
+            // underneath a short part and make a flat top appear perforated.
+            // Preserve the height of each sample, including shallow Z changes.
+            let light = match cell.role {
+                ToolpathRole::TopSurface | ToolpathRole::Adhesion => 1.073,
+                ToolpathRole::BottomSurface => 0.527,
+                _ => self.light(
+                    key,
+                    [x, y, z],
+                    [x - center[0], y - center[1], z - center[2]],
+                ),
             };
-            let light = self.light(key, [x, y, z], outward);
             points.push([x, y, z, cell.role.code(), cell.tool as f32, light]);
         }
         Some(PreviewSurface {
@@ -786,7 +797,13 @@ impl PreviewPathAccumulator {
                 layer,
                 role,
                 tool,
-                segments: Vec::new(),
+                // Infill and support often consist of many independent
+                // one-segment paths. Avoid reserving four records for each.
+                segments: if matches!(role, ToolpathRole::OuterWall | ToolpathRole::InnerWall) {
+                    Vec::new()
+                } else {
+                    Vec::with_capacity(1)
+                },
             });
             self.next_order = self.next_order.saturating_add(1);
         }
@@ -810,7 +827,6 @@ impl PreviewPathAccumulator {
         if self.retained_segments > MAX_PREVIEW_SEGMENTS {
             self.compact();
         }
-        self.paths.sort_by_key(|path| path.order);
         let mut segments = Vec::with_capacity(self.retained_segments);
         let mut paths = Vec::with_capacity(self.paths.len());
         for path in self.paths {
@@ -866,26 +882,40 @@ impl ToolpathRole {
 
     fn from_label(label: &str) -> Self {
         let normalized = label.trim().to_ascii_lowercase();
-        if normalized.contains("outer wall") || normalized.contains("external perimeter") {
-            Self::OuterWall
-        } else if normalized.contains("inner wall") || normalized.contains("perimeter") {
-            Self::InnerWall
+        // Cura uses hyphens and uppercase tokens, while Prusa/Orca use words.
+        // A support interface or overhang perimeter has a more specific role
+        // than the generic wall/solid infill text it may also contain.
+        if normalized.contains("support") {
+            Self::Support
         } else if normalized.contains("bridge") || normalized.contains("overhang") {
             Self::Bridge
-        } else if normalized.contains("support") {
-            Self::Support
+        } else if normalized == "wall-outer"
+            || normalized.contains("outer wall")
+            || normalized.contains("external perimeter")
+        {
+            Self::OuterWall
+        } else if normalized == "wall-inner"
+            || normalized.contains("inner wall")
+            || normalized.contains("perimeter")
+        {
+            Self::InnerWall
         } else if normalized.contains("skirt")
             || normalized.contains("brim")
             || normalized.contains("raft")
         {
             Self::Adhesion
-        } else if normalized.contains("top surface") {
+        } else if normalized.contains("top surface")
+            || normalized.contains("top solid")
+            || normalized == "ironing"
+        {
             Self::TopSurface
-        } else if normalized.contains("bottom surface") {
+        } else if normalized.contains("bottom surface") || normalized.contains("bottom solid") {
             Self::BottomSurface
-        } else if normalized.contains("solid") {
+        } else if normalized.contains("solid")
+            || matches!(normalized.as_str(), "skin" | "gap fill" | "gap infill")
+        {
             Self::InternalSolid
-        } else if normalized.contains("infill") {
+        } else if normalized.contains("infill") || normalized == "fill" {
             Self::Infill
         } else {
             Self::Other
@@ -905,24 +935,28 @@ fn simplify_continuous_path(segments: Vec<[f32; 7]>, limit: usize) -> Vec<[f32; 
         return Vec::new();
     }
 
-    let vertex_count = segments.len() + 1;
-    let mut previous = (0..vertex_count)
-        .map(|index| index.checked_sub(1))
-        .collect::<Vec<_>>();
-    let mut next = (0..vertex_count)
-        .map(|index| (index + 1 < vertex_count).then_some(index + 1))
-        .collect::<Vec<_>>();
-    let mut removed = vec![false; vertex_count];
-    let mut generations = vec![0_u32; vertex_count];
-    let mut candidates = BinaryHeap::with_capacity(vertex_count.saturating_sub(2));
-
-    for index in 1..vertex_count - 1 {
-        candidates.push(PathVertexCandidate {
+    // Even before compaction a path stays below 240,002 vertices. Two
+    // packed u32 links use eight bytes per vertex on ARM64, instead of two
+    // Option<usize> values plus a removed bitmap. A sentinel marks each end.
+    const NONE: u32 = u32::MAX;
+    let last = segments.len() as u32;
+    let mut links: Vec<[u32; 2]> = (0..=last)
+        .map(|index| {
+            [
+                index.wrapping_sub(1),
+                if index == last { NONE } else { index + 1 },
+            ]
+        })
+        .collect();
+    let mut generations = vec![0_u32; segments.len() + 1];
+    let initial = (1..last)
+        .map(|index| PathVertexCandidate {
             area: path_vertex_area(&segments, index - 1, index, index + 1),
             index,
             generation: 0,
-        });
-    }
+        })
+        .collect::<Vec<_>>();
+    let mut candidates = BinaryHeap::from(initial);
 
     let mut remaining_segments = segments.len();
     let mut minimum_area = 0.0_f64;
@@ -930,42 +964,45 @@ fn simplify_continuous_path(segments: Vec<[f32; 7]>, limit: usize) -> Vec<[f32; 
         let Some(candidate) = candidates.pop() else {
             break;
         };
-        if removed[candidate.index] || generations[candidate.index] != candidate.generation {
+        let index = candidate.index as usize;
+        let [left, right] = links[index];
+        if left == NONE || right == NONE || generations[index] != candidate.generation {
             continue;
         }
-        let (Some(left), Some(right)) = (previous[candidate.index], next[candidate.index]) else {
-            continue;
-        };
 
-        removed[candidate.index] = true;
-        previous[right] = Some(left);
-        next[left] = Some(right);
+        links[index] = [NONE; 2];
+        links[right as usize][0] = left;
+        links[left as usize][1] = right;
         remaining_segments -= 1;
         minimum_area = minimum_area.max(candidate.area);
 
         for neighbor in [left, right] {
-            let (Some(neighbor_left), Some(neighbor_right)) = (previous[neighbor], next[neighbor])
-            else {
+            let [neighbor_left, neighbor_right] = links[neighbor as usize];
+            if neighbor_left == NONE || neighbor_right == NONE {
                 continue;
-            };
-            generations[neighbor] = generations[neighbor].wrapping_add(1);
+            }
+            let generation = &mut generations[neighbor as usize];
+            *generation = generation.wrapping_add(1);
             candidates.push(PathVertexCandidate {
                 area: path_vertex_area(&segments, neighbor_left, neighbor, neighbor_right)
                     .max(minimum_area),
                 index: neighbor,
-                generation: generations[neighbor],
+                generation: *generation,
             });
         }
     }
+    drop(candidates);
+    drop(generations);
 
-    let retained = (0..vertex_count)
-        .filter(|index| !removed[*index])
-        .collect::<Vec<_>>();
-    let mut simplified = Vec::with_capacity(retained.len().saturating_sub(1));
-    for pair in retained.windows(2) {
-        let start = path_vertex(&segments, pair[0]);
-        let end = path_vertex(&segments, pair[1]);
-        let metadata = segments[pair[1] - 1];
+    // Traverse the surviving chain directly. No second vector of retained
+    // indices or scan of discarded vertices is needed.
+    let mut simplified = Vec::with_capacity(remaining_segments);
+    let mut previous = 0;
+    while links[previous][1] != NONE {
+        let next = links[previous][1] as usize;
+        let start = path_vertex(&segments, previous);
+        let end = path_vertex(&segments, next);
+        let metadata = segments[next - 1];
         simplified.push([
             start[0],
             start[1],
@@ -975,6 +1012,7 @@ fn simplify_continuous_path(segments: Vec<[f32; 7]>, limit: usize) -> Vec<[f32; 
             metadata[5],
             metadata[6],
         ]);
+        previous = next;
     }
     simplified
 }
@@ -982,7 +1020,7 @@ fn simplify_continuous_path(segments: Vec<[f32; 7]>, limit: usize) -> Vec<[f32; 
 #[derive(Clone, Copy, Debug)]
 struct PathVertexCandidate {
     area: f64,
-    index: usize,
+    index: u32,
     generation: u32,
 }
 
@@ -1020,14 +1058,20 @@ fn path_vertex(segments: &[[f32; 7]], index: usize) -> [f32; 2] {
     }
 }
 
-fn path_vertex_area(segments: &[[f32; 7]], left: usize, center: usize, right: usize) -> f64 {
-    let left = path_vertex(segments, left);
-    let center = path_vertex(segments, center);
-    let right = path_vertex(segments, right);
-    let twice_area = (f64::from(center[0] - left[0]) * f64::from(right[1] - left[1])
-        - f64::from(center[1] - left[1]) * f64::from(right[0] - left[0]))
-    .abs();
-    twice_area * 0.5
+fn path_vertex_area(segments: &[[f32; 7]], left: u32, center: u32, right: u32) -> f64 {
+    let [a, b, c] = [left, center, right].map(|i| path_vertex(segments, i as usize));
+    let [abx, aby, acx, acy] = [b[0] - a[0], b[1] - a[1], c[0] - a[0], c[1] - a[1]].map(f64::from);
+    let planar = abx * acy - aby * acx;
+    // A geometrically straight XY pass may still carry a non-planar top
+    // correction. Include the Z variation when ranking vertices for removal.
+    let [az, bz, cz] =
+        [left, center, right].map(|i| f64::from(segments[i.saturating_sub(1) as usize][4]));
+    if az == bz && bz == cz {
+        return planar.abs() * 0.5;
+    }
+    let xz = abx * (cz - az) - (bz - az) * acx;
+    let yz = aby * (cz - az) - (bz - az) * acy;
+    (planar * planar + xz * xz + yz * yz).sqrt() * 0.5
 }
 
 fn compact_preview_paths(mut paths: Vec<PreviewPath>, limit: usize) -> Vec<PreviewPath> {
@@ -1061,7 +1105,7 @@ fn compact_preview_paths(mut paths: Vec<PreviewPath>, limit: usize) -> Vec<Previ
     ];
     let mut role_paths: [Vec<PreviewPath>; ToolpathRole::COUNT] =
         std::array::from_fn(|_| Vec::new());
-    for path in paths.drain(..) {
+    for path in paths {
         role_paths[path.role as usize].push(path);
     }
     let role_totals: [usize; ToolpathRole::COUNT] = std::array::from_fn(|role| {
@@ -1093,17 +1137,62 @@ fn compact_preview_paths(mut paths: Vec<PreviewPath>, limit: usize) -> Vec<Previ
 
     let mut compacted = Vec::new();
     for role in 0..ToolpathRole::COUNT {
-        compacted.extend(compact_role_paths(
+        compacted.extend(compact_tool_paths(
             std::mem::take(&mut role_paths[role]),
             role_budgets[role],
             role,
         ));
     }
-    compacted.sort_by_key(|path| path.order);
+    compacted.sort_unstable_by_key(|path| path.order);
     compacted
 }
 
-fn compact_role_paths(mut paths: Vec<PreviewPath>, budget: usize, role: usize) -> Vec<PreviewPath> {
+// A small filament inlay can disappear if its paths fall between evenly
+// sampled layers of a much larger tool. Protect each tool within its role
+// before distributing remaining segments in proportion to original detail.
+fn compact_tool_paths(paths: Vec<PreviewPath>, budget: usize, role: usize) -> Vec<PreviewPath> {
+    let Some(first) = paths.first() else {
+        return paths;
+    };
+    if budget == 0 || paths.iter().all(|path| path.tool == first.tool) {
+        return compact_role_paths(paths, budget, role);
+    }
+    let mut totals = [0usize; TOOLPATH_TOOL_COUNT];
+    for path in &paths {
+        totals[path.tool] += path.segments.len();
+    }
+    let total: usize = totals.iter().sum();
+    if total <= budget {
+        return paths;
+    }
+    let mut allocation = totals.map(|count| count.min(3));
+    let reserved: usize = allocation.iter().sum();
+    if reserved > budget {
+        return compact_role_paths(paths, budget, role);
+    }
+    let mut available = budget - reserved;
+    let mut needed = total - reserved;
+    for (amount, count) in allocation.iter_mut().zip(totals) {
+        let unmet = count - *amount;
+        if unmet != 0 {
+            let extra = (available as u64 * unmet as u64 / needed as u64) as usize;
+            available -= extra;
+            needed -= unmet;
+            *amount += extra;
+        }
+    }
+    let mut by_tool: [Vec<PreviewPath>; TOOLPATH_TOOL_COUNT] = std::array::from_fn(|_| Vec::new());
+    for path in paths {
+        by_tool[path.tool].push(path);
+    }
+    by_tool
+        .into_iter()
+        .zip(allocation)
+        .flat_map(|(group, limit)| compact_role_paths(group, limit, role))
+        .collect()
+}
+
+fn compact_role_paths(paths: Vec<PreviewPath>, budget: usize, role: usize) -> Vec<PreviewPath> {
     if budget == 0 || paths.is_empty() {
         return Vec::new();
     }
@@ -1173,7 +1262,7 @@ fn compact_role_paths(mut paths: Vec<PreviewPath>, budget: usize, role: usize) -
     }
 
     paths
-        .drain(..)
+        .into_iter()
         .zip(allocations)
         .filter_map(|(mut path, allocation)| {
             if allocation == 0 {
@@ -2321,6 +2410,63 @@ fn transform_stl_group(
     })
 }
 
+/// G-code words need no separating space. Do not scan a macro name or a
+/// parenthesized comment for axis letters, or interpret X10E2 as 1000 mm.
+struct MotionWords<'a>(&'a str);
+
+impl<'a> Iterator for MotionWords<'a> {
+    type Item = &'a str;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let word = loop {
+            let rest = self.0.trim_ascii_start();
+            if !rest.starts_with('(') {
+                break rest;
+            }
+            let mut depth = 0;
+            let close = rest.bytes().position(|byte| {
+                match byte {
+                    b'(' => depth += 1,
+                    b')' => depth -= 1,
+                    _ => {}
+                }
+                depth == 0
+            })?;
+            self.0 = &rest[close + 1..];
+        };
+        let bytes = word.as_bytes();
+        let &axis = bytes.first()?;
+        let mut end = 1;
+        if axis.is_ascii_alphabetic()
+            && matches!(bytes.get(1), Some(b'0'..=b'9' | b'.' | b'+' | b'-'))
+        {
+            while let Some(&c) = bytes.get(end) {
+                if c.is_ascii_digit() || c == b'.' || c == b'-' || c == b'+' {
+                    end += 1;
+                } else if c == b'e'
+                    && axis.eq_ignore_ascii_case(&b'E')
+                    && bytes
+                        .get(end + 1)
+                        .is_some_and(|d| d.is_ascii_digit() || matches!(d, b'+' | b'-'))
+                {
+                    // Retain tiny E values written in scientific notation.
+                    end += 1;
+                } else {
+                    break;
+                }
+            }
+        } else {
+            end = bytes
+                .iter()
+                .position(|c| c.is_ascii_whitespace() || *c == b'(')
+                .unwrap_or(bytes.len());
+        }
+        let (token, rest) = word.split_at(end);
+        self.0 = rest;
+        Some(token)
+    }
+}
+
 #[derive(Default)]
 struct GcodeAxes {
     x: Option<f32>,
@@ -2329,6 +2475,8 @@ struct GcodeAxes {
     e: Option<f32>,
     i: Option<f32>,
     j: Option<f32>,
+    r: Option<f32>,
+    f: Option<f32>,
 }
 
 fn parse_gcode_axes<'a>(tokens: impl Iterator<Item = &'a str>) -> GcodeAxes {
@@ -2338,13 +2486,15 @@ fn parse_gcode_axes<'a>(tokens: impl Iterator<Item = &'a str>) -> GcodeAxes {
         let Some(axis) = token.as_bytes().first().copied() else {
             continue;
         };
-        let (slot, bit) = match axis {
+        let (slot, bit) = match axis.to_ascii_uppercase() {
             b'X' => (&mut axes.x, 1 << 0),
             b'Y' => (&mut axes.y, 1 << 1),
             b'E' => (&mut axes.e, 1 << 2),
             b'I' => (&mut axes.i, 1 << 3),
             b'J' => (&mut axes.j, 1 << 4),
             b'Z' => (&mut axes.z, 1 << 5),
+            b'R' => (&mut axes.r, 1 << 6),
+            b'F' => (&mut axes.f, 1 << 7),
             _ => continue,
         };
         if seen & bit != 0 {
@@ -2398,23 +2548,57 @@ struct ArcPreview {
     z: f32,
 }
 
-fn push_arc_preview(
-    preview_paths: &mut PreviewPathAccumulator,
-    layer: usize,
-    role: ToolpathRole,
-    tool: usize,
-    arc: ArcPreview,
-) -> bool {
-    let ArcPreview {
-        start,
-        end,
-        center,
-        clockwise,
-        z,
-    } = arc;
+#[derive(Clone, Copy)]
+struct ArcGeometry {
+    center: [f32; 2],
+    radius: f32,
+    start_angle: f32,
+    sweep: f32,
+}
+
+fn arc_center(
+    state: &MotionState,
+    axes: &GcodeAxes,
+    [next_x, next_y]: [f32; 2],
+    clockwise_arc: bool,
+) -> Option<[f32; 2]> {
+    let (x, y, unit_scale) = (state.x, state.y, state.unit_scale);
+    if !state.xy_plane {
+        None
+    } else if axes.i.is_some() || axes.j.is_some() {
+        if state.absolute_arc_center {
+            axes.i.zip(axes.j).map(|(i, j)| {
+                [
+                    state.x_origin + i * unit_scale,
+                    state.y_origin + j * unit_scale,
+                ]
+            })
+        } else {
+            Some([
+                x + axes.i.unwrap_or_default() * unit_scale,
+                y + axes.j.unwrap_or_default() * unit_scale,
+            ])
+        }
+    } else {
+        axes.r.and_then(|r| {
+            radius_arc_center([x, y], [next_x, next_y], r * unit_scale, clockwise_arc)
+        })
+    }
+}
+
+fn arc_geometry(
+    start: [f32; 2],
+    end: [f32; 2],
+    center: [f32; 2],
+    clockwise: bool,
+) -> Option<ArcGeometry> {
     let radius = ((start[0] - center[0]).powi(2) + (start[1] - center[1]).powi(2)).sqrt();
     if !radius.is_finite() || radius <= 0.000_001 {
-        return false;
+        return None;
+    }
+    let end_radius = ((end[0] - center[0]).powi(2) + (end[1] - center[1]).powi(2)).sqrt();
+    if (end_radius - radius).abs() > 0.05f32.max(radius * 0.01) {
+        return None;
     }
     let start_angle = (start[1] - center[1]).atan2(start[0] - center[0]);
     let end_angle = (end[1] - center[1]).atan2(end[0] - center[0]);
@@ -2431,7 +2615,66 @@ fn push_arc_preview(
     } else if sweep <= 0.0 {
         sweep += full_turn;
     }
-    let segment_count = ((radius * sweep.abs() / 0.6).ceil() as usize).clamp(2, 256);
+    Some(ArcGeometry {
+        center,
+        radius,
+        start_angle,
+        sweep,
+    })
+}
+
+fn push_arc_preview(
+    output: Option<&mut PreviewPathAccumulator>,
+    bounds: Option<&mut LayerIndex>,
+    layer: usize,
+    role: ToolpathRole,
+    tool: usize,
+    arc: ArcPreview,
+) -> bool {
+    let ArcPreview {
+        start,
+        end,
+        center,
+        clockwise,
+        z,
+    } = arc;
+    let Some(ArcGeometry {
+        radius,
+        start_angle,
+        sweep,
+        ..
+    }) = arc_geometry(start, end, center, clockwise)
+    else {
+        return false;
+    };
+    let full_turn = std::f32::consts::TAU;
+    if let Some(index) = bounds {
+        // Include true XY extrema even if no tessellated point hits a quadrant.
+        for (turn, dx, dy) in [
+            (0., radius, 0.),
+            (1., 0., radius),
+            (2., -radius, 0.),
+            (3., 0., -radius),
+        ] {
+            let angle = turn * std::f32::consts::FRAC_PI_2;
+            let delta = if clockwise {
+                start_angle - angle
+            } else {
+                angle - start_angle
+            };
+            if delta.rem_euclid(full_turn) <= sweep.abs() {
+                index.include_xy(layer, [center[0] + dx, center[1] + dy]);
+            }
+        }
+    }
+    let Some(preview_paths) = output else {
+        return true;
+    };
+    // Bound chord error instead of using a fixed step length. Tiny circles
+    // need enough vertices to avoid collapsing to an out-and-back line.
+    let max_step =
+        (2.0 * (1.0 - 0.0125 / radius).clamp(-1.0, 1.0).acos()).min(std::f32::consts::FRAC_PI_8);
+    let segment_count = ((sweep.abs() / max_step).ceil() as usize).clamp(2, 256);
     let mut previous = start;
     for index in 1..=segment_count {
         let next = if index == segment_count {
@@ -2462,45 +2705,128 @@ fn push_arc_preview(
     true
 }
 
+// R-format XY arcs have two candidate centers. A negative R selects the
+// longer sweep. An impossible radius is not an instruction to draw a chord.
+fn radius_arc_center(
+    start: [f32; 2],
+    end: [f32; 2],
+    radius: f32,
+    clockwise: bool,
+) -> Option<[f32; 2]> {
+    let [x, y] = start.map(f64::from);
+    let [end_x, end_y] = end.map(f64::from);
+    let dx = end_x - x;
+    let dy = end_y - y;
+    let chord = dx.hypot(dy);
+    let r = f64::from(radius);
+    if !r.is_finite()
+        || r.abs() > f64::from(MAX_GCODE_COORDINATE_ABS_MM)
+        || chord < 1e-6
+        || chord > 2.0 * r.abs() + 0.001
+        || r == 0.0
+    {
+        return None;
+    }
+    let side = if clockwise != radius.is_sign_negative() {
+        -1.0
+    } else {
+        1.0
+    };
+    let distance = (r * r - 0.25 * chord * chord).max(0.0).sqrt();
+    let offset = side * distance / chord;
+    Some([
+        (x + 0.5 * dx - dy * offset) as f32,
+        (y + 0.5 * dy + dx * offset) as f32,
+    ])
+}
+
 fn preview_gcode(
     path: &str,
     requested_start_layer: usize,
     requested_end_layer: usize,
 ) -> Result<GcodeLayerPreview, EngineError> {
-    let start_layer = requested_start_layer.min(requested_end_layer);
-    let end_layer = requested_start_layer.max(requested_end_layer);
-    let mut reader = BufReader::with_capacity(256 * 1024, open_regular_file(path)?);
-    let mut current_layer: Option<usize> = None;
-    let mut layer_count = 0usize;
-    let mut layer_z = 0.0f32;
+    let mut file = open_regular_file(path)?;
+    let identity = preview_seek::identity(&file.metadata()?);
+    let start = requested_start_layer.min(requested_end_layer);
+    let end = requested_start_layer.max(requested_end_layer);
+    let cached = LayerIndex::lookup(identity, start);
+    let mut fresh = LayerIndex::new();
+    let mut preview = read_preview_range(&mut file, start, end, cached, &mut fresh, false, None)?;
+    // The first request may arrive with an out-of-date restored range. Clamp
+    // it to the actual last layer, including its paths, not just its label.
+    if cached.is_none() && start >= preview.layer_count {
+        preview = read_preview_range(
+            &mut file,
+            start,
+            end,
+            fresh.seek(start),
+            &mut LayerIndex::new(),
+            false,
+            None,
+        )?;
+    }
+    if identity != preview_seek::identity(&file.metadata()?)
+        || identity != preview_seek::identity(&std::fs::metadata(path)?)
+    {
+        return Err(EngineError::Parse(
+            "G-code changed while building the preview".to_owned(),
+        ));
+    }
+    if cached.is_none() {
+        fresh.publish(identity);
+    }
+    Ok(preview)
+}
+
+fn read_preview_range(
+    file: &mut File,
+    start: usize,
+    end: usize,
+    cached: Option<(usize, Checkpoint)>,
+    fresh: &mut LayerIndex,
+    infer_layers: bool,
+    mut trace: Option<&mut preview_trace::MotionPage>,
+) -> Result<GcodeLayerPreview, EngineError> {
+    let mut current_layer = None;
+    let mut offset = 0;
+    let mut state = MotionState::default();
+    let mut start_layer = start;
+    let mut end_layer = end;
+    if let Some((count, checkpoint)) = cached {
+        start_layer = start.min(count - 1);
+        end_layer = end.min(count - 1);
+        current_layer = Some(checkpoint.layer);
+        state = checkpoint.state;
+        offset = checkpoint.offset;
+        file.seek(SeekFrom::Start(offset))?;
+    }
+    let buffer_size = if cached.is_some() && start_layer == end_layer {
+        32 * 1024
+    } else {
+        256 * 1024
+    };
+    let mut reader = BufReader::with_capacity(buffer_size, file);
+    if infer_layers {
+        state.marker = Some(LayerMarker::DepositedZ);
+    }
+    let mut heights = preview_seek::Heights::new();
+    let mut sequential = false;
+    let mut objects = preview_seek::ObjectEvidence::default();
+    let mut missing_height = false;
+    let mut numbered_layer = None;
     let mut nonplanar_z = None;
-    let mut all_layer_z_values = Vec::<f32>::new();
-    let mut min_requested_z: Option<f32> = None;
-    let mut max_requested_z: Option<f32> = None;
-    let mut x = 0.0f32;
-    let mut y = 0.0f32;
-    let mut x_origin = 0.0f32;
-    let mut y_origin = 0.0f32;
-    let mut e = 0.0f32;
-    let mut relative_positioning = false;
-    let mut relative_extrusion = false;
-    let mut unit_scale = 1.0f32;
-    let mut toolpath_role = ToolpathRole::Other;
-    let mut active_tool = 0usize;
     let mut preview_paths = PreviewPathAccumulator {
         surface: (end_layer > start_layer).then(SurfaceGrid::new),
         ..Default::default()
     };
     let mut line_buffer = Vec::with_capacity(256);
+    let requested = start_layer..=end_layer;
 
     loop {
         line_buffer.clear();
         let bytes_read = (&mut reader)
             .take((MAX_TEXT_LINE_BYTES + 1) as u64)
             .read_until(b'\n', &mut line_buffer)?;
-        if bytes_read == 0 {
-            break;
-        }
         if line_buffer.len() > MAX_TEXT_LINE_BYTES {
             return Err(EngineError::Parse(
                 "G-code line exceeds the supported limit".to_owned(),
@@ -2508,153 +2834,272 @@ fn preview_gcode(
         }
         let line = std::str::from_utf8(&line_buffer)
             .map_err(|_| EngineError::Parse("G-code contains invalid UTF-8".to_owned()))?;
+        let line = if offset == 0 {
+            line.trim_start_matches('\u{feff}')
+        } else {
+            line
+        };
+        offset += bytes_read as u64;
+        state.line_number = state.line_number.saturating_add(1);
         let trimmed = strip_gcode_line_number(line.trim_ascii());
-        if matches!(trimmed, ";LAYER_CHANGE" | "; CHANGE_LAYER") {
+        let comment = trimmed.strip_prefix(';').map(str::trim_ascii_start);
+        let marker = match comment {
+            Some("LAYER_CHANGE" | "CHANGE_LAYER") => Some(LayerMarker::Change),
+            Some(value) => value
+                .strip_prefix("LAYER:")
+                .and_then(|value| value.trim_ascii().parse::<i32>().ok())
+                .map(|number| {
+                    sequential |= number <= 0 && numbered_layer.is_some_and(|last| number <= last);
+                    numbered_layer = Some(number);
+                    LayerMarker::Numbered
+                }),
+            _ => None,
+        };
+        if bytes_read == 0 || marker.is_some() {
+            if let Some(marker) = marker {
+                // Do not double count a numbered marker injected by a custom
+                // layer script into a file already using CHANGE_LAYER.
+                if state.marker.is_some_and(|existing| existing != marker) {
+                    continue;
+                }
+                state.marker = Some(marker);
+            }
+            if let Some(layer) = current_layer {
+                heights.complete(requested.contains(&layer))?;
+                // Index hits end at the next layer boundary. A cold read must
+                // still validate the entire document before indexing it.
+                if cached.is_some() && layer == end_layer {
+                    break;
+                }
+            }
+            if bytes_read == 0 {
+                break;
+            }
             nonplanar_z = None;
             preview_paths.break_path();
-            let next = current_layer
-                .map(|layer| layer.checked_add(1))
-                .unwrap_or(Some(0))
-                .ok_or_else(|| EngineError::Parse("G-code has too many layers".to_owned()))?;
+            let next = current_layer.map_or(0, |layer| layer + 1);
             if next >= MAX_PREVIEW_LAYERS {
                 return Err(EngineError::Parse("G-code has too many layers".to_owned()));
             }
             current_layer = Some(next);
-            layer_count = layer_count.max(
-                next.checked_add(1)
-                    .ok_or_else(|| EngineError::Parse("G-code has too many layers".to_owned()))?,
-            );
-            continue;
-        }
-        if let Some(value) = trimmed
-            .strip_prefix(";Z:")
-            .or_else(|| trimmed.strip_prefix("; Z_HEIGHT:"))
-        {
-            if let Ok(parsed) = value.trim_ascii().parse::<f32>()
-                && parsed.is_finite()
-                && parsed.abs() <= MAX_GCODE_COORDINATE_ABS_MM
-            {
-                layer_z = parsed;
-                if let Some(layer) = current_layer {
-                    if all_layer_z_values.len() <= layer {
-                        all_layer_z_values.resize(layer + 1, f32::NAN);
-                    }
-                    all_layer_z_values[layer] = parsed;
-                }
-                if current_layer.is_some_and(|layer| (start_layer..=end_layer).contains(&layer)) {
-                    min_requested_z =
-                        Some(min_requested_z.map_or(parsed, |value| value.min(parsed)));
-                    max_requested_z =
-                        Some(max_requested_z.map_or(parsed, |value| value.max(parsed)));
-                }
+            if cached.is_none() {
+                fresh.record(next, offset, state);
             }
             continue;
         }
-        if trimmed == ";DUCKY_NONPLANAR_BEGIN" {
-            nonplanar_z = Some(layer_z);
-            continue;
-        }
-        if trimmed == ";DUCKY_NONPLANAR_END" {
-            nonplanar_z = None;
-            continue;
-        }
-        if let Some(value) = trimmed.strip_prefix(";TYPE:") {
-            preview_paths.break_path();
-            toolpath_role = ToolpathRole::from_label(value);
+        if let Some(comment) = comment {
+            if matches!(
+                comment,
+                "print_sequence = by object" | "complete_objects = 1"
+            ) {
+                sequential = true;
+            } else if let Some(name) = comment.strip_prefix("printing object ") {
+                sequential |= objects.distinct(0, name);
+            } else if let Some(name) = comment.strip_prefix("start printing object,") {
+                sequential |= objects.distinct(1, name);
+            } else if let Some(value) = comment
+                .strip_prefix("Z:")
+                .or_else(|| comment.strip_prefix("Z_HEIGHT:"))
+            {
+                if current_layer.is_some()
+                    && state.marker != Some(LayerMarker::DepositedZ)
+                    && let Ok(parsed) = value.trim_ascii().parse::<f32>()
+                    && parsed.is_finite()
+                    && parsed.abs() <= MAX_GCODE_COORDINATE_ABS_MM
+                {
+                    heights.current = Some(parsed);
+                }
+            } else if comment == "DUCKY_NONPLANAR_BEGIN" {
+                nonplanar_z = heights.current;
+            } else if comment == "DUCKY_NONPLANAR_END" {
+                nonplanar_z = None;
+            } else if let Some(value) = comment
+                .strip_prefix("TYPE:")
+                .or_else(|| comment.strip_prefix("FEATURE:"))
+            {
+                preview_paths.break_path();
+                state.role = ToolpathRole::from_label(value);
+            }
             continue;
         }
 
-        let command = trimmed
-            .split_once(';')
-            .map_or(trimmed, |(command, _)| command)
-            .trim_ascii();
-        let mut tokens = command.split_ascii_whitespace();
-        let opcode = tokens.next().unwrap_or("");
+        let command = trimmed.split([';', '*']).next().unwrap_or_default();
+        let mut tokens = MotionWords(command);
+        let Some(opcode) = tokens.next() else {
+            continue;
+        };
+        let mut normalized_opcode = [0u8; 8];
+        let opcode = if opcode.as_bytes()[0].is_ascii_lowercase()
+            && opcode.len() <= normalized_opcode.len()
+        {
+            let buffer = &mut normalized_opcode[..opcode.len()];
+            buffer.copy_from_slice(opcode.as_bytes());
+            buffer.make_ascii_uppercase();
+            std::str::from_utf8(buffer).unwrap_or_default()
+        } else {
+            opcode
+        };
         if let Some(next_tool) = parse_preview_tool(opcode) {
-            if next_tool != active_tool {
+            if next_tool != state.tool {
                 preview_paths.break_path();
-                active_tool = next_tool;
+                state.tool = next_tool;
             }
             continue;
         }
-        if opcode == "G20" {
-            unit_scale = 25.4;
-            continue;
-        }
-        if opcode == "G21" {
-            unit_scale = 1.0;
-            continue;
-        }
-        if opcode == "G90" {
-            relative_positioning = false;
-            continue;
-        }
-        if opcode == "G91" {
-            relative_positioning = true;
-            continue;
-        }
-        if opcode == "M82" {
-            relative_extrusion = false;
-            continue;
-        }
-        if opcode == "M83" {
-            relative_extrusion = true;
-            continue;
-        }
-        if opcode == "G92" {
-            let axes = parse_gcode_axes(tokens);
-            let has_x = axes.x.is_some();
-            let has_y = axes.y.is_some();
-            let has_e = axes.e.is_some();
-            if let Some(next_x) = axes.x {
-                x_origin = x - next_x * unit_scale;
-            }
-            if let Some(next_y) = axes.y {
-                y_origin = y - next_y * unit_scale;
-            }
-            if let Some(next_e) = axes.e {
-                e = next_e * unit_scale;
-            }
-            if !has_x && !has_y && !has_e {
-                x_origin = x;
-                y_origin = y;
-                e = 0.0;
-            }
-            continue;
-        }
-        let linear_move = matches!(opcode, "G0" | "G00" | "G1" | "G01");
         let clockwise_arc = matches!(opcode, "G2" | "G02");
-        let counter_clockwise_arc = matches!(opcode, "G3" | "G03");
-        if !linear_move && !clockwise_arc && !counter_clockwise_arc {
+        let is_arc = clockwise_arc || matches!(opcode, "G3" | "G03");
+        match opcode {
+            "EXCLUDE_OBJECT_START" => {
+                if let Some(name) = tokens.find_map(|token| token.strip_prefix("NAME=")) {
+                    sequential |= objects.distinct(2, name);
+                }
+                continue;
+            }
+            "G20" => state.unit_scale = 25.4,
+            "G21" => state.unit_scale = 1.0,
+            "G28" => state.known_xy = 0,
+            "G17" => state.xy_plane = true,
+            "G18" | "G19" => state.xy_plane = false,
+            "G90.1" => state.absolute_arc_center = true,
+            "G91.1" => state.absolute_arc_center = false,
+            "G93" | "G95" => {
+                state.linear_feed = false;
+                state.feed = None;
+            }
+            "G94" => state.linear_feed = true,
+            "G90" => state.relative_positioning = false,
+            "G91" => state.relative_positioning = true,
+            "M82" => state.relative_extrusion = false,
+            "M83" => state.relative_extrusion = true,
+            "G92" => {
+                let mut parameters = tokens.peekable();
+                let reset_all = parameters.peek().is_none();
+                let axes = parse_gcode_axes(parameters);
+                if let Some(next_x) = axes.x {
+                    state.x_origin = state.x - next_x * state.unit_scale;
+                }
+                if let Some(next_y) = axes.y {
+                    state.y_origin = state.y - next_y * state.unit_scale;
+                }
+                if let Some(next_z) = axes.z {
+                    state.z_origin = *state.z.get_or_insert(0.0) - next_z * state.unit_scale;
+                }
+                if let Some(next_e) = axes.e {
+                    state.e = next_e * state.unit_scale;
+                }
+                // In particular, G92 Z0 must not reset either XY or E.
+                if reset_all {
+                    state.x_origin = state.x;
+                    state.y_origin = state.y;
+                    state.z_origin = *state.z.get_or_insert(0.0);
+                    state.e = 0.0;
+                }
+                continue;
+            }
+            _ => {}
+        }
+        if !is_arc && !matches!(opcode, "G0" | "G00" | "G1" | "G01") {
             continue;
         }
 
         let axes = parse_gcode_axes(tokens);
-        let next_x = positioned_axis(axes.x, x, x_origin, relative_positioning, unit_scale);
-        let next_y = positioned_axis(axes.y, y, y_origin, relative_positioning, unit_scale);
-        let next_e = axes.e.map(|value| value * unit_scale);
-        let relative_e = relative_positioning || relative_extrusion;
-        let extruding =
-            next_e.is_some_and(|value| if relative_e { value > 0.0 } else { value > e });
-
-        let moved = next_x != x || next_y != y;
-        let arc_center_offsets = if clockwise_arc || counter_clockwise_arc {
-            let i = axes.i;
-            let j = axes.j;
-            (i.is_some() || j.is_some())
-                .then_some([i.unwrap_or(0.0) * unit_scale, j.unwrap_or(0.0) * unit_scale])
+        let (x, y) = (state.x, state.y);
+        let unit_scale = state.unit_scale;
+        if state.linear_feed
+            && let Some(feed) = axes.f
+        {
+            state.feed = Some(feed * unit_scale / 60.0).filter(|v| v.is_finite() && *v > 0.0);
+        }
+        let relative_positioning = state.relative_positioning;
+        let next_x = positioned_axis(axes.x, x, state.x_origin, relative_positioning, unit_scale);
+        let next_y = positioned_axis(axes.y, y, state.y_origin, relative_positioning, unit_scale);
+        let known_after = if relative_positioning {
+            state.known_xy
         } else {
-            None
+            state.known_xy | u8::from(axes.x.is_some()) | (u8::from(axes.y.is_some()) << 1)
         };
-        let motion = moved || arc_center_offsets.is_some();
-        let requested_layer =
-            current_layer.filter(|layer| (start_layer..=end_layer).contains(layer));
+        let z_before_move = state.z;
+        if let Some(z) = axes.z {
+            let next_z = if relative_positioning {
+                state.z.map(|current| current + z * unit_scale)
+            } else {
+                Some(state.z_origin + z * unit_scale)
+            };
+            state.z = next_z.filter(|z| z.is_finite() && z.abs() <= MAX_GCODE_COORDINATE_ABS_MM);
+        }
+        let next_e = axes.e.map(|value| value * unit_scale);
+        let relative_e = relative_positioning || state.relative_extrusion;
+        let extruding = next_e.is_some_and(|value| {
+            if relative_e {
+                value > 0.0
+            } else {
+                value > state.e
+            }
+        });
+        let motion =
+            next_x != x || next_y != y || (is_arc && (axes.i.is_some() || axes.j.is_some()));
         if extruding && motion {
-            if let Some(layer) = requested_layer {
-                // The preview stores one height per segment. Only marked top strokes
-                // follow explicit Z, keeping layer selection and ordinary Z hops intact.
-                let mut segment_z = layer_z;
-                if let (Some(start_z), Some(end_z)) = (nonplanar_z, axes.z)
+            if state.marker == Some(LayerMarker::DepositedZ) {
+                let z = state.z.ok_or_else(|| {
+                    EngineError::Parse("G-code extrusion has no known height".to_owned())
+                })?;
+                // Ignore sub-micron roundoff from relative lift and return moves.
+                let tolerance = 0.000_1_f32.max(z.abs() * 2.0 * f32::EPSILON);
+                if current_layer.is_none()
+                    || heights
+                        .current
+                        .is_some_and(|last| (z - last).abs() > tolerance)
+                {
+                    if let Some(layer) = current_layer {
+                        heights.complete(requested.contains(&layer))?;
+                        if cached.is_some() && layer == end_layer {
+                            break;
+                        }
+                    }
+                    let next = current_layer.map_or(0, |layer| layer + 1);
+                    if next >= MAX_PREVIEW_LAYERS {
+                        return Err(EngineError::Parse("G-code has too many layers".to_owned()));
+                    }
+                    current_layer = Some(next);
+                    preview_paths.break_path();
+                    if cached.is_none() {
+                        // Replay this entire depositing move, including relative Z.
+                        let before = MotionState {
+                            line_number: state.line_number.saturating_sub(1),
+                            z: z_before_move,
+                            ..state
+                        };
+                        fresh.record(next, offset - bytes_read as u64, before);
+                    }
+                }
+            }
+            // Cura numbers layers (including negative raft numbers) without
+            // explicit Z tags. Only the first depositing move sets a missing Z.
+            // Travel and retract hops do not create layers.
+            if current_layer.is_some() && heights.current.is_none() {
+                heights.current = state.z;
+                missing_height |= state.z.is_none();
+            }
+            if let Some(layer) = current_layer
+                && let Some(nominal_z) = heights.current
+            {
+                let draw = trace.is_none() && requested.contains(&layer);
+                let collect = cached.is_none();
+                if collect {
+                    fresh.deposit(layer, &state, z_before_move);
+                    if state.known_xy == 3 {
+                        fresh.include_xy(layer, [x, y]);
+                    }
+                    if known_after == 3 {
+                        fresh.include_xy(layer, [next_x, next_y]);
+                    }
+                }
+                if !draw {
+                    preview_paths.break_path();
+                }
+                let mut segment_z = nominal_z;
+                if draw
+                    && let (Some(start_z), Some(end_z)) = (nonplanar_z, axes.z)
                     && matches!(opcode, "G1" | "G01")
                     && !relative_positioning
                     && unit_scale == 1.0
@@ -2662,37 +3107,44 @@ fn preview_gcode(
                 {
                     segment_z = (start_z + end_z) * 0.5;
                     nonplanar_z = Some(end_z);
-                    min_requested_z = Some(min_requested_z.map_or(end_z, |z| z.min(end_z)));
-                    max_requested_z = Some(max_requested_z.map_or(end_z, |z| z.max(end_z)));
+                    heights.min = heights.min.min(end_z);
+                    heights.max = heights.max.max(end_z);
                 }
-                let emitted_arc = arc_center_offsets.is_some_and(|offset| {
-                    push_arc_preview(
-                        &mut preview_paths,
-                        layer,
-                        toolpath_role,
-                        active_tool,
-                        ArcPreview {
-                            start: [x, y],
-                            end: [next_x, next_y],
-                            center: [x + offset[0], y + offset[1]],
-                            clockwise: clockwise_arc,
-                            z: layer_z,
-                        },
-                    )
-                });
-                if !emitted_arc {
+                if is_arc && (collect || draw) {
+                    let center = arc_center(&state, &axes, [next_x, next_y], clockwise_arc);
+                    if !center.is_some_and(|center| {
+                        push_arc_preview(
+                            draw.then_some(&mut preview_paths),
+                            (collect && state.known_xy == 3).then_some(&mut *fresh),
+                            layer,
+                            state.role,
+                            state.tool,
+                            ArcPreview {
+                                start: [x, y],
+                                end: [next_x, next_y],
+                                center,
+                                clockwise: clockwise_arc,
+                                z: nominal_z,
+                            },
+                        )
+                    }) {
+                        return Err(EngineError::Parse(
+                            "G-code preview has an invalid arc".to_owned(),
+                        ));
+                    }
+                } else if draw {
                     preview_paths.push(
                         layer,
-                        toolpath_role,
-                        active_tool,
+                        state.role,
+                        state.tool,
                         [
                             x,
                             y,
                             next_x,
                             next_y,
                             segment_z,
-                            toolpath_role.code(),
-                            active_tool as f32,
+                            state.role.code(),
+                            state.tool as f32,
                         ],
                     );
                 }
@@ -2703,45 +3155,83 @@ fn preview_gcode(
             preview_paths.break_path();
         }
 
-        x = next_x;
-        y = next_y;
+        if let Some(page) = trace.as_deref_mut()
+            && current_layer == Some(start_layer)
+            && (motion || state.z != z_before_move || axes.e.is_some())
+        {
+            let arc = if is_arc {
+                arc_center(&state, &axes, [next_x, next_y], clockwise_arc).and_then(|center| {
+                    arc_geometry([x, y], [next_x, next_y], center, clockwise_arc)
+                })
+            } else {
+                None
+            };
+            page.append(
+                &state,
+                preview_trace::Movement {
+                    offset: offset - bytes_read as u64,
+                    start_z: z_before_move,
+                    end: [next_x, next_y],
+                    end_known: known_after == 3,
+                    delta: next_e.map_or(0., |next| if relative_e { next } else { next - state.e }),
+                    depositing: extruding && motion,
+                    opcode: if is_arc {
+                        if clockwise_arc { 2 } else { 3 }
+                    } else if matches!(opcode, "G0" | "G00") {
+                        0
+                    } else {
+                        1
+                    },
+                    arc,
+                },
+            );
+        }
+        state.x = next_x;
+        state.y = next_y;
+        state.known_xy = known_after;
         if let Some(next_e) = next_e {
-            let updated = if relative_e { e + next_e } else { next_e };
+            let updated = if relative_e { state.e + next_e } else { next_e };
             if !updated.is_finite() {
                 return Err(EngineError::Parse(
                     "G-code extrusion position is out of range".to_owned(),
                 ));
             }
-            e = updated;
+            state.e = updated;
         }
     }
-
-    let last_layer = layer_count.saturating_sub(1);
-    let clamped_start_layer = start_layer.min(last_layer);
-    let clamped_end_layer = end_layer.min(last_layer);
-    if layer_count == 0
-        || all_layer_z_values.len() < layer_count
-        || all_layer_z_values[..layer_count]
-            .iter()
-            .any(|value| !value.is_finite())
-    {
+    let scanned = current_layer.map_or(0, |layer| layer + 1);
+    let layer_count = cached.map_or(scanned, |(count, _)| count);
+    if layer_count == 0 && !infer_layers && cached.is_none() {
+        // Only unlabelled files need a second cold pass. Starting inference on
+        // the first prime line would add spurious layers to normal sliced jobs.
+        let source = reader.into_inner();
+        source.rewind()?;
+        return read_preview_range(source, start, end, None, fresh, true, trace);
+    }
+    if missing_height || (heights.reset && cached.is_none() && !sequential) {
         return Err(EngineError::Parse(
-            "G-code preview is missing layer heights".to_owned(),
+            "G-code preview has invalid layer heights".to_owned(),
         ));
     }
+    if layer_count == 0 || (cached.is_some() && scanned <= end_layer) {
+        return Err(EngineError::Parse(
+            "G-code preview is missing layers".to_owned(),
+        ));
+    }
+    let last = layer_count - 1;
     let surface = preview_paths
         .surface
         .take()
-        .filter(|_| clamped_end_layer > clamped_start_layer)
+        .filter(|_| end_layer.min(last) > start_layer.min(last))
         .and_then(SurfaceGrid::finish);
     let completed_paths = preview_paths.finish();
     Ok(GcodeLayerPreview {
-        start_layer: clamped_start_layer,
-        end_layer: clamped_end_layer,
+        start_layer: start_layer.min(last),
+        end_layer: end_layer.min(last),
         layer_count,
-        min_z_mm: min_requested_z.unwrap_or(0.0),
-        max_z_mm: max_requested_z.unwrap_or(0.0),
-        layer_z_values: all_layer_z_values[clamped_start_layer..=clamped_end_layer].to_vec(),
+        min_z_mm: heights.min,
+        max_z_mm: heights.max,
+        layer_z_values: heights.values,
         segments: completed_paths.segments,
         paths: completed_paths.paths,
         surface,
@@ -2789,11 +3279,7 @@ fn write_preview_payload(
     if preview
         .layer_z_values
         .iter()
-        .any(|value| !value.is_finite() || value.abs() > MAX_GCODE_COORDINATE_ABS_MM)
-        || preview
-            .layer_z_values
-            .windows(2)
-            .any(|values| values[0] >= values[1])
+        .any(|value| !value.is_finite() || !(preview.min_z_mm..=preview.max_z_mm).contains(value))
     {
         return Err(EngineError::Parse(
             "G-code preview has invalid layer heights".to_owned(),
@@ -2976,6 +3462,29 @@ pub extern "system" fn Java_com_ashcastle_duckyslicer_NativeEngine_vulkanCapabil
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ashcastle_duckyslicer_NativeEngine_checkMesh<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    path: JString<'local>,
+    destination: JString<'local>,
+    triangles: jint,
+) -> jstring {
+    env.with_env(|env| {
+        let response = guarded_json(|| {
+            let input = path
+                .try_to_string(env)
+                .map_err(|error| EngineError::Parse(error.to_string()))?;
+            let output = destination
+                .try_to_string(env)
+                .map_err(|error| EngineError::Parse(error.to_string()))?;
+            mesh_audit::run(&input, &output, triangles.max(0) as usize)
+        });
+        make_java_string(env, &response)
+    })
+    .resolve::<LogErrorAndDefault>()
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_ashcastle_duckyslicer_NativeEngine_inspectStlPayload<'local>(
     mut env: EnvUnowned<'local>,
     _class: JClass<'local>,
@@ -3093,6 +3602,56 @@ pub extern "system" fn Java_com_ashcastle_duckyslicer_NativeEngine_layOnFace<'lo
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ashcastle_duckyslicer_NativeEngine_previewLayerActivity<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    path: JString<'local>,
+) -> jintArray {
+    env.with_env(|env| -> Result<jintArray, EngineError> {
+        let path = path
+            .try_to_string(env)
+            .map_err(|error| EngineError::Parse(format!("Unable to read file path: {error}")))?;
+        let Ok(Some(payload)) = catch_unwind(AssertUnwindSafe(|| {
+            let identity = std::fs::metadata(path)
+                .ok()
+                .as_ref()
+                .and_then(preview_seek::identity);
+            LayerIndex::activity(identity)
+        })) else {
+            return Ok(std::ptr::null_mut());
+        };
+        let output = env.new_int_array(payload.len())?;
+        output.set_region(env, 0, &payload)?;
+        Ok(output.into_raw())
+    })
+    .resolve::<LogErrorAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_ashcastle_duckyslicer_NativeEngine_previewLayerMoves<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    path: JString<'local>,
+    layer: jint,
+    from: jint,
+) -> jintArray {
+    env.with_env(|env| -> Result<jintArray, EngineError> {
+        let path = path
+            .try_to_string(env)
+            .map_err(|error| EngineError::Parse(format!("Unable to read file path: {error}")))?;
+        let Ok(Ok(payload)) = catch_unwind(AssertUnwindSafe(|| {
+            preview_trace::read(&path, layer.max(0) as usize, from.max(0) as usize)
+        })) else {
+            return Ok(std::ptr::null_mut());
+        };
+        let output = env.new_int_array(payload.len())?;
+        output.set_region(env, 0, &payload)?;
+        Ok(output.into_raw())
+    })
+    .resolve::<LogErrorAndDefault>()
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_ashcastle_duckyslicer_NativeEngine_previewGcodeRangeInto<'local>(
     mut env: EnvUnowned<'local>,
     _class: JClass<'local>,
@@ -3188,45 +3747,50 @@ pub extern "system" fn Java_com_ashcastle_duckyslicer_NativeEngine_packToolpathG
             path_starts.get_region(env, 0, &mut path_start_values)?;
             path_ends_exclusive.get_region(env, 0, &mut path_end_values)?;
             filament_colors.get_region(env, 0, &mut filament_color_values)?;
-            let payload = pack_toolpath_geometry(ToolpathPackingRequest {
-                segments: &segment_values,
-                path_starts: &path_start_values,
-                path_ends_exclusive: &path_end_values,
-                bed_origin_x,
-                bed_origin_y,
-                min_z_mm,
-                max_z_mm,
-                opacity,
-                depth_contrast,
-                filament_colors: &filament_color_values,
-                color_by_filament,
-                reverse_for_early_z,
-                render_as_lines,
-            })?;
-            let required_bytes = payload
-                .len()
-                .checked_mul(std::mem::size_of::<f32>())
-                .ok_or_else(|| EngineError::Parse("Toolpath output size overflow".to_owned()))?;
             let output_capacity = env.get_direct_buffer_capacity(&output)?;
-            if output_capacity < required_bytes {
-                return Err(EngineError::Parse(
-                    "Toolpath direct buffer is too small".to_owned(),
-                ));
-            }
             let output_address = env.get_direct_buffer_address(&output)?;
-            if required_bytes > 0 {
-                // SAFETY: `output_address` belongs to the direct ByteBuffer retained by this JNI
-                // call, JNI reports at least `required_bytes` capacity above, the source Vec has
-                // exactly that many initialized bytes, and the two allocations cannot overlap.
-                unsafe {
-                    std::ptr::copy_nonoverlapping(
-                        payload.as_ptr().cast::<u8>(),
-                        output_address,
-                        required_bytes,
-                    );
-                }
-            }
-            Ok::<jint, EngineError>((payload.len() / PACKED_TOOLPATH_FLOATS) as jint)
+            let mut written = 0usize;
+            write_toolpath_geometry(
+                ToolpathPackingRequest {
+                    segments: &segment_values,
+                    path_starts: &path_start_values,
+                    path_ends_exclusive: &path_end_values,
+                    bed_origin_x,
+                    bed_origin_y,
+                    min_z_mm,
+                    max_z_mm,
+                    opacity,
+                    depth_contrast,
+                    filament_colors: &filament_color_values,
+                    color_by_filament,
+                    reverse_for_early_z,
+                    render_as_lines,
+                },
+                |record| {
+                    let bytes = std::mem::size_of_val(record);
+                    if output_capacity - written < bytes {
+                        return Err(EngineError::Parse(
+                            "Toolpath direct buffer is too small".to_owned(),
+                        ));
+                    }
+                    // SAFETY: JNI retains this direct ByteBuffer for the entire call.
+                    // Each fixed-size stack record is disjoint from the destination.
+                    // The remaining-byte check above bounds both add and the write,
+                    // including for ByteBuffer slices without float alignment.
+                    unsafe {
+                        std::ptr::copy_nonoverlapping(
+                            record.as_ptr().cast::<u8>(),
+                            output_address.add(written),
+                            bytes,
+                        );
+                    }
+                    written += bytes;
+                    Ok(())
+                },
+            )?;
+            Ok::<jint, EngineError>(
+                (written / std::mem::size_of::<[f32; PACKED_TOOLPATH_FLOATS]>()) as jint,
+            )
         }))
         .ok()
         .and_then(Result::ok)
@@ -3240,6 +3804,17 @@ pub extern "system" fn Java_com_ashcastle_duckyslicer_NativeEngine_packToolpathG
 mod tests {
     use super::*;
     use std::io::Write;
+
+    fn pack_toolpath_geometry(
+        request: ToolpathPackingRequest<'_>,
+    ) -> Result<Vec<f32>, EngineError> {
+        let mut output = Vec::new();
+        write_toolpath_geometry(request, |record| {
+            output.extend_from_slice(record);
+            Ok(())
+        })?;
+        Ok(output)
+    }
 
     const TEST_FILAMENT_COLORS: [i32; TOOLPATH_TOOL_COUNT] = [
         0xF6C945, 0x44D7FF, 0xFF62D0, 0x5EE6A8, 0xFF6B6B, 0xA78BFA, 0xFF9F43, 0xE7E7E2, 0x78D6C6,
@@ -3863,6 +4438,39 @@ mod tests {
             ToolpathRole::from_label("Outer wall"),
             ToolpathRole::from_label("Inner wall")
         );
+    }
+
+    #[test]
+    fn gcode_trace_preserves_source_lines_arcs_and_checkpoint_modes() {
+        let path =
+            std::env::temp_dir().join(format!("duckyslicer-source-{}.gcode", std::process::id()));
+        let data = "G90\r\nM82\r\n;LAYER:0\r\n;Z:0.2\r\nG0 X10 Y10 Z0.2 F1800\r\nG1 X12 E1.5\r\n;LAYER:1\r\n;Z:0.4\r\nG0 Z0.4\r\n;TYPE:Bridge infill\r\nT2\r\nG2X22I5E2\r\nG1 E1.5\r\nG0 Y30\r\n";
+        std::fs::write(&path, data).unwrap();
+        let path = path.to_str().unwrap();
+        let cold = preview_trace::read(path, 1, 0).unwrap();
+        let _ = preview_gcode(path, 0, usize::MAX).unwrap();
+        let warm = preview_trace::read(path, 1, 0).unwrap();
+        assert_eq!(cold, warm);
+        assert_eq!(warm[0], 4);
+        assert_eq!(warm.len(), 1 + 4 * 16);
+        let arc = &warm[17..33];
+        assert_eq!(arc[0], 12);
+        assert!(data[arc[1] as usize..].starts_with("G2X22I5E2"));
+        assert_eq!(arc[3] & 0xff, 0x26);
+        assert_eq!(f32::from_bits(arc[10] as u32), 0.5);
+        assert_eq!(f32::from_bits(arc[11] as u32), 30.0);
+        assert_eq!(f32::from_bits(arc[14] as u32), 5.0);
+        assert!(f32::from_bits(arc[15] as u32) < 0.0);
+        let page = preview_trace::read(path, 1, 2).unwrap();
+        assert_eq!(page[1..], warm[33..]);
+        assert_eq!(f32::from_bits(page[11] as u32), -0.5);
+        let inferred = "G90\nM83\nG0X1Y1Z0.2\nG1X2E1\nG1Z0.4X3E1\nG1X4E1\n";
+        std::fs::write(path, inferred).unwrap();
+        let page = preview_trace::read(path, 1, 0).unwrap();
+        assert_eq!(page[1], 5);
+        assert_eq!(page[0], 2);
+        assert_eq!(page, preview_trace::read(path, 1, 0).unwrap());
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

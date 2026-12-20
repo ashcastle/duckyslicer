@@ -46,9 +46,10 @@ def valid_sources() -> dict[str, str]:
         ),
         "GcodePreviewMetadata.kt": (
             "METADATA_HEAD_BYTES = 128 * 1_024 METADATA_TAIL_BYTES = 512 * 1_024 "
-            "values.size !in 1..MAX_FILAMENT_SLOTS parseFilamentColor(value) "
-            "lastColorList(metadata, ORCA_FILAMENT_COLORS) "
-            "lastColorList(metadata, ORCA_EXTRUDER_COLORS)"
+            "values.size !in 1..MAX_FILAMENT_SLOTS parseFilamentColor(it.trim()) ?: return null "
+            '"filament_colour", "filament_color" -> value.colors()?.let { colors = it } '
+            '"extruder_colour", "extruder_color" -> value.colors()?.let { extruderColors = it } '
+            "filamentColors = colors ?: extruderColors.orEmpty()"
         ),
         "GcodePreviewImportViewModel.kt": (
             "resolver.acquireContentProviderClient(uri) provider.query( "
@@ -378,7 +379,8 @@ def valid_sources() -> dict[str, str]:
             "detailPreviewTriangles "
             "raw.copyOfRange(vertexStart, vertexEnd) exactModelIntegerOrNull() "
             "MODEL_MAX_COORDINATE_ABS_MM "
-            "var plateSliceResults by rememberSaveable var selectedTab by rememberSaveable "
+            "var plateSliceResults by sliceOperationModel.resultMemory.results var selectedTab by rememberSaveable "
+            "BindPlateResultCache(projectTransferState, sliceOperationModel.resultMemory, slicing) "
             "completed?.isRestorableFrom(context.filesDir) == true "
             "val requested = plateSliceResults.resultFor(selectedPlateId) "
             "requested.plateId requested.outcome "
@@ -387,6 +389,14 @@ def valid_sources() -> dict[str, str]:
             " fun laySelectedFaceOnBed(objectId: String, triangle: FloatArray): Boolean"
         ),
         "PlateSliceBatchEffect.kt": "restored.isRestorableFrom(filesDirectory)",
+        "PlateResultCache.kt": (
+            "val results = mutableStateOf(PlateSliceResults()) AtomicFile(File(context.cacheDir "
+            "require(input.channel.size() in 1..MAX_BYTES) require(values.length() <= MAX_PROJECT_PLATES) "
+            'root.getLong("install") == install ForegroundSliceStore.readOutcome(context, serialized) '
+            'entry.getString("input") == signature(snapshot.draftIdentity, input, outcome, serialized) '
+            "now.sessionRevision == project.sessionRevision now.plateOptions == project.plateOptions "
+            "memory.results.value.values.isEmpty() result.outcome.isRestorableFrom(context.filesDir)"
+        ),
         "ProjectState.kt": (
             "fun updateExactSupportPaint( fun commitExactSupportPaint( "
             "fun updateExactSeamPaint( fun commitExactSeamPaint( "
@@ -395,7 +405,7 @@ def valid_sources() -> dict[str, str]:
         ),
         "ProjectStore.kt": "inspectModel(",
         "OrcaModelCut.kt": "inspectModel(",
-        "SliceOperationViewModel.kt": "loadGcodePreview(",
+        "SliceOperationViewModel.kt": "val resultMemory = PlateResultMemory() loadGcodePreview(",
         "OnDeviceSlicer.kt": (
             "inspectModel( val filamentMm: Float ) : Serializable "
             "fun SliceOutcome.isRestorableFrom(filesRoot: File) "
@@ -580,7 +590,9 @@ def valid_sources() -> dict[str, str]:
             "modelTransformExposesIndependentAxesAndProportionLock "
             "selectedObjectExposesAccessibleMoveAndScaleGizmoModes "
             "directMoveGizmoDragCommitsOneTransformGesture "
-            "scrollAnchorLabel = placement target?.scrollableAncestor() retainedScrollBounds "
+            'R.string.place_size_locked listOf("X", "Y", "Z").forEachIndexed '
+            "R.string.place_type, axis AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id "
+            "target?.scrollableAncestor() retainedScrollBounds "
             "AccessibilityNodeInfo.ACTION_SCROLL_FORWARD "
             "Support brush size must expose an adjustable bounded range"
             " failedPlaceOnFaceTapKeepsTheModeOpenForRetry"
@@ -793,7 +805,9 @@ class VerifyPreviewBoundaryTest(unittest.TestCase):
 
     def test_requires_the_trusted_native_preview_path_in_production(self) -> None:
         sources = valid_sources()
-        sources["SliceOperationViewModel.kt"] = "GcodeLayerPreview.fromNative("
+        sources["SliceOperationViewModel.kt"] = sources["SliceOperationViewModel.kt"].replace(
+            "loadGcodePreview(", "GcodeLayerPreview.fromNative("
+        )
         with self.assertRaisesRegex(VerificationError, "trusted primitive payload"):
             verify_preview_boundary(sources)
 
@@ -1194,9 +1208,17 @@ class VerifyPreviewBoundaryTest(unittest.TestCase):
     def test_rejects_configuration_loss_of_completed_slice(self) -> None:
         sources = valid_sources()
         sources["MainActivity.kt"] = sources["MainActivity.kt"].replace(
-            "var plateSliceResults by rememberSaveable", "var plateSliceResults by remember"
+            "var plateSliceResults by sliceOperationModel.resultMemory.results", "var plateSliceResults by remember"
         )
         with self.assertRaisesRegex(VerificationError, "plateSliceResults"):
+            verify_preview_boundary(sources)
+
+    def test_rejects_cached_slice_without_matching_input(self) -> None:
+        sources = valid_sources()
+        sources["PlateResultCache.kt"] = sources["PlateResultCache.kt"].replace(
+            "signature(snapshot.draftIdentity, input, outcome, serialized)", '""'
+        )
+        with self.assertRaisesRegex(VerificationError, "plate result cache validation"):
             verify_preview_boundary(sources)
 
     def test_rejects_unvalidated_restored_output_path(self) -> None:
@@ -1219,7 +1241,7 @@ class VerifyPreviewBoundaryTest(unittest.TestCase):
         sources = valid_sources()
         sources["GcodePreviewMetadata.kt"] = sources[
             "GcodePreviewMetadata.kt"
-        ].replace("lastColorList(metadata, ORCA_EXTRUDER_COLORS)", "emptyList()")
+        ].replace("extruderColors.orEmpty()", "emptyList()")
         with self.assertRaisesRegex(VerificationError, "imported G-code metadata boundary"):
             verify_preview_boundary(sources)
 

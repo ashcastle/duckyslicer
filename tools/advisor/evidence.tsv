@@ -1,0 +1,111 @@
+bed	H2,H41,D7,X62,Gbed_adhesion_problems,Gspeed_layer_0,T01	first_speed	퍼스트 레이어 속도를 올리고 나니 바닥에 안 달라붙어요	Skirt comes unstuck immediately at higher first-layer speeds
+bed	H2,H43,X62,KBed_Level,KProbe_Calibrate,Mbed_tramming	check_level	한쪽 구역에서만 첫층이 판에 안 붙어버려	No adhesion on just the back left of the sheet
+bed	KBed_Mesh,KBed_Level,T01,Glayer_height_0	check_level	판 위치 따라서 첫 줄이 동동 떠있고 정착이 안 되는 곳이 있어요	The first layer fails to stick in some bed mesh regions
+bed	Gadhesion_type,Gbrim_line_count,T17,H2	brim	바닥에 닿는 면적이 좁아 처음부터 고정이 안됩니다	Parts with tiny footprints slip as soon as they start
+bed	Gbrim_width,X63,T17	brim_gap	브림은 멀쩡히 붙는데 본체만 바로 떨어집니다	The brim stays glued down but the model detaches
+bed	Gmaterial_bed_temperature,H2,Gbed_adhesion_problems	check_plate	플레이트를 바꾼 직후부터 첫 줄이 정착을 못합니다	I switched sheets and now the first pass refuses to stick
+string	H6,H63,Gstringing,X26,T02	check_dry	장마 이후 가느다란 실이 사방에 생기네요	Fine hairs everywhere after the roll sat out
+string	X27,T06,Gretraction_amount,Gretraction_speed	retraction	트래블이 길면 두 모델 사이가 실로 이어져요	Long moves leave thick strings across objects
+string	X29,Gretraction_enable,Gretraction_hop,T06	retraction	리트 길이를 길게 했더니 실이 더 심해지는데	Longer retract distance actually made the strings worse
+string	X30,T16,Gtravel_avoid_other_parts	routing	싱글은 괜찮은데 툴체인지 때 실이 걸려요	Only multi-tool jobs have hair between pieces
+string	T26@425,Gretraction_min_travel,Gmaterial_print_temperature	retraction	U1 ABS 온도타워 모든 단에서 조금씩 거미줄이 나요	Fine threads persist across the ABS temperature tower on a U1
+string	Gretraction_combing,T06,H6,T27	routing	여행 경로를 따라 얇은 거미줄이 쭉쭉 생김	Fine strands appear wherever a move leaves the part
+foot	H44,D11,X55,Gelephants_foot,Gxy_offset_layer_0	foot_offset	정확히 첫 한 층만 튀어나와서 도면보다 외곽이 큽니다	Only the base layer of my part is oversized
+foot	X56,T07,Gwall_line_width_0	foot_layers	밑쪽 세 레이어가 넓어졌다가 정상 폭으로 돌아옵니다	A flare tapers away over the first three layers
+foot	X57,Gelephants_foot,T24	foot_offset	맨 밑이 퍼져서 벤치 바닥의 작은 글자가 붙었습니다	First-layer spreading closed the tiny lettering on the hull bottom
+foot	H44,Gmaterial_bed_temperature,KBed_Level	check_level	베드를 더 뜨겁게 했더니 바닥 둘레가 옆으로 삐져나와요	The perimeter at bed level expanded after increasing bed temperature
+weak	H9,H49,D13,X31,Glayer_splitting,T10	bonding	긴 기둥을 뽑다 보니 중간중간 층이 스스로 갈라집니다	The tall print has cracks separating its layers
+weak	P20,P43,T13,Gwall_line_count	walls	빨리 뽑으니까 레이어끼리 잘 안 붙고 인장 강도가 떨어져요	Layer bonding gets weaker at higher print speed
+weak	P8,P55,T02,T10	check_dry	습한 곳에 뒀던 PC로 뽑은 부품이 쉽게 파손됩니다	The polycarbonate part has low strength after the spool absorbed moisture
+weak	H13,H46,Ginfill_pattern,Ginfill_overlap,P53,P87,T13	infill	내부 채움이 약해서 힘을 대면 부서져요	The internal lattice is fragile under load
+weak	T18,T13,Gwall_thickness,P43	walls	하중받는 연결부의 바깥 껍질을 더 견고하게 하고 싶어요	The outer shell of my structural link needs more strength
+weak	H15,H47,T13,Ginfill_overlap	check_infill	충전부와 벽이 분리되면서 조각나는데요	The infill breaks loose from the perimeter under load
+weak	H9,X32,T06,T26	bonding	출력한 시험편이 죄다 경계면에서 부러집니다	All the bond test bars broke between adjacent layers
+ghost	H20,H57,D23,Gringing,X23,KResonance_Compensation	outer_speed	방향 바꿀 때마다 각진 곳 옆에 희미한 물결무늬가 남아요	Fading oscillations follow the corners of a calibration part
+ghost	KMeasuring_Resonances,Minput_shaping,T19,Gacceleration_wall_0	resonance	인풋셰이퍼 튜닝을 했는데도 글자 옆 잔상이 있습니다	Ringing on my lettering persists after tuning input shaping
+ghost	Gspeed_wall_0,Gringing,T14,T19	outer_speed	외곽을 빠르게 지나고 나면 로고 자국이 복사돼요	At higher outer speeds the outline appears twice
+ghost	X23,KResonance_Compensation,T19	resonance	벨트를 바꾼 후에 코너에서 물결무늬가 더 커졌어요	Oscillations by each corner increased after a belt change
+over	H53,D20,Gsagging,Gwall_overhang_speed_factor,X43	overhang	경사 기울기가 큰 벽은 바깥 쪽이 말려요	Edges curl up at a steep unbacked slope
+over	X44,T06,Gcool_fan_enabled,T14	cooling	팬을 높여도 중간 각도 돌출부가 울어요	The overhanging lip still curls despite a higher fan
+over	X46,T14,T27	overhang	프로필 이전 후 오버행 부분에서 훨씬 빠르게 찍히고 쳐져요	The steep overhangs are too fast and droop after migrating a profile
+over	T26@425,T06,Gsupport_angle	overhang	U1 ABS 오버행 테스트가 가파른 쪽에서만 무너지네요	The steep end of the overhang test on my U1 fails
+over	P22,Gsagging,T15	support_enable	수평으로 튀어나온 외팔 형상에 서포트를 안 썼더니 무너짐	The one-sided horizontal projection collapsed without support
+bridge	H27,H66,D28,P11,Gbridge_settings_enabled,T06	bridge_speed	PLA로 양쪽 받침대를 연결하는 빔을 뽑으면 중앙이 처지네요	PLA beam sags near the centre as it crosses a void
+bridge	X35,T06,Gbridge_wall_speed,Gbridge_skin_speed	bridge_speed	벽 출력은 완벽한데 가로지르는 브리지 부분만 지저분해요	Clean side walls but a very untidy bridge
+bridge	X36,X37,Gbridge_settings_enabled	bridge_check	다리가 중앙은 멀쩡하고 양쪽 접합부에서 휘어집니다	Only the ends of the bridging strands drop
+bridge	X38,X39,Gbridge_fan_speed	bridge_check	팬을 올려도 다리 아래 배가 처지는 건 똑같아요	Even with more cooling the bridge sags just as much
+bridge	X40,Gbridge_skin_speed,T06	bridge_check	브리지 유량을 바꾸고부터 이어지는 실이 끊깁니다	A bridge flow adjustment made the suspended strands break
+top	H5,H62,D26,Gpillowing,Gtop_layers,Gtop_thickness	roof_layers	지붕 부분이 군데군데 부풀고 작은 구멍이 뚫립니다	Pin-size gaps and swollen patches on the final solid skin
+top	X9,T05,T13,Gspeed_topbottom	roof_speed	벽은 문제없고 윗쪽 선 사이가 열려있어요	Top solid passes leave open channels despite clean perimeters
+top	X41,H48,Ginfill_sparse_density,Groofing_layer_count	infill	윗면을 뽑고도 속 격자가 그대로 비쳐보여요	The roof shows the internal grid through the skin
+top	Gtop_thickness,Gironing_enabled,T12	roof_layers	다림질을 켜도 상판 틈새가 메워지지 않습니다	Ironing didn't close the gaps on the upper face
+support	T26@320,T15,Gsupport_top_distance,Gsupport_interface_enable	support_gap	Qidi에서 나무 지지대가 제대로 분리되지 않아요	Tree supports on my Qidi part will not come away cleanly
+support	T26@320,Gsupport_interface_density,T15	support_gap	인터페이스에 다림질을 썼더니 출력물과 붙어서 안 빠짐	An ironed interface fused to the surface
+support	Gsupport_z_distance,Gsupport_bottom_distance,T15	support_gap	받침재와 모델 사이 간격이 없어서 분리 불가해요	Zero clearance bonds my supports to the model
+support	X47,Gsupport_pattern,T15	check_support	구멍 안의 지지대를 도저히 꺼낼 수가 없어요	Trapped support in a bearing pocket is impossible to extract
+step	Gtopography,Glayer_height,P17,P57	layer	완만한 경사 위 높이 차이가 거칠고 계단처럼 선명합니다	Distinct contour steps on a gently inclined face
+step	Gadaptive_layer_height_enabled,T12,Glayer_height	layer	곡률에 맞춰 레이어 단차를 줄이고 싶네요	I want subtler layers over curved sections
+step	P58,T12,Glayer_height	layer	외곽의 한 층 높이가 너무 커서 거칠게 느껴져요	The height of each layer makes the perimeter feel too rough
+time	Gspeed_print,T14,T12,Glayer_height	layer_fast	미리보기의 소요 시간이 너무 길어서 초안으로 바꾸고 싶어요	The estimate is huge for a quick mockup
+time	T03,T14,Gcool_min_speed,T22	check_speed	속도 올려도 출력 예상 시간이 줄지를 않네요	Raising print speeds hasn't improved the ETA
+time	Gadaptive_layer_height_enabled,T12,T13	layer_fast	단순한 형상은 더 두꺼운 층으로 빠르게 뽑고 싶습니다	I want to finish this simple shape in less time
+material	Ginfill_sparse_density,T13,P87	infill_less	인필량을 낮춰서 시제품 원가를 절약하고 싶네요	I need to cut the cost of infill for a nonstructural sample
+material	Gwall_line_count,Gwall_thickness,T13	infill_less	전시용이라 가벼우면 좋겠어요	Please make the display print lighter
+material	T16,T17,Ginfill_pattern	infill_less	여러 색 쓸 때 필라 낭비가 너무 심해요	I need to save material on a multicolour job
+flow	H1,H3,H11,H36,D1,Gunderextrusion	check_supply	출력 첫 동작부터 아무것도 안 나와서 노즐 막힘 의심	No plastic exits during the initial extrusion
+flow	H10,H39,D3,X70,T03	check_supply	기어가 필라를 갈아먹고 미는 동작을 멈춰요	The hob strips the filament and extrusion stops
+flow	H12,H40,H38,D4,Gunfinished_print	check_supply	필라 끊어져서 헤드가 허공만 찍고 끝났어요	Filament broke and the machine printed air
+flow	X11,T03,Gflow_rate_extrusion_offset_factor	check_flow	최대 속도 구간에서만 압출선이 가늘어지다 사라집니다	At high throughput the extruded lines fade to nothing
+flow	H23,H60,X12,KRotation_Distance,Vfilament_tuning	check_flow	저속에서도 고속에서도 토출량이 기준에 못 미쳐요	Short on extrusion even at low speeds
+flow	X28,Gretraction_amount,Gretraction_extra_prime_amount	retraction	리트랙션 후 다시 출발하는 구간마다 압출이 비어요	The line is missing a section after every retract
+flow	X16,KPressure_Advance,T04,Mlin_advance	pressure	코너 들어가기 직전에 필라 공급이 모자라네요	Filament thins before each corner after a pressure adjustment
+flow	H51,D18,H23,Gunderextrusion	check_supply	옆으로 틀어진 건 아니고 아예 몇 줄이 나오지 않았어요	The part is aligned but extrusion is missing on some layers
+shift	H8,H50,H65,D14,Glayer_shift	check_belts	벨트 튀는 소리와 동시에 쌓이는 위치가 바뀌었어요	A belt jumped and all subsequent layers were misaligned
+shift	H52,D19,Glayer_shift,Vsecondary_printer_tuning	check_belts	높아질수록 계단식으로 한쪽으로 치우쳐서 출력됩니다	Stack tilts to one side as successive layers slide
+shift	H8,H65,Gacceleration_wall_0,T19	check_belts	가속을 높였더니 중간에 Y로 확 밀렸네요	After increasing acceleration an entire layer skipped sideways
+other	X65,T01,T20	stop	프로브 상태가 이상하다고 시작이 안됩니다	My printer stops at its probe check
+other	X92,T20,T22	stop	온도 센서 오류인데 경고 없애고 강제로 진행할래	The chamber heater faults as soon as the job starts
+other	X72,X73,T09	ask	보정용 모델은 통과하는데 실물만 이상함	My calibration passes but my regular part has an unknown defect
+other	X75,T20,T21	ask	설정 파일 저장하고 불러오니 값이 달라져요	My profile changes when I reload it
+other	X76,T25	ask	테스트 타워에서 설정값이 안 변해요	My test ramp prints with the same settings in all zones
+other	X80,T06	ask	리트랙션 얼마를 주든 거미줄이 전혀 안 나와요	There are no strings anywhere on my test
+other	X90,T16	ask	프로젝트에서 퍼지량이 갑자기 왜 바뀐거죠	Why did the purge estimate change by itself
+other	H42,D8,T15	ask	지지대 자체가 중간에 무너졌습니다	The support structure broke apart mid-job
+other	H67,T01	ask	다 출력하고 나서 베드에서 출력물을 뗄 수가 없어요	After the job I cannot remove the part from the bed
+other	H55,D22	ask	메시 검사에서 비매니폴드가 발견됩니다	The mesh has non-manifold edges
+extra	H4,H59,Goverextrusion,Gmaterial_flow,T05	check_flow	출력 라인들이 서로 과하게 밀착되어 틈으로 재료가 삐져나옴	Excess plastic is forced up between solid lines
+extra	X10,Goverextrusion,T05	check_flow	상단 전체에 과다 토출로 줄마다 묵직한 능선이 생겨요	Excess flow forms ridges over the whole solid area
+extra	X15,KPressure_Advance,Mlin_advance	pressure	코너만 돌 때마다 재료가 너무 많이 쌓여요	Material piles up on every turn away from the seam
+extra	T26@425,Gmaterial_flow,Vfilament_tuning	check_flow	플로우 쿠폰에 필라가 넘쳐서 볼록한 테두리가 생겨요	Too much extrusion leaves a raised border on flow coupons
+join	X19,T08,Gseam,Gz_seam_type	seam	시작과 끝 구간이 만나는 위치에 세로 흉터가 있어요	A vertical scar marks where the loop closes
+join	X21,T08,Gz_seam_corner,Gz_seam_x	seam	봉합선 정렬 바꾸고 나니 이음 자국이 여러 군데로 흩어집니다	My seam moved and split into several visible starts
+join	X22,T16,Glayer_start_x	seam	다색 프린트에서 레이어 시작할 때마다 세로로 점이 생겨요	A vertical series of restart marks in a multicolor object
+join	T12,Gseam,T08	seam	정면에 나온 Z심을 잘 안 보이는 뒤쪽으로 숨길래요	The Z-seam is prominent on the front of the model
+scratch	H17,H58,D24,Gscarring,Gretraction_hop_enabled	routing	대각선으로 가로지르는 트래블에서 노즐이 홈을 팝니다	A diagonal groove appears on each long travel
+scratch	Gtravel_avoid_other_parts,Gretraction_hop,Gretraction_combing	routing	여러 부품을 돌아다니다가 다른 출력물을 긁어요	The tip scrapes adjacent objects on non-printing moves
+scratch	X45,T06,Gsagging	check_collision	돌출된 형상에 노즐이 부딪쳐서 프린트가 넘어갔습니다	A nozzle strike knocked the print off near a ledge
+size	H26,H64,D27,P47,T07	measure	캘리퍼스로 수축된 길이를 재보니 출력마다 편차가 큽니다	Parts vary in size with the same drawing
+size	X49,X50,Gxy_offset,P4	measure	바깥 치수가 길이에 비례해 작아져요	Exterior error grows with the nominal length
+size	X53,T07,Ghole_xy_offset	measure	작은 지름 홀일수록 더 타이트하고 핀이 안 들어갑니다	The smallest holes have the greatest diameter error
+size	X54,T07,Gwall_0_inset	measure	외곽은 맞는데 원형 돌기와 핀만 작게 나와요	Posts measure small but the frame width is right
+size	X58,KSkew_Correction,Vsecondary_printer_tuning	measure	정사각형의 대각선 두 길이가 달라 체결이 안됩니다	A printed square has unequal diagonals
+size	X59,KRotation_Distance,Vrotation_distance	measure	높이가 큰 부품일수록 설계 높이와 다릅니다	Height error increases on taller prints
+size	X60,P55,T07	measure	열처리 전후로 치수 변화가 커서 조립이 안되네요	The part no longer fits after annealing
+thin	H21,H22,H56,Gmissing_parts,Gmin_bead_width	thin_wall	노즐보다 가는 글자 테두리가 슬라이스에서 누락됩니다	A line narrower than the nozzle vanishes on slice
+thin	H56,H22,Gmeshfix_maximum_resolution,Gmachine_nozzle_size	thin_wall	조그마한 모형의 디테일이 미리보기에서 빠져있어요	Tiny features are absent from the generated toolpath
+thin	H21,Gfill_outline_gaps,Gwall_line_width,Gwall_min_flow	thin_wall	얇은 격벽이 끝부분에서 한 줄로도 안 그려지네요	The narrowest end of the partition has no wall line
+thin	H56,T12,Gmissing_parts	thin_wall	작은 글씨의 가는 획을 인쇄할 방법이 필요해요	The slicer drops the fine strokes of the inscription
+blob	H14,Gblobs,X25,T02	check_dry	여기저기 작은 기포 자국과 구슬 같은 혹이 맺힙니다	Tiny beads and bubbles appear in unpredictable locations
+blob	H14,X66,Gblobs	check_nozzle	노즐에 묻은 재료가 떨어지면서 여기저기 혹이 붙어요	Small lumps fall from the hotend onto the print
+blob	Gblobs,T04,KPressure_Advance,Mlin_advance	pressure	벽 옆에 급하게 멈춘 부분마다 좁쌀들이 남아요	Small pips remain on the wall when motion stops abruptly
+curl	H24,H45,D12,P39,Gwarping	brim	ABS 넓은 판이 오래 출력하면서 가장자리부터 휘어집니다	My wide ABS print gradually bows at the edges
+curl	X33,X34,Gdraft_shield_enabled,P64,T10	check_draft	같은 판인데 소재를 바꾸면 수축하며 코너가 올라옵니다	Some materials lift at the base corners when cooling
+curl	Gbrim_width,Gbrim_line_count,Gwarping,T17	brim	브림을 붙여도 판 모서리가 살짝 들립니다	Even with a narrow brim the corners peel upward
+curl	Gwarping,X34,T17	brim	수직 벽은 괜찮은데 긴 쪽 양끝이 말려 바닥이 휩니다	Long side edges curl off a previously flat base
+heat	H7,H61,Gcool_min_layer_time,Gcool_min_speed	cooling	작은 층에서 너무 빨리 한바퀴 돌아 아직 물렁할 때 재료를 얹습니다	Each small layer is still soft when the following one begins
+heat	T06,Gcool_fan_enabled,H61	cooling	탑 모양의 작은 꼭지가 열로 녹네요	The tip of the small tower curls into molten plastic
+heat	H7,T14,Gcool_min_layer_time	cooling	여러개 찍으면 괜찮은데 한 개만 찍으면 작은 형상이 녹아요	A single copy stays molten but a batch has time to cool
+floor	H25,H54,D21,Gsupport_roof_enable,Gsupport_roof_density	interface	받침 위 첫 줄이 제각각 흘러내리고 면이 더러워요	Lines directly over support sag instead of making a clean face
+floor	T26@320,T15,Gsupport_top_distance	interface	지지대는 잘 빠지지만 나무 가지 끝마다 소용돌이 자국이 남아요	Tree tips leave circular marks despite easy removal
+floor	H54,Gsupport_interface_density,Gsupport_interface_enable	interface	서포트와 닿는 바닥 라인 사이가 텅 비어 마감이 불량합니다	The lower face has wide gaps at the support interface
+floor	H25,T15,Gsupport_z_distance	interface	서포트 간격을 키운 뒤로 밑면 품질이 많이 떨어졌어요	Increasing support clearance ruined the underside

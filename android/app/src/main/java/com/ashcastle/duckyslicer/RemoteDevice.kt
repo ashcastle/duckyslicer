@@ -17,6 +17,7 @@ import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
+import java.security.MessageDigest
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -50,7 +51,13 @@ data class RemoteDeviceProfile(
         baseUrl = normalizeRemoteBaseUrl(baseUrl),
     )
 
-    fun validate(): String? {
+    fun validate(): String? = validationError(checkPort = true)
+
+    // Older releases let a mistyped port be saved. Keep those rows editable instead of
+    // rejecting the entire profile store. Every new save and network request calls validate().
+    internal fun canRestore(): Boolean = validationError(checkPort = false) == null
+
+    private fun validationError(checkPort: Boolean): String? {
         if (id.length !in 1..128) return "address_invalid"
         if (name.trim().isEmpty()) return "name_required"
         if (name.length > 200 || baseUrl.length > 2_048) return "address_invalid"
@@ -59,7 +66,9 @@ data class RemoteDeviceProfile(
         if (uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank()) {
             return "address_invalid"
         }
-        if (uri.userInfo != null || uri.query != null || uri.fragment != null) {
+        if (uri.userInfo != null || uri.query != null || uri.fragment != null ||
+            checkPort && (uri.port != -1 && uri.port !in 1..65535 || uri.rawAuthority.endsWith(':'))
+        ) {
             return "address_invalid"
         }
         if (uri.scheme == "http" && !isPrivateOrLocalHost(uri.host)) {
@@ -89,20 +98,36 @@ data class RemoteDeviceStatus(
     val bedTargetC: Double? = null,
     val elapsedSeconds: Long? = null,
     val remainingSeconds: Long? = null,
+    val jobPath: String? = fileName,
+    val jobOrigin: String? = null,
+    val currentLayer: Int? = null,
+    val totalLayers: Int? = null,
+    val consumedFilamentMm: Double? = null,
+    val sampledAtMillis: Long? = null,
+    val awaitingRefresh: Boolean = false,
 )
+
+private fun JSONObject.text(key: String, max: Int = MAX_REMOTE_PATH_LENGTH): String? =
+    (opt(key) as? String)?.takeIf {
+        it.length in 1..max && it.isNotBlank() && it.none(Char::isISOControl)
+    }
 
 internal fun parseOctoPrintStatus(
     jobResponse: JSONObject,
     printerResponse: JSONObject? = null,
+    sampledAtMillis: Long = System.currentTimeMillis(),
 ): RemoteDeviceStatus {
     val progress = jobResponse.optJSONObject("progress")
     val temperatures = printerResponse?.optJSONObject("temperature")
     val nozzle = temperatures?.optJSONObject("tool0")
     val bed = temperatures?.optJSONObject("bed")
+    val file = jobResponse.optJSONObject("job")?.optJSONObject("file")
+    val path = file?.text("path") ?: file?.text("name")
     return RemoteDeviceStatus(
-        state = jobResponse.optString("state", "Unknown").take(200),
-        fileName = jobResponse.optJSONObject("job")?.optJSONObject("file")?.optString("name")
-            ?.take(MAX_REMOTE_PATH_LENGTH)?.takeIf(String::isNotBlank),
+        state = jobResponse.text("state", 200) ?: throw PrinterRequestFailure(PrinterProblem.ENDPOINT),
+        fileName = file?.text("name") ?: path?.substringAfterLast('/'),
+        jobPath = path,
+        jobOrigin = file?.text("origin", 64),
         progressPercent = progress?.finiteDouble("completion")?.toInt()?.coerceIn(0, 100),
         nozzleTemperatureC = nozzle?.boundedTemperature("actual"),
         nozzleTargetC = nozzle?.boundedTemperature("target"),
@@ -110,21 +135,38 @@ internal fun parseOctoPrintStatus(
         bedTargetC = bed?.boundedTemperature("target"),
         elapsedSeconds = progress?.boundedDuration("printTime"),
         remainingSeconds = progress?.boundedDuration("printTimeLeft"),
+        sampledAtMillis = sampledAtMillis,
     )
 }
 
 internal fun parseMoonrakerStatus(response: JSONObject): RemoteDeviceStatus {
-    val status = response.optJSONObject("result")?.optJSONObject("status")
+    val status = (response.optJSONObject("result") ?: response).optJSONObject("status")
     val printStats = status?.optJSONObject("print_stats")
     val virtualSdCard = status?.optJSONObject("virtual_sdcard")
     val progress = virtualSdCard?.finiteDouble("progress")?.coerceIn(0.0, 1.0)
     val elapsedSeconds = printStats?.boundedDuration("print_duration")
     val nozzle = status?.optJSONObject("extruder")
     val bed = status?.optJSONObject("heater_bed")
+    val info = printStats?.optJSONObject("info")
+    val total = info?.optInt("total_layer", 0)?.takeIf { it in 1..1_000_000 }
+    val current = total?.let { count -> info.optInt("current_layer", 0).takeIf { it in 1..count } }
+    val firmwareState = status?.optJSONObject("webhooks")?.text("state", 100)
+    val moving = status?.optJSONObject("idle_timeout")?.text("state", 100) == "Printing"
+    val paused = status?.optJSONObject("pause_resume")?.optBoolean("is_paused") == true
+    val jobState = printStats?.text("state", 200) ?: throw PrinterRequestFailure(PrinterProblem.ENDPOINT)
+    val state = when {
+        firmwareState != null && firmwareState != "ready" -> "offline"
+        virtualSdCard?.optBoolean("is_active") == true && jobState != "printing" -> "busy"
+        paused && jobState != "paused" -> "busy"
+        moving && jobState != "printing" && jobState != "paused" -> "busy"
+        else -> jobState
+    }
     return RemoteDeviceStatus(
-        state = printStats?.optString("state", "unknown")?.take(200) ?: "unknown",
-        fileName = printStats?.optString("filename")?.take(MAX_REMOTE_PATH_LENGTH)
-            ?.takeIf(String::isNotBlank),
+        state = state,
+        fileName = printStats.text("filename"),
+        currentLayer = current,
+        totalLayers = total,
+        consumedFilamentMm = printStats.finiteDouble("filament_used")?.takeIf { it in 0.0..1_000_000_000.0 },
         progressPercent = progress?.times(100)?.toInt()?.coerceIn(0, 100),
         nozzleTemperatureC = nozzle?.boundedTemperature("temperature"),
         nozzleTargetC = nozzle?.boundedTemperature("target"),
@@ -132,6 +174,7 @@ internal fun parseMoonrakerStatus(response: JSONObject): RemoteDeviceStatus {
         bedTargetC = bed?.boundedTemperature("target"),
         elapsedSeconds = elapsedSeconds,
         remainingSeconds = estimateRemainingSeconds(elapsedSeconds, progress),
+        sampledAtMillis = System.currentTimeMillis(),
     )
 }
 
@@ -157,7 +200,16 @@ data class RemoteUpload(
     val profileId: String,
     val remotePath: String,
     val displayName: String,
-)
+    val localFile: File? = null,
+    val localModifiedMillis: Long? = null,
+    val bytes: Long? = null,
+    val remoteModified: Double? = null,
+    val serverHash: String? = null,
+) {
+    /** Each persisted slice has its own immutable path. Keep UI comparisons free of disk I/O. */
+    fun matches(slice: SliceOutcome?): Boolean =
+        slice != null && localFile == slice.output && displayName == slice.suggestedName
+}
 
 internal class RemoteRequestCancelledException : Exception("remote_request_canceled")
 
@@ -168,6 +220,22 @@ internal class RemoteRequestCancellation {
     private var cancellationRequested = false
     private var activeConnection: HttpURLConnection? = null
     private var completed = false
+    @Volatile
+    var commandSent = false
+        private set
+    @Volatile
+    var uploadSent = false
+        private set
+
+    fun markCommandSent() = synchronized(lock) {
+        throwIfRequested()
+        commandSent = true
+    }
+
+    fun markUploadSent() = synchronized(lock) {
+        throwIfRequested()
+        uploadSent = true
+    }
 
     fun cancel(): Boolean {
         val connection = synchronized(lock) {
@@ -225,9 +293,15 @@ internal fun remoteResultBelongsToSelection(
 ): Boolean = operationProfileId == selectedProfileId
 
 internal fun normalizeRemoteBaseUrl(raw: String): String {
-    val trimmed = raw.trim().trimEnd('/')
-    return if (trimmed.contains("://")) trimmed else "http://$trimmed"
+    val trimmed = raw.trim()
+    val delimiter = trimmed.indexOf("://")
+    if (delimiter < 0) return "http://" + trimmed.trimEnd('/')
+    return trimmed.take(delimiter).lowercase() + "://" + trimmed.drop(delimiter + 3).trimEnd('/')
 }
+
+internal fun String.validPrinterKey(): Boolean =
+    toByteArray(StandardCharsets.UTF_8).size <= MAX_REMOTE_CREDENTIAL_BYTES &&
+        trim().none(Char::isISOControl)
 
 internal fun isPrivateOrLocalHost(host: String): Boolean {
     val normalized = host.lowercase().trimEnd('.').removePrefix("[").removeSuffix("]")
@@ -340,7 +414,7 @@ class RemoteDeviceStore internal constructor(
 
     @Synchronized
     fun save(draft: RemoteDeviceDraft): RemoteDeviceProfile {
-        require(draft.credential.toByteArray(StandardCharsets.UTF_8).size <= MAX_REMOTE_CREDENTIAL_BYTES) {
+        require(draft.credential.validPrinterKey()) {
             "credential_too_large"
         }
         require(draft.credential.isBlank() || !draft.removeSavedCredential) {
@@ -403,9 +477,11 @@ class RemoteDeviceStore internal constructor(
         removedCredentialKey?.let(secrets::remove)
     }
 
-    fun credential(profile: RemoteDeviceProfile): String = profile.credentialKey
-        ?.let(secrets::get)
-        .orEmpty()
+    fun credential(profile: RemoteDeviceProfile): String {
+        val key = profile.credentialKey ?: return ""
+        return secrets.get(key)?.takeIf { it.isNotBlank() && it.validPrinterKey() }
+            ?: throw PrinterRequestFailure(PrinterProblem.KEY_UNAVAILABLE)
+    }
 
     private fun write(profiles: List<RemoteDeviceProfile>) {
         val values = JSONArray()
@@ -449,7 +525,7 @@ class RemoteDeviceStore internal constructor(
                 kind = kind,
                 baseUrl = value.optString("baseUrl"),
             ).normalized()
-            if (!ids.add(id) || candidate.validate() != null) return null
+            if (!ids.add(id) || !candidate.canRestore()) return null
             val credentialKey = if (schemaVersion == 1) {
                 id.takeIf(secrets::contains)
             } else if (!value.has("credentialKey") || value.isNull("credentialKey")) {
@@ -648,18 +724,23 @@ class RemoteDeviceClient(
         displayName: String,
         onProgress: (Int) -> Unit,
         cancellation: RemoteRequestCancellation,
+        stageForPrint: Boolean = false,
     ): RemoteUpload {
         cancellation.throwIfRequested()
         require(gcode.isFile) { "gcode_missing" }
-        require(gcode.length() in 1..MAX_REMOTE_GCODE_BYTES) { "gcode_size_invalid" }
+        val bytes = gcode.length()
+        val modified = gcode.lastModified()
+        require(bytes in 1..MAX_REMOTE_GCODE_BYTES) { "gcode_size_invalid" }
         require(displayName == safeGcodeFileName(displayName)) { "gcode_name_invalid" }
+        val targetName = if (stageForPrint) stagedGcodeName(displayName) else displayName
         val endpoint = when (profile.kind) {
             RemoteDeviceKind.OCTOPRINT -> "/api/files/local"
             RemoteDeviceKind.KLIPPER -> "/server/files/upload"
         }
         val fields = when (profile.kind) {
-            RemoteDeviceKind.OCTOPRINT -> mapOf("select" to "true", "print" to "false")
-            RemoteDeviceKind.KLIPPER -> mapOf("root" to "gcodes", "path" to "")
+            // App uploads are staged only. Do not replace the job selected at the machine.
+            RemoteDeviceKind.OCTOPRINT -> mapOf("select" to (!stageForPrint).toString(), "print" to "false")
+            RemoteDeviceKind.KLIPPER -> mapOf("root" to "gcodes", "path" to "", "print" to "false")
         }
         val response = SliceArtifactLease.acquire(gcode).use {
             cancellation.throwIfRequested()
@@ -669,19 +750,100 @@ class RemoteDeviceClient(
                 endpoint,
                 fields,
                 gcode,
-                displayName,
+                bytes,
+                targetName,
                 onProgress,
                 cancellation,
+            ).also {
+                if (gcode.length() != bytes || gcode.lastModified() != modified) {
+                    throw PrinterRequestFailure(PrinterProblem.LOCAL_FILE)
+                }
+            }
+        }
+        val receipt = uploadReceipt(profile.kind, response)
+        if (stageForPrint && !receipt.path.endsWith(targetName.substringAfterLast('-'), ignoreCase = true)) {
+            throw PrinterRequestFailure(PrinterProblem.BAD_RECEIPT)
+        }
+        if (receipt.size != null && receipt.size != bytes) throw PrinterRequestFailure(PrinterProblem.FILE_CHANGED)
+        // OctoPrint generally returns only a path. Record size and modification date now, not
+        // for the first time after the user has confirmed Start. Moonraker usually includes both.
+        val confirmed = if (stageForPrint && (receipt.size == null || receipt.modified == null)) {
+            readFileInfo(profile, credential, receipt.path, cancellation).also {
+                if (it.size != bytes || receipt.modified != null && receipt.modified != it.modified ||
+                    receipt.serverHash != null && receipt.serverHash != it.serverHash
+                ) throw PrinterRequestFailure(PrinterProblem.FILE_CHANGED)
+            }
+        } else receipt
+        cancellation.complete()
+        return RemoteUpload(
+            profile.id, confirmed.path, displayName, gcode, modified, bytes, confirmed.modified, confirmed.serverHash,
+        )
+    }
+
+    private fun readFileInfo(
+        profile: RemoteDeviceProfile,
+        credential: String,
+        remotePath: String,
+        cancellation: RemoteRequestCancellation,
+    ): RemoteFileInfo {
+        val path = when (profile.kind) {
+            RemoteDeviceKind.OCTOPRINT -> "/api/files/local/" + encodePath(remotePath)
+            RemoteDeviceKind.KLIPPER -> "/server/files/metadata?filename=" + encodeQuery(remotePath)
+        }
+        val result = try {
+            request(profile, credential, "GET", path, cancellation = cancellation)
+        } catch (failure: RemoteDeviceException) {
+            when (failure.statusCode) {
+                401, 403 -> throw PrinterRequestFailure(PrinterProblem.FILE_ACCESS)
+                404 -> throw PrinterRequestFailure(PrinterProblem.FILE_UNVERIFIED)
+                else -> throw failure
+            }
+        }
+        return remoteFileInfo(profile.kind, remotePath, result)
+    }
+
+    internal fun verifyStagedFile(
+        profile: RemoteDeviceProfile,
+        credential: String,
+        upload: RemoteUpload,
+        cancellation: RemoteRequestCancellation,
+    ) {
+        cancellation.throwIfRequested()
+        val file = upload.localFile
+        if (file == null || !file.isFile || file.length() != upload.bytes ||
+            file.lastModified() != upload.localModifiedMillis
+        ) throw PrinterRequestFailure(PrinterProblem.LOCAL_FILE)
+        if (profile.id != upload.profileId || (upload.remoteModified == null && upload.serverHash == null)) {
+            throw PrinterRequestFailure(PrinterProblem.FILE_UNVERIFIED)
+        }
+        val current = readFileInfo(profile, credential, safeRemotePath(upload.remotePath), cancellation)
+        if (current.size != upload.bytes ||
+            upload.remoteModified != null && upload.remoteModified != current.modified ||
+            upload.serverHash != null && upload.serverHash != current.serverHash
+        ) throw PrinterRequestFailure(PrinterProblem.FILE_CHANGED)
+    }
+
+    /** Read only job state here. Waiting for optional temperature information widens the race. */
+    internal fun verifyCurrentJob(
+        profile: RemoteDeviceProfile,
+        credential: String,
+        command: PrinterCommand,
+        displayed: RemoteDeviceStatus?,
+        cancellation: RemoteRequestCancellation,
+    ) {
+        val live = when (profile.kind) {
+            RemoteDeviceKind.OCTOPRINT -> parseOctoPrintStatus(
+                request(profile, credential, "GET", "/api/job", cancellation = cancellation),
+            )
+            RemoteDeviceKind.KLIPPER -> parseMoonrakerStatus(
+                request(
+                    profile, credential, "GET",
+                    "/printer/objects/query?print_stats&virtual_sdcard&webhooks&idle_timeout&pause_resume",
+                    cancellation = cancellation,
+                ),
             )
         }
-        val remotePath = when (profile.kind) {
-            RemoteDeviceKind.OCTOPRINT -> response.optJSONObject("files")
-                ?.optJSONObject("local")?.optString("path")
-            RemoteDeviceKind.KLIPPER -> response.optJSONObject("result")
-                ?.optJSONObject("item")?.optString("path")
-        }.orEmpty().ifBlank { displayName }.let(::safeRemotePath)
-        cancellation.complete()
-        return RemoteUpload(profile.id, remotePath, displayName)
+        live.requireCurrentJob(command, displayed)
     }
 
     fun start(profile: RemoteDeviceProfile, credential: String, upload: RemoteUpload) = start(
@@ -795,6 +957,8 @@ class RemoteDeviceClient(
             "/api/job",
             cancellation = cancellation,
         )
+        // Reading temperatures may time out. It must not make an old job sample look fresh.
+        val sampledAt = System.currentTimeMillis()
         val printerResponse = try {
             request(
                 profile,
@@ -808,7 +972,7 @@ class RemoteDeviceClient(
         } catch (_: Exception) {
             null
         }
-        return parseOctoPrintStatus(jobResponse, printerResponse)
+        return parseOctoPrintStatus(jobResponse, printerResponse, sampledAt)
     }
 
     private fun moonrakerStatus(
@@ -840,6 +1004,7 @@ class RemoteDeviceClient(
             cancellation.attach(connection)
             cancellation.throwIfRequested()
             connection.requestMethod = method
+            if (method == "POST") cancellation.markCommandSent()
             if (body != null) {
                 cancellation.throwIfRequested()
                 connection.doOutput = true
@@ -865,6 +1030,7 @@ class RemoteDeviceClient(
         path: String,
         fields: Map<String, String>,
         file: File,
+        bytes: Long,
         displayName: String,
         onProgress: (Int) -> Unit,
         cancellation: RemoteRequestCancellation,
@@ -884,11 +1050,17 @@ class RemoteDeviceClient(
             )
             append("Content-Type: text/x-gcode\r\n\r\n")
         }.toByteArray(StandardCharsets.UTF_8)
+        // Moonraker supports a checksum form part. Append it after streaming the file so the
+        // phone need not perform a second full read or allocate a file-sized buffer.
+        val checksum = if (profile.kind == RemoteDeviceKind.KLIPPER) MessageDigest.getInstance("SHA-256") else null
+        val checksumField = "\r\n--$boundary\r\nContent-Disposition: form-data; name=\"checksum\"\r\n\r\n"
+            .toByteArray(StandardCharsets.UTF_8)
+        val checksumBytes = if (checksum == null) 0 else checksumField.size + 64
         val closing = "\r\n--$boundary--\r\n".toByteArray(StandardCharsets.UTF_8)
         val connection = open(profile, credential, path).apply {
             requestMethod = "POST"
             doOutput = true
-            setFixedLengthStreamingMode(preamble.size.toLong() + file.length() + closing.size)
+            setFixedLengthStreamingMode(preamble.size + bytes + checksumBytes + closing.size)
             setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
         }
         return try {
@@ -898,17 +1070,18 @@ class RemoteDeviceClient(
                 output.write(preamble)
                 var sent = 0L
                 var lastProgress = -1
-                file.inputStream().buffered().use { input ->
+                file.inputStream().use { input ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
                         cancellation.throwIfRequested()
                         val count = input.read(buffer)
                         if (count < 0) break
                         cancellation.throwIfRequested()
+                        if (sent + count > bytes) throw PrinterRequestFailure(PrinterProblem.LOCAL_FILE)
                         output.write(buffer, 0, count)
+                        checksum?.update(buffer, 0, count)
                         sent += count
-                        val progress = ((sent * 100) / file.length().coerceAtLeast(1L))
-                            .toInt().coerceIn(0, 100)
+                        val progress = ((sent * 100) / bytes).toInt().coerceIn(0, 99)
                         if (progress != lastProgress) {
                             lastProgress = progress
                             onProgress(progress)
@@ -916,9 +1089,20 @@ class RemoteDeviceClient(
                     }
                 }
                 cancellation.throwIfRequested()
+                if (sent != bytes) throw PrinterRequestFailure(PrinterProblem.LOCAL_FILE)
+                if (checksum != null) {
+                    output.write(checksumField)
+                    val hex = "0123456789abcdef"
+                    for (byte in checksum.digest()) {
+                        output.write(hex[byte.toInt() ushr 4 and 15].code)
+                        output.write(hex[byte.toInt() and 15].code)
+                    }
+                }
+                cancellation.markUploadSent()
                 output.write(closing)
             }
             cancellation.throwIfRequested()
+            onProgress(100)
             connection.readJsonResponse()
         } catch (failure: Exception) {
             if (cancellation.wasRequested() && failure !is RemoteRequestCancelledException) {
@@ -937,10 +1121,10 @@ class RemoteDeviceClient(
         path: String,
     ): HttpURLConnection {
         profile.validate()?.let { throw IllegalArgumentException(it) }
-        require(credential.toByteArray(StandardCharsets.UTF_8).size <= MAX_REMOTE_CREDENTIAL_BYTES) {
+        require(credential.validPrinterKey()) {
             "credential_too_large"
         }
-        val endpoint = resolveRemoteEndpoint(URI(profile.baseUrl + path), addressResolver)
+        val endpoint = resolveRemoteEndpoint(URI(normalizeRemoteBaseUrl(profile.baseUrl) + path), addressResolver)
         val url = endpoint.uri.toURL()
         val connection = if (endpoint.hostHeader != null) {
             url.openConnection(Proxy.NO_PROXY)
@@ -980,7 +1164,9 @@ private fun HttpURLConnection.readJsonResponse(): JSONObject {
         val bytes = inputStream?.use { it.readBoundedBytes(MAX_REMOTE_RESPONSE_BYTES) }
             ?: ByteArray(0)
         if (bytes.isEmpty()) JSONObject() else {
-            parseBoundedJsonObject(bytes, MAX_REMOTE_RESPONSE_BYTES)
+            parseBoundedJsonObject(bytes, MAX_REMOTE_RESPONSE_BYTES).also {
+                if (!it.isNull("error")) throw PrinterRequestFailure(PrinterProblem.SERVICE)
+            }
         }
     } finally {
         disconnect()
@@ -1006,8 +1192,13 @@ class RemoteDeviceException(val statusCode: Int) : Exception("remote_request_fai
 private fun safeHeaderFileName(value: String): String =
     value.replace(Regex("[\\r\\n\\\"]"), "_")
 
-private fun safeRemotePath(value: String): String {
-    val normalized = value.trim().replace('\\', '/')
+internal fun safeRemotePath(value: String): String {
+    val normalized = value.trim()
+    require(value == normalized && '\\' !in value && value.none {
+        Character.getType(it) == Character.FORMAT.toInt() ||
+            Character.getType(it) == Character.LINE_SEPARATOR.toInt() ||
+            Character.getType(it) == Character.PARAGRAPH_SEPARATOR.toInt()
+    }) { "remote_path_invalid" }
     require(normalized.length in 1..MAX_REMOTE_PATH_LENGTH) { "remote_path_invalid" }
     require(!normalized.startsWith('/') && normalized.none(Char::isISOControl)) {
         "remote_path_invalid"

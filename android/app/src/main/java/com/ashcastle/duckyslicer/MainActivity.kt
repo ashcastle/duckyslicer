@@ -899,7 +899,7 @@ private fun DuckySlicerScreen(
             acceptDelete = acceptProfileDelete,
         )
     var externalProjectConfirmation by remember { mutableStateOf<ExternalProjectRequest?>(null) }
-    var plateSliceResults by rememberSaveable { mutableStateOf(PlateSliceResults()) }
+    var plateSliceResults by sliceOperationModel.resultMemory.results
     var pendingStlExportObjectId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedTab by rememberSaveable { mutableStateOf(WorkspaceTab.SLICE) }
     var layerPreview by remember { mutableStateOf<GcodeLayerPreview?>(null) }
@@ -930,10 +930,6 @@ private fun DuckySlicerScreen(
             ).coerceIn(0, 100)
         } else {
             sliceOperationState.progress
-        }
-    val plateSliceBatchProgress =
-        plateSliceBatchState.currentNumber?.let { current ->
-            PlateSliceBatchProgress(current, plateSliceBatchState.plateIds.size)
         }
     val projectTransferState by projectTransferModel.state.collectAsStateWithLifecycle()
     val projectTransferBusy =
@@ -966,6 +962,7 @@ private fun DuckySlicerScreen(
     val projectFileBusy =
         !projectTransferState.restored ||
             (projectTransferBusy && visibleEdit == null)
+    BindPlateResultCache(projectTransferState, sliceOperationModel.resultMemory, slicing)
     val projectHistory = projectTransferState.history
     val projectRestored = projectTransferState.restored
     val remoteOperationState by remoteOperationModel.state.collectAsStateWithLifecycle()
@@ -979,6 +976,17 @@ private fun DuckySlicerScreen(
     val gcodeExportCancellationRequested = gcodeExportState.cancellationRequested
     val sliceOptions = projectTransferState.sliceOptions
     val projectPlates = projectHistory.current.plates
+    val plateSliceBatchProgress = plateSliceBatchState.currentNumber?.let { current ->
+        val id = plateSliceBatchState.plateIds.getOrNull(current - 1)
+        val index = projectPlates.indexOfFirst { it.id == id }
+        val label = projectPlates.getOrNull(index)?.let { plate ->
+            plate.name ?: resources.getString(R.string.plate_number, index + 1)
+        }
+        PlateSliceBatchProgress(
+            current, plateSliceBatchState.plateIds.size, label,
+            if (sliceOperationState.plateId == id) sliceOperationState.progress else 0,
+        )
+    }
     val selectedPlateId = projectHistory.current.selectedPlateId
     val projectObjects = projectHistory.current.objects
     val selectedProjectObject = projectHistory.current.selectedObject
@@ -1032,14 +1040,17 @@ private fun DuckySlicerScreen(
     val selectedRemoteDeviceId = remoteOperationState.selectedProfileId
     val remoteStatus = remoteOperationState.statusFor(selectedRemoteDeviceId)
     val remoteUpload = remoteOperationState.uploadFor(selectedRemoteDeviceId)
+        ?.takeIf { it.matches(sliceOutcome) }
     val remoteUploadProgress = remoteOperationState.progressFor(selectedRemoteDeviceId)
     val remoteRequestActive = remoteOperationState.networkRequestActiveFor(selectedRemoteDeviceId)
     val remoteUploadActive = remoteOperationState.uploadActiveFor(selectedRemoteDeviceId)
     val remoteRequestCancellationRequested =
         remoteOperationState.requestCancellationRequestedFor(selectedRemoteDeviceId)
     val remoteOperationMessage = remoteOperationState.messageFor(selectedRemoteDeviceId)
-    val remoteMessage = remoteOperationMessageText(resources, remoteOperationMessage)
-    val remoteMessageIsError = remoteOperationMessage?.isError ?: false
+    val remoteProblem = remoteOperationState.problemFor(selectedRemoteDeviceId)
+    val remoteMessage = remoteProblem?.let { resources.getString(it) }
+        ?: remoteOperationMessageText(resources, remoteOperationMessage)
+    val remoteMessageIsError = remoteProblem != null || remoteOperationMessage?.isError == true
     val remoteBusy = remoteOperationState.busy
     val remoteSetupRevision = projectTransferState.sessionRevision
     val documentExportEnabled =
@@ -1055,11 +1066,47 @@ private fun DuckySlicerScreen(
     }
 
     fun clearCompletedSlice(plateId: String = selectedPlateId) {
+        gcodeOutputActions.clearPending()
         sliceOperationModel.clearCompleted()
         plateSliceResults = plateSliceResults.clear(plateId)
         layerPreview = null
         stalePreviewResult = null
         remoteOperationModel.invalidateUpload()
+    }
+
+    fun applyHistoryStep(undo: Boolean) {
+        val before = projectTransferModel.state.value
+        if (slicing || previewLoading || projectTransferBusy || remoteBusy || exportingGcode) return
+        val history = before.history
+        if (if (undo) !history.canUndo else !history.canRedo) return
+        val next = if (undo) history.undo() else history.redo()
+        if (!projectTransferModel.updateHistory(history, next)) return
+        plateSliceResults = plateSliceResults.keepUnchangedInputs(before, projectTransferModel.state.value)
+        sliceOperationModel.clearCompleted()
+        gcodeOutputActions.clearPending()
+        layerPreview = null
+        stalePreviewResult = null
+        remoteOperationModel.invalidateUpload()
+        error = null
+        notice = null
+    }
+
+    fun commitPlateEdit(next: ProjectHistoryState, options: SliceOptions = sliceOptions): Boolean {
+        val before = projectTransferModel.state.value
+        if (before.sessionRevision != projectTransferState.sessionRevision || before.history != projectHistory ||
+            slicing || previewLoading || projectTransferBusy || remoteBusy || exportingGcode || profileBusy
+        ) return false
+        if (!projectTransferModel.updateSession(projectHistory, next, sliceOptions, options)) return false
+        plateSliceResults = plateSliceResults.keepUnchangedInputs(before, projectTransferModel.state.value)
+        sliceOperationModel.clearCompleted()
+        gcodeOutputActions.clearPending()
+        layerPreview = null
+        stalePreviewResult = null
+        remoteOperationModel.invalidateUpload()
+        selectedTab = WorkspaceTab.SLICE
+        error = null
+        notice = null
+        return true
     }
 
     fun clearAllCompletedSlices() {
@@ -1078,6 +1125,7 @@ private fun DuckySlicerScreen(
         }
 
     fun invalidateSliceAfterPreviewEdit() {
+        gcodeOutputActions.clearPending()
         stalePreviewResult = plateSliceResults.resultFor(selectedPlateId) ?: stalePreviewResult
         sliceOperationModel.clearCompleted()
         plateSliceResults = plateSliceResults.clear(selectedPlateId)
@@ -2076,32 +2124,45 @@ private fun DuckySlicerScreen(
                         notice = null
                     }
             },
-            onUndo = {
+            onUndo = { applyHistoryStep(undo = true) },
+            onRedo = { applyHistoryStep(undo = false) },
+            plateActions = PlateActions(
+                results = plateSliceResults,
+                plateOptions = projectTransferState.plateOptions,
+                applyCopies = { layout ->
+                    commitPlateEdit(layout.applyTo(projectHistory))
+                },
+                moveObject = { id, transform ->
+                    commitPlateEdit(projectHistory.updateTransform(id, transform))
+                },
+                moveToNewPlate = if (projectPlates.size >= MAX_PROJECT_PLATES) null else { id, placement ->
+                    commitPlateEdit(projectHistory.moveToNewPlate(id, UUID.randomUUID().toString(), placement))
+                },
+                cleanOnCopy = { source, model ->
+                    projectHistory.withCleanCopy(source, model)?.let { next -> commitPlateEdit(next) } == true
+                },
+                tryOnCopy = { candidate ->
+                    val next = projectHistory.duplicateSelectedPlate(
+                        UUID.randomUUID().toString(),
+                        List(projectObjects.size) { UUID.randomUUID().toString() },
+                    )
+                    commitPlateEdit(next, candidate)
+                },
+            ),
+            onDuplicate = duplicate@{ objectId ->
                 val current = projectTransferModel.state.value.history
-                if (current.canUndo) {
-                    val next = current.undo()
-                    if (projectTransferModel.updateHistory(current, next)) {
-                        clearCompletedSlice(next.current.selectedPlateId)
-                    }
+                val obj = current.current.objects.find { it.id == objectId } ?: return@duplicate
+                if (current.current.plates.availableCopies(obj) < 1) {
+                    error = resources.getString(R.string.prep_project_full)
+                    return@duplicate
                 }
-            },
-            onRedo = {
-                val current = projectTransferModel.state.value.history
-                if (current.canRedo) {
-                    val next = current.redo()
-                    if (projectTransferModel.updateHistory(current, next)) {
-                        clearCompletedSlice(next.current.selectedPlateId)
-                    }
-                }
-            },
-            onDuplicate = { objectId ->
-                val current = projectTransferModel.state.value.history
-                if (current.current.allObjects.size < ProjectStore.MAX_PROJECT_OBJECTS) {
-                    val nextHistory = current.duplicate(objectId, UUID.randomUUID().toString())
-                    if (projectTransferModel.updateHistory(current, nextHistory)) {
-                        clearCompletedSlice()
-                    }
-                }
+                val target = current.current.freeTransform(obj, selectedPlateId, sliceOptions)
+                if (target == null) {
+                    error = resources.getString(R.string.prep_empty_space)
+                } else if (projectTransferModel.updateHistory(
+                        current, current.duplicate(objectId, UUID.randomUUID().toString(), target),
+                    )
+                ) clearCompletedSlice()
             },
             onRenameObject = { objectId, name ->
                 val current = projectTransferModel.state.value.history
@@ -2115,10 +2176,22 @@ private fun DuckySlicerScreen(
                     error = null
                 }
             },
-            onCopyObjectToPlate = { objectId, targetPlateId ->
+            onCopyObjectToPlate = copyToPlate@{ objectId, targetPlateId ->
                 val current = projectTransferModel.state.value.history
+                val source = current.current.objects.find { it.id == objectId } ?: return@copyToPlate
+                if (current.current.plates.availableCopies(source) < 1) {
+                    error = resources.getString(R.string.prep_project_full)
+                    return@copyToPlate
+                }
+                val destination = projectTransferModel.state.value.plateOptions[targetPlateId] ?: return@copyToPlate
+                val placement = current.current.freeTransform(source, targetPlateId, destination)
+                if (placement == null) {
+                    error = resources.getString(R.string.prep_target_full)
+                    return@copyToPlate
+                }
                 val nextHistory =
                     current.copyObjectToPlate(
+                        placement = placement,
                         objectId = objectId,
                         targetPlateId = targetPlateId,
                         newId = UUID.randomUUID().toString(),
@@ -2136,10 +2209,18 @@ private fun DuckySlicerScreen(
                     error = null
                 }
             },
-            onMoveObjectToPlate = { objectId, targetPlateId ->
-                val current = projectTransferModel.state.value.history
+            onMoveObjectToPlate = moveToPlate@{ objectId, targetPlateId ->
+                val state = projectTransferModel.state.value
+                val current = state.history
                 val sourcePlateId = current.current.selectedPlateId
-                val nextHistory = current.moveObjectToPlate(objectId, targetPlateId)
+                val source = current.current.objects.find { it.id == objectId } ?: return@moveToPlate
+                val destination = state.plateOptions[targetPlateId] ?: return@moveToPlate
+                val placement = current.current.freeTransform(source, targetPlateId, destination)
+                if (placement == null) {
+                    error = resources.getString(R.string.prep_target_full)
+                    return@moveToPlate
+                }
+                val nextHistory = current.moveObjectToPlate(objectId, targetPlateId, placement)
                 if (
                     nextHistory != current &&
                     projectTransferModel.updateHistory(current, nextHistory)
@@ -2306,6 +2387,8 @@ private fun DuckySlicerScreen(
                 }
             },
             remoteSetup = RemoteSetupBinding(
+                slice = sliceOutcome,
+                onPrepare = { selectedTab = WorkspaceTab.SLICE },
                 setup = remoteOperationState.autoSetup,
                 current = sliceOptions,
                 enabled = projectRestored && !projectTransferBusy && !profileBusy &&
@@ -2333,12 +2416,13 @@ private fun DuckySlicerScreen(
                 if (profile != null && outcome != null && !remoteBusy && !previewFailed &&
                     !gcodeImportModel.state.value.busy && gcodeImportModel.state.value.document == null
                 ) {
-                    remoteOperationModel.upload(
-                        profile,
-                        outcome.output,
-                        outcome.suggestedName,
-                        appSettings.connectionTimeoutSeconds,
-                    )
+                    if (remoteOperationModel.upload(
+                            profile,
+                            outcome.output,
+                            outcome.suggestedName,
+                            appSettings.connectionTimeoutSeconds,
+                        )
+                    ) selectedTab = WorkspaceTab.DEVICE
                 }
             },
             onRemoteCancelRequest = {
@@ -2356,17 +2440,17 @@ private fun DuckySlicerScreen(
             },
             onRemotePause = {
                 selectedRemoteDevice()?.let { profile ->
-                    remoteOperationModel.pause(profile, appSettings.connectionTimeoutSeconds)
+                    remoteOperationModel.pause(profile, appSettings.connectionTimeoutSeconds, displayed = remoteStatus)
                 }
             },
             onRemoteResume = {
                 selectedRemoteDevice()?.let { profile ->
-                    remoteOperationModel.resume(profile, appSettings.connectionTimeoutSeconds)
+                    remoteOperationModel.resume(profile, appSettings.connectionTimeoutSeconds, displayed = remoteStatus)
                 }
             },
             onRemoteCancel = {
                 selectedRemoteDevice()?.let { profile ->
-                    remoteOperationModel.cancel(profile, appSettings.connectionTimeoutSeconds)
+                    remoteOperationModel.cancel(profile, appSettings.connectionTimeoutSeconds, displayed = remoteStatus)
                 }
             },
         )

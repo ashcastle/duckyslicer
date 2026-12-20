@@ -21,6 +21,7 @@ internal data class TransformGizmoHandle(
     val start: Offset,
     val end: Offset,
     val pixelsPerMillimeter: Float,
+    val pointsInNegativeDirection: Boolean = false,
 )
 
 internal data class TransformGizmoLayout(
@@ -75,7 +76,45 @@ internal fun transformGizmoLayoutForObject(
         sceneScale = sceneScale,
         handleLengthPx = handleLengthPx,
         centerClearancePx = centerClearancePx,
-    )
+    ).inViewport(viewportWidthPx, viewportHeightPx, handleLengthPx, centerClearancePx)
+}
+
+/** Keep both the drawing and its hit region reachable near the viewport edge.
+ * A reversed arrow still represents the same positive axis for drag deltas. */
+private fun TransformGizmoLayout.inViewport(
+    width: Float, height: Float, length: Float, clearance: Float,
+): TransformGizmoLayout {
+    if (anchor.x !in 0f..width || anchor.y !in 0f..height || handles.isEmpty()) return this
+    val gap = min(clearance, length * 0.2f)
+    fun available(d: Offset): Float {
+        val horizontal = when {
+            d.x > 0.0001f -> (width - gap - anchor.x) / d.x
+            d.x < -0.0001f -> (gap - anchor.x) / d.x
+            else -> Float.POSITIVE_INFINITY
+        }
+        val vertical = when {
+            d.y > 0.0001f -> (height - gap - anchor.y) / d.y
+            d.y < -0.0001f -> (gap - anchor.y) / d.y
+            else -> Float.POSITIVE_INFINITY
+        }
+        return min(horizontal, vertical).coerceIn(0f, length)
+    }
+    val adjusted = handles.mapNotNull { handle ->
+        val direction = (handle.end - anchor) / length
+        val forward = available(direction)
+        if (forward >= length) return@mapNotNull handle
+        val reverse = available(-direction)
+        val flip = forward < clearance + length * 0.36f && reverse > forward
+        val room = if (flip) reverse else forward
+        if (room <= clearance) return@mapNotNull null
+        val axis = if (flip) -direction else direction
+        handle.copy(
+            start = anchor + axis * clearance,
+            end = anchor + axis * room,
+            pointsInNegativeDirection = flip,
+        )
+    }
+    return copy(handles = adjusted)
 }
 
 /**
@@ -164,7 +203,7 @@ internal fun transformGizmoDragMillimeters(
     val axisVector = handle.end - handle.start
     val length = axisVector.getDistance()
     if (!length.isFinite() || length <= 0.0001f) return 0f
-    val direction = axisVector / length
+    val direction = axisVector / (if (handle.pointsInNegativeDirection) -length else length)
     return (pointerDelta.x * direction.x + pointerDelta.y * direction.y) /
         handle.pixelsPerMillimeter
 }

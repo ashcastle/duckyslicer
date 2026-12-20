@@ -103,14 +103,20 @@ internal fun FilamentSettingsSheet(
     onApply: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var selectedSlot by rememberSaveable { mutableStateOf(0) }
+    val slotState: androidx.compose.runtime.MutableState<Int> = LocalProfileEditorTools.current?.filamentSlot
+        ?: rememberSaveable { mutableStateOf(0) }
+    var requestedSlot by slotState
+    var pendingRemoval by rememberSaveable { mutableStateOf<Int?>(null) }
     var profilesOpen by rememberSaveable { mutableStateOf(false) }
-    var settingsQuery by rememberSaveable { mutableStateOf("") }
+    var settingsQuery by rememberProfileQuery()
     val slots = options.resolvedFilamentSlots()
+    // A revert, undo or profile switch can remove the selected slot before effects run.
+    val selectedSlot = requestedSlot.coerceIn(0, slots.lastIndex)
     LaunchedEffect(slots.size) {
-        selectedSlot = selectedSlot.coerceIn(0, slots.lastIndex)
+        requestedSlot = selectedSlot
+        pendingRemoval = null
     }
-    val activeProfile = slots.getOrElse(selectedSlot) { slots.last() }
+    val activeProfile = remember(options, selectedSlot) { options.editorFilament(selectedSlot) }
     val activeBedTemperature = activeProfile.bedTemperature(options.buildPlate.type)
     val activeFirstLayerBedTemperature =
         activeProfile.firstLayerBedTemperature(options.buildPlate.type)
@@ -139,6 +145,7 @@ internal fun FilamentSettingsSheet(
             CurrentProfileButton(
                 profile = profileLabel(activeProfile),
                 onClick = { profilesOpen = true },
+                onSave = { name -> onSave(name, options, selectedSlot) },
             )
             UpdateProfileButton(
                 visible = !activeProfile.builtIn,
@@ -146,16 +153,38 @@ internal fun FilamentSettingsSheet(
                 onDismiss = onDismiss,
             )
         },
-    ) {
-        SecondaryScrollableTabRow(selectedTabIndex = selectedSlot.coerceAtMost(slots.lastIndex)) {
-            slots.forEachIndexed { index, profile ->
-                Tab(
-                    selected = index == selectedSlot,
-                    onClick = { selectedSlot = index },
-                    text = { Text("T${index + 1} · ${profile.nativeName}") },
-                )
+        tabs = {
+            if (slots.size > 1) {
+                val colors = options.resolvedFilamentColors()
+                SecondaryScrollableTabRow(
+                    selectedTabIndex = selectedSlot,
+                    edgePadding = 0.dp,
+                    containerColor = Color.Transparent,
+                    contentColor = DuckyPalette.accent,
+                ) {
+                    slots.forEachIndexed { index, profile ->
+                        Tab(
+                            selected = index == selectedSlot,
+                            onClick = { requestedSlot = index },
+                            text = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Surface(
+                                        modifier = Modifier.size(12.dp),
+                                        shape = MaterialTheme.shapes.large,
+                                        color = Color(0xFF000000.toInt() or colors[index]),
+                                    ) {}
+                                    Text("T${index + 1} · ${profile.nativeName}", maxLines = 1)
+                                }
+                            },
+                        )
+                    }
+                }
             }
-        }
+        },
+    ) {
         FilamentColorSetting(
             slot = selectedSlot,
             color = options.resolvedFilamentColors()[selectedSlot],
@@ -187,7 +216,9 @@ internal fun FilamentSettingsSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        if (slots.size < options.printerProfile.extruderCount.coerceIn(1, MAX_FILAMENT_SLOTS)) {
+        if (settingsQuery.isBlank() &&
+            slots.size < options.printerProfile.extruderCount.coerceIn(1, MAX_FILAMENT_SLOTS)
+        ) {
             OutlinedButton(
                 onClick = {
                     val nextProfile =
@@ -196,19 +227,16 @@ internal fun FilamentSettingsSheet(
                                 slots.none { it.id == candidate.id }
                         } ?: options.filamentProfile
                     onOptionsChanged(options.addFilamentSlot(nextProfile))
-                    selectedSlot = slots.size
+                    requestedSlot = slots.size
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(stringResource(R.string.add_filament_slot))
             }
         }
-        if (slots.size > 1 && selectedSlot == slots.lastIndex) {
+        if (settingsQuery.isBlank() && slots.size > 1 && selectedSlot == slots.lastIndex) {
             OutlinedButton(
-                onClick = {
-                    onOptionsChanged(options.removeLastFilamentSlot())
-                    selectedSlot = (selectedSlot - 1).coerceAtLeast(0)
-                },
+                onClick = { pendingRemoval = selectedSlot },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(stringResource(R.string.remove_filament_slot, selectedSlot + 1))
@@ -221,6 +249,7 @@ internal fun FilamentSettingsSheet(
             range =
                 MIN_FILAMENT_NOZZLE_TEMPERATURE.toFloat()..MAX_FILAMENT_NOZZLE_TEMPERATURE.toFloat(),
             steps = MAX_FILAMENT_NOZZLE_TEMPERATURE - MIN_FILAMENT_NOZZLE_TEMPERATURE - 1,
+            whole = true,
             onValueChange = {
                 onOptionsChanged(options.updateFilamentSlot(selectedSlot, activeProfile.copy(nozzleTemp = it.roundToInt())))
             },
@@ -232,6 +261,7 @@ internal fun FilamentSettingsSheet(
             range =
                 MIN_FILAMENT_NOZZLE_TEMPERATURE.toFloat()..MAX_FILAMENT_NOZZLE_TEMPERATURE.toFloat(),
             steps = MAX_FILAMENT_NOZZLE_TEMPERATURE - MIN_FILAMENT_NOZZLE_TEMPERATURE - 1,
+            whole = true,
             onValueChange = {
                 onOptionsChanged(
                     options.updateFilamentSlot(
@@ -241,12 +271,25 @@ internal fun FilamentSettingsSheet(
                 )
             },
         )
+        val suggested = activeProfile.nozzleTemperatureRangeLow..activeProfile.nozzleTemperatureRangeHigh
+        if (suggested.first > 0 && suggested.last > 0 &&
+            (activeProfile.nozzleTemp !in suggested || activeProfile.firstLayerNozzleTemp !in suggested) &&
+            (settingMatchesQuery(stringResource(R.string.nozzle_temperature)) ||
+                settingMatchesQuery(stringResource(R.string.first_layer_nozzle_temperature)))
+        ) {
+            Text(
+                stringResource(R.string.profile_temp_warning, suggested.first, suggested.last),
+                color = DuckyPalette.warning,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         SettingSlider(
             label = stringResource(R.string.idle_temperature),
             valueText = stringResource(R.string.celsius_value, activeProfile.idleTemperature),
             value = activeProfile.idleTemperature.toFloat(),
             range = 0f..500f,
             steps = 499,
+            whole = true,
             onValueChange = { value ->
                 onOptionsChanged(
                     options.updateFilamentSlot(
@@ -272,8 +315,9 @@ internal fun FilamentSettingsSheet(
                     stringResource(R.string.celsius_value, activeBedTemperature)
                 },
             value = activeBedTemperature.toFloat(),
-            range = 0f..120f,
-            steps = 119,
+            range = 0f..160f,
+            steps = 159,
+            whole = true,
             onValueChange = {
                 onOptionsChanged(
                     options.updateFilamentSlot(
@@ -295,8 +339,9 @@ internal fun FilamentSettingsSheet(
                     stringResource(R.string.celsius_value, activeFirstLayerBedTemperature)
                 },
             value = activeFirstLayerBedTemperature.toFloat(),
-            range = 0f..120f,
-            steps = 119,
+            range = 0f..160f,
+            steps = 159,
+            whole = true,
             onValueChange = {
                 onOptionsChanged(
                     options.updateFilamentSlot(
@@ -326,17 +371,26 @@ internal fun FilamentSettingsSheet(
             label = stringResource(R.string.max_volumetric_speed),
             valueText = stringResource(R.string.volumetric_speed_value, activeProfile.maxVolumetricSpeed),
             value = activeProfile.maxVolumetricSpeed,
-            range = if (options.printerProfile.pelletModded) 4f..300f else 4f..100f,
-            steps = if (options.printerProfile.pelletModded) 295 else 95,
+            range = 0.1f..300f,
+            steps = 2_998,
             onValueChange = {
                 onOptionsChanged(
                     options.updateFilamentSlot(
                         selectedSlot,
-                        activeProfile.copy(maxVolumetricSpeed = it.roundToInt().toFloat()),
+                        activeProfile.copy(maxVolumetricSpeed = it),
                     ),
                 )
             },
         )
+        if (selectedSlot == 0 && slots.size > 1 &&
+            settingMatchesQuery(stringResource(R.string.filament_diameter))
+        ) {
+            Text(
+                stringResource(R.string.profile_diameter_warning),
+                color = DuckyPalette.textMuted,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         if (selectedSlot == 0 && options.printerProfile.pelletModded) {
             DecimalSettingField(
                 label = stringResource(R.string.pellet_flow_coefficient),
@@ -368,7 +422,7 @@ internal fun FilamentSettingsSheet(
                 range = 0.5f..4f,
                 steps = 349,
                 onValueChange = {
-                    val diameter = (it * 100f).roundToInt() / 100f
+                    val diameter = it
                     onOptionsChanged(
                         options.updateFilamentSlot(
                             selectedSlot,
@@ -503,6 +557,7 @@ internal fun FilamentSettingsSheet(
             value = activeProfile.requiredNozzleHrc.toFloat(),
             range = 0f..500f,
             steps = 499,
+            whole = true,
             onValueChange = { value ->
                 onOptionsChanged(
                     options.updateFilamentSlot(
@@ -518,6 +573,7 @@ internal fun FilamentSettingsSheet(
             value = activeProfile.softeningTemperature.toFloat(),
             range = 0f..500f,
             steps = 499,
+            whole = true,
             onValueChange = { value ->
                 onOptionsChanged(
                     options.updateFilamentSlot(
@@ -533,6 +589,7 @@ internal fun FilamentSettingsSheet(
             value = activeProfile.nozzleTemperatureRangeLow.toFloat(),
             range = 0f..500f,
             steps = 499,
+            whole = true,
             onValueChange = { value ->
                 val minimum = value.roundToInt()
                 onOptionsChanged(
@@ -556,6 +613,7 @@ internal fun FilamentSettingsSheet(
             value = activeProfile.nozzleTemperatureRangeHigh.toFloat(),
             range = 0f..500f,
             steps = 499,
+            whole = true,
             onValueChange = { value ->
                 val maximum = value.roundToInt()
                 onOptionsChanged(
@@ -593,6 +651,7 @@ internal fun FilamentSettingsSheet(
                 value = activeProfile.chamberTemperature.toFloat(),
                 range = 0f..200f,
                 steps = 199,
+                whole = true,
                 onValueChange = { value ->
                     onOptionsChanged(
                         options.updateFilamentSlot(
@@ -623,6 +682,7 @@ internal fun FilamentSettingsSheet(
                 value = activeProfile.duringPrintExhaustFanSpeed.toFloat(),
                 range = 0f..100f,
                 steps = 99,
+                whole = true,
                 onValueChange = { value ->
                     onOptionsChanged(
                         options.updateFilamentSlot(
@@ -638,6 +698,7 @@ internal fun FilamentSettingsSheet(
                 value = activeProfile.completePrintExhaustFanSpeed.toFloat(),
                 range = 0f..100f,
                 steps = 99,
+                whole = true,
                 onValueChange = { value ->
                     onOptionsChanged(
                         options.updateFilamentSlot(
@@ -725,6 +786,7 @@ internal fun FilamentSettingsSheet(
             value = activeProfile.coolingMoves.toFloat(),
             range = 0f..20f,
             steps = 19,
+            whole = true,
             onValueChange = { value ->
                 onOptionsChanged(
                     options.updateFilamentSlot(
@@ -900,7 +962,7 @@ internal fun FilamentSettingsSheet(
                 onOptionsChanged(
                     options.updateFilamentSlot(
                         selectedSlot,
-                        activeProfile.copy(retractSpeed = it.roundToInt().toFloat()),
+                        activeProfile.copy(retractSpeed = it),
                     ),
                 )
             },
@@ -915,7 +977,7 @@ internal fun FilamentSettingsSheet(
                 onOptionsChanged(
                     options.updateFilamentSlot(
                         selectedSlot,
-                        activeProfile.copy(deretractSpeed = it.roundToInt().toFloat()),
+                        activeProfile.copy(deretractSpeed = it),
                     ),
                 )
             },
@@ -984,7 +1046,7 @@ internal fun FilamentSettingsSheet(
                 onOptionsChanged(
                     options.updateFilamentSlot(
                         selectedSlot,
-                        activeProfile.copy(retractBeforeWipe = it.roundToInt().toFloat()),
+                        activeProfile.copy(retractBeforeWipe = it),
                     ),
                 )
             },
@@ -1145,6 +1207,7 @@ internal fun FilamentSettingsSheet(
             value = activeProfile.additionalCoolingFanSpeed.toFloat(),
             range = 0f..100f,
             steps = 99,
+            whole = true,
             onValueChange = {
                 onOptionsChanged(
                     options.updateFilamentSlot(
@@ -1160,6 +1223,7 @@ internal fun FilamentSettingsSheet(
             value = activeProfile.fanMinSpeed.toFloat(),
             range = 0f..100f,
             steps = 99,
+            whole = true,
             onValueChange = {
                 onOptionsChanged(
                     options.updateFilamentSlot(
@@ -1191,6 +1255,7 @@ internal fun FilamentSettingsSheet(
             value = activeProfile.fanMaxSpeed.toFloat(),
             range = 0f..100f,
             steps = 99,
+            whole = true,
             onValueChange = {
                 onOptionsChanged(
                     options.updateFilamentSlot(
@@ -1273,6 +1338,7 @@ internal fun FilamentSettingsSheet(
                 value = activeProfile.overhangFanSpeed.toFloat(),
                 range = 0f..100f,
                 steps = 99,
+                whole = true,
                 onValueChange = {
                     onOptionsChanged(
                         options.updateFilamentSlot(
@@ -1293,6 +1359,7 @@ internal fun FilamentSettingsSheet(
                 value = activeProfile.internalBridgeFanSpeed.toFloat(),
                 range = -1f..100f,
                 steps = 100,
+                whole = true,
                 onValueChange = {
                     onOptionsChanged(
                         options.updateFilamentSlot(
@@ -1314,6 +1381,7 @@ internal fun FilamentSettingsSheet(
             value = activeProfile.supportInterfaceFanSpeed.toFloat(),
             range = -1f..100f,
             steps = 100,
+            whole = true,
             onValueChange = {
                 onOptionsChanged(
                     options.updateFilamentSlot(
@@ -1334,6 +1402,7 @@ internal fun FilamentSettingsSheet(
             value = activeProfile.ironingFanSpeed.toFloat(),
             range = -1f..100f,
             steps = 100,
+            whole = true,
             onValueChange = {
                 onOptionsChanged(
                     options.updateFilamentSlot(
@@ -1353,7 +1422,7 @@ internal fun FilamentSettingsSheet(
                 onOptionsChanged(
                     options.updateFilamentSlot(
                         selectedSlot,
-                        activeProfile.copy(slowDownLayerTime = it.roundToInt().toFloat()),
+                        activeProfile.copy(slowDownLayerTime = it),
                     ),
                 )
             },
@@ -1368,7 +1437,7 @@ internal fun FilamentSettingsSheet(
                 onOptionsChanged(
                     options.updateFilamentSlot(
                         selectedSlot,
-                        activeProfile.copy(slowDownMinSpeed = it.roundToInt().toFloat()),
+                        activeProfile.copy(slowDownMinSpeed = it),
                     ),
                 )
             },
@@ -1379,6 +1448,7 @@ internal fun FilamentSettingsSheet(
             value = activeProfile.closeFanFirstLayers.toFloat(),
             range = 0f..10f,
             steps = 9,
+            whole = true,
             onValueChange = {
                 onOptionsChanged(
                     options.updateFilamentSlot(
@@ -1394,6 +1464,7 @@ internal fun FilamentSettingsSheet(
             value = activeProfile.fullFanSpeedLayer.toFloat(),
             range = 1f..20f,
             steps = 18,
+            whole = true,
             onValueChange = {
                 onOptionsChanged(
                     options.updateFilamentSlot(
@@ -1541,9 +1612,22 @@ internal fun FilamentSettingsSheet(
                 )
             },
         )
-        SaveProfileField(
-            onSave = { name -> onSave(name, options, selectedSlot) },
-            onDismiss = onDismiss,
+    }
+    if (pendingRemoval == selectedSlot && selectedSlot > 0 && selectedSlot == slots.lastIndex) {
+        AlertDialog(
+            onDismissRequest = { pendingRemoval = null },
+            title = { Text(stringResource(R.string.remove_filament_slot, selectedSlot + 1)) },
+            text = { Text(stringResource(R.string.profile_remove_slot_detail, selectedSlot + 1)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRemoval = null
+                    onOptionsChanged(options.removeLastFilamentSlot())
+                    requestedSlot = (selectedSlot - 1).coerceAtLeast(0)
+                }) { Text(stringResource(R.string.remove_filament_slot, selectedSlot + 1)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRemoval = null }) { Text(stringResource(R.string.cancel)) }
+            },
         )
     }
     if (profilesOpen) {
@@ -1569,6 +1653,9 @@ internal fun FilamentSettingsSheet(
                     it.diameter.toString(),
                     it.density.toString(),
                     it.costPerKilogram.toString(),
+                    it.nozzleTemp.toString(), it.maxVolumetricSpeed.toString(),
+                    if (it.soluble) "soluble 수용성" else "",
+                    if (it.supportMaterial) "support 지지대 서포트" else "",
                 )
             },
             onSelected = {

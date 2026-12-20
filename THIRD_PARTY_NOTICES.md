@@ -71,3 +71,23 @@ This software is based in part on the work of the Independent JPEG Group.
 `libc++_shared.so` is staged from the same pinned NDK at build time. The build
 script validates that the produced ELF is AArch64, that every load segment is
 16 KB aligned, and that it has no unexpected dynamic-library dependency.
+
+## Optional on-device print advisor
+
+The Android inference runtime links [llama.cpp and ggml](https://github.com/ggml-org/llama.cpp/tree/7b923e60af99239b876f33c192b736623ab573cf).
+The MIT license and copyright notice are in `native/assistant/LLAMA-LICENSE.txt`
+and the app’s offline third-party license bundle.
+
+The separate DuckySlicer LoRA was trained locally for short 3D printing
+symptom classification using [Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B)
+and [Unsloth’s Q4_K_M conversion](https://huggingface.co/unsloth/Qwen3-0.6B-GGUF)
+under Apache-2.0. The base weights are optional and installed separately.
+[Qwen3-4B-Instruct-2507](https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit)
+was used locally during preparation of selected Korean examples.
+
+Short symptom entries from the [diagnostic matrix](https://github.com/Tinman-FP/tinmans-tuning-guide/blob/018857a8247e389369780cd74ad6ff78fd54c0dc/guide/diagnostic-matrix.md)
+by William Tinney are used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+DuckySlicer assigned labels and added context and spelling variations. The
+attribution, changes, source revisions, research references and model license
+are available offline in `assets/advisor/SOURCES.txt` under AI model information.
+The detailed source record is in `tools/advisor/sources.json`.

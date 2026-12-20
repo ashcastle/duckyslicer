@@ -1,0 +1,24 @@
+<resources>
+    <string name="inspect_filter_all">All</string>
+    <string name="inspect_filter_walls">Walls</string>
+    <string name="inspect_filter_fill">Infill</string>
+    <string name="inspect_filter_skins">Surfaces</string>
+    <string name="inspect_filter_support">Support</string>
+    <string name="inspect_filter_bridge">Bridges</string>
+    <string name="inspect_filter_adhesion">Bed adhesion</string>
+    <string name="inspect_filter_custom">Custom</string>
+    <string name="inspect_filter_reset">Reset view</string>
+    <string name="inspect_filter_apply">Show selection</string>
+    <string name="inspect_filter_help">Shows the retained paths and surface samples in this view. Filters do not change the print file.</string>
+    <string name="inspect_filter_empty">No matching paths in this section. Change the filter or view all layers.</string>
+    <string name="inspect_filter_view">View options</string>
+    <string name="inspect_show_estimate">Print estimate</string>
+    <string name="inspect_reslice">Slice again</string>
+    <string name="inspect_open_filters">Choose paths to show</string>
+    <string name="inspect_range">%1$d–%2$d of %3$d</string>
+    <string name="inspect_z">Z %1$s mm</string>
+    <string name="inspect_z_span">Z %1$s–%2$s mm</string>
+    <string name="inspect_tools">Tool</string>
+    <string name="inspect_quick">Path groups</string>
+    <string name="inspect_by_object">Layer events are unavailable when objects print separately because their Z heights can repeat.</string>
+</resources>

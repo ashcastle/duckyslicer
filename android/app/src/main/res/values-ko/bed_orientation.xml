@@ -1,0 +1,32 @@
+<resources>
+    <string name="face_title">출력 방향 비교</string>
+    <string name="face_current">현재 각도</string>
+    <string name="face_base">기본</string>
+    <string name="face_inverted">상하 반전</string>
+    <string name="face_front">X +90°</string>
+    <string name="face_back">X −90°</string>
+    <string name="face_left">Y −90°</string>
+    <string name="face_right">Y +90°</string>
+    <string name="face_fewer">돌출 최소</string>
+    <string name="face_broader">바닥 최대</string>
+    <string name="face_lower">높이 최소</string>
+    <string name="face_height">높이</string>
+    <string name="face_base_area">첫 층</string>
+    <string name="face_risk">돌출부</string>
+    <string name="face_any">방향 선택</string>
+    <string name="face_best">추천</string>
+    <string name="face_none">자리 부족</string>
+    <string name="face_move">베드에서 X %1$s, Y %2$s mm 이동합니다.</string>
+    <string name="face_drop">모델의 바닥을 Z = 0에 맞춥니다.</string>
+    <string name="face_weak">베드에 닿는 부분이 작습니다. 다른 방향이나 브림을 고려하세요.</string>
+    <string name="face_check_edits">돌린 뒤 브림 위치와 높이별 설정을 다시 확인하세요.</string>
+    <string name="face_explain">모델 아래쪽을 투영한 추정치입니다. 주황색은 베드와 이루는 각이 %1$s°보다 작은 부분입니다. 브리지와 다른 면 위의 돌출부는 실제 서포트와 차이가 날 수 있습니다.</string>
+    <string name="face_approx">간소화한 표면이나 모델 파트만으로 비교했습니다. 슬라이스한 뒤 단면을 확인하세요.</string>
+    <string name="face_missing">이 모델은 면적을 추정하기 어렵습니다. 높이와 배치 가능 여부를 비교하세요.</string>
+    <string name="face_manual">자동 눕히기</string>
+    <string name="face_apply">이 방향 적용</string>
+    <string name="face_unchanged">현재 방향 유지</string>
+    <string name="face_wait">바닥 면적과 돌출부, 높이를 비교하고 있습니다…</string>
+    <string name="face_no_space">배치 가능한 방향을 찾지 못했습니다. 위치나 크기를 조절해 보세요.</string>
+    <string name="face_degrees">X %1$s° · Y %2$s° · Z %3$s°</string>
+</resources>

@@ -1,0 +1,21 @@
+<resources>
+    <string name="commands_title">Quick actions</string>
+    <string name="commands_search">Search actions</string>
+    <string name="commands_open">Open</string>
+    <string name="commands_tools">Tools</string>
+    <string name="commands_export">Export</string>
+    <string name="commands_favorites">Pinned</string>
+    <string name="commands_edit">Pin</string>
+    <string name="commands_done">Done</string>
+    <string name="commands_pin_note">Select up to four actions to keep at the top of this menu.</string>
+    <string name="commands_pinned">Unpin %1$s</string>
+    <string name="commands_pin">Pin %1$s</string>
+    <string name="commands_clear">Clear search</string>
+    <string name="commands_nothing">No matching action here. Select a model or preview and try again.</string>
+    <string name="commands_size">Resize or fit to bed</string>
+    <string name="commands_position">Move or center</string>
+    <string name="commands_rotate">Rotate and mirror</string>
+    <string name="commands_tools_model">Model tools</string>
+    <string name="commands_appearance">Preview settings</string>
+    <string name="commands_clear_pins">Unpin all</string>
+</resources>

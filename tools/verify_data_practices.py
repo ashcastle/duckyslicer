@@ -31,6 +31,8 @@ DATA_STRING_NAMES = {
     "manage_slice_notifications",
     "printer_connection_data_title",
     "printer_connection_data_body",
+    "advisor_data_title",
+    "advisor_data_body",
     "no_tracking_title",
     "no_tracking_body",
     "removing_data_title",
@@ -53,6 +55,8 @@ PRIVACY_POLICY_MARKERS = {
     "내보낸 프로필 묶음에는 사용자가 만든 프린터·필라멘트·슬라이싱 설정만",
     "프린터 주소 또는 접속 키는 포함되지 않습니다",
     "보관 및 삭제",
+    "AI 출력 도우미는 선택 기능입니다",
+    "https://huggingface.co/privacy",
 }
 TRACKING_MARKERS = {
     "adjust-android",

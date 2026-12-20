@@ -131,6 +131,7 @@ def verify_play_bundle_workflow(sources: dict[str, str]) -> None:
             "Local Play input must remain unsigned",
             "BundleConfig.pb",
             "base/manifest/AndroidManifest.xml",
+            "base/lib/arm64-v8a/libduck_assist.so",
             "base/lib/arm64-v8a/libduckyslicer.so",
             "base/lib/arm64-v8a/libprusaslicer-jni.so",
             "diff -u expected-native-entries.txt actual-native-entries.txt",

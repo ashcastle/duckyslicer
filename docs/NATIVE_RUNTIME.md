@@ -33,9 +33,10 @@ applied to a scratch worktree, with two distinct layers:
    starting with `runtime.patch` (the Android adaptation). `build.sh` lists the
    full order; the current stack is `runtime.patch`, `project-3mf.patch`,
    `profile-options.patch`, … through `auto-line-width.patch` (27 patches total).
-2. **Engine patches** — the nine `engine-*.patch` files, applied to the nested
+2. **Engine patches** — the ten `engine-*.patch` files, applied to the nested
    `app/src/main/cpp/orcaslicer` engine subtree (`engine-profile-options.patch`
-   through `engine-auto-width-segmentation.patch`).
+   through `engine-first-layer-duration.patch`). The first-layer duration uses
+   the normal or silent layer time, excluding the startup moves charged to layer 1.
 
 Each patch is guarded by `git apply --check` before `git apply`; a patch that no
 longer applies fails the build with a specific diagnostic instead of producing a
@@ -133,6 +134,14 @@ nozzle diameter, whichever is smallest, and respects minimum layer height.
 The extrusion scales with the mean local gap. Each stroke ends at its original
 XYZ and feed. Time and filament estimates remain the native estimates.
 
+The footprint check requires a continuous patch around each sample extending
+by at least 0.2 mm or 0.75 nozzle diameters on either side. Projected steep
+edges also disqualify a patch. Bidirectional slope limiting and smoothing
+bound the commanded Z change to 0.12 mm per mm of XY before rounding.
+The feed cap reserves 20% of the configured vertical speed. Fractional
+extrusion rounding is carried forward within a stroke. These checks do
+not establish clearance for the heater block, fan duct or a second tool.
+
 The worker records the number of original strokes it replaced, the largest
 downward correction in micrometres, and the last layer with that correction.
 The preview can open that layer directly without rescanning every path to
@@ -164,3 +173,21 @@ The renderer can drop the entire optional surface when the sampling budget
 is exhausted. It never synthesizes an exterior from the source STL. The
 overview is approximate and can hide small gaps. Inspect individual layers
 when checking infill, thin features and contact with the plate.
+
+### Section navigation and source moves
+
+The native reader indexes two recent immutable inputs with at most 4,096
+parser checkpoints per file. Each checkpoint includes the active coordinate
+and extrusion modes, origin, tool, feature, feed and physical line number.
+Larger layer counts reduce the index density. A cold read validates the file
+before publishing the index. A layer seek resumes from the preceding checkpoint.
+Per-layer motion counts and feature/tool masks cover up to 65,536 layers.
+They count depositing commands before any line reduction or arc tessellation.
+
+Opening the separate move view reads a page of up to 16,384 source motions on
+one layer. Each 16-word record includes a byte offset into the private source.
+A bounded read fetches a clipped command excerpt after selection settles.
+The top view batches up to 65,536 line segments per page. Arcs remain a
+single selectable command. Geometry and shortcuts are local to the page.
+Inferred layers in unmarked files follow depositing Z changes, so continuous
+spirals and arbitrary machine macros cannot be interpreted reliably.

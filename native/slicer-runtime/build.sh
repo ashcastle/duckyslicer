@@ -306,6 +306,7 @@ prepare_runtime_source() {
         "$SCRIPT_DIR/engine-resonance-profile.patch"
         "$SCRIPT_DIR/engine-height-range-import.patch"
         "$SCRIPT_DIR/engine-auto-width-segmentation.patch"
+        "$SCRIPT_DIR/engine-first-layer-duration.patch"
     )
     local engine_patches_applied=true
     local engine_patch

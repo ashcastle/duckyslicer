@@ -453,6 +453,10 @@ private fun DataPracticesDialog(onDismiss: () -> Unit) {
                     body = stringResource(R.string.printer_connection_data_body),
                 )
                 DataPracticesSection(
+                    title = stringResource(R.string.advisor_data_title),
+                    body = stringResource(R.string.advisor_data_body),
+                )
+                DataPracticesSection(
                     title = stringResource(R.string.no_tracking_title),
                     body = stringResource(R.string.no_tracking_body),
                 )

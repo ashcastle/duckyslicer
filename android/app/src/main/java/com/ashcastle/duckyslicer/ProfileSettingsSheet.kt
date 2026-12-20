@@ -16,8 +16,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -32,6 +36,10 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Print
@@ -59,7 +67,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,7 +80,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -224,17 +236,16 @@ internal val SILENT_MOTION_LIMIT_CONTROLS = listOf(
 
 @Composable
 internal fun settingMatchesQuery(label: String): Boolean {
-    return settingVisible(LocalSettingsQuery.current, label, LocalBasicSettings.current)
+    val query = LocalSettingsQuery.current
+    if (query.isNotBlank()) LocalSettingSearch.current?.let { return it.matches(label) }
+    return settingVisible(query, label, LocalBasicSettings.current)
 }
 
 internal fun settingVisible(query: String, label: String, basicLabels: Set<String>?): Boolean =
     (query.isNotBlank() || basicLabels == null || label in basicLabels) && settingQueryMatches(query, label)
 
 internal fun settingQueryMatches(query: String, label: String): Boolean {
-    val normalized = query.trim().lowercase(Locale.ROOT)
-    if (normalized.isBlank()) return true
-    val candidate = label.lowercase(Locale.ROOT)
-    return normalized.split(' ').filter(String::isNotBlank).all(candidate::contains)
+    return query.isBlank() || ProfileSearchTerms(query).matches(label)
 }
 
 internal fun SliceOptions.withPrintSequenceSelection(sequence: String): SliceOptions = copy(
@@ -320,6 +331,9 @@ internal fun ProfileSettings(
     draftScope: String = "",
     compact: Boolean = false,
     floating: Boolean = false,
+    shortcut: ProfileShortcut? = null,
+    onAdvisor: (() -> Unit)? = null,
+    advisorEnabled: Boolean = false,
     options: SliceOptions,
     catalog: ProfileCatalog,
     bundledCatalogUnavailable: Boolean,
@@ -358,17 +372,27 @@ internal fun ProfileSettings(
         }
     }
     var editor by editorModel::editor
+    val history = remember(editorModel) { ProfileEditHistory() }
+    val form = remember(editorModel) { ProfileFormState() }
+    val editorQuery = rememberSaveable(draftScope) { mutableStateOf("") }
+    val editorFocus = rememberSaveable(draftScope) { mutableStateOf<String?>(null) }
+    val editorSlot = rememberSaveable(draftScope) { mutableStateOf(0) }
+    val validation = rememberProfileDraftCheck(draftPreferences, draftScope, editorModel)
     LaunchedEffect(editorModel.visible) { onEditorVisibilityChanged(editorModel.visible) }
     LaunchedEffect(completedSave?.id) {
         completedSave?.takeIf { it.scope == draftScope }?.let { result ->
-            editor = editor?.let { it.copy(session = it.session.saved(result)) }
+            editor = editor?.let {
+                val saved = it.session.saved(result)
+                if (saved != it.session) history.clear()
+                it.copy(session = saved)
+            }
         }
     }
-    val persistedSession = editor
-    val encodedDraft = remember(persistedSession) { persistedSession?.encodeDraft() }
-    SideEffect {
-        if (draftScope.isNotBlank() && persistedSession != null && draftPreferences.getString(draftKey, null) != encodedDraft) {
-            draftPreferences.edit().putString(draftKey, encodedDraft).apply()
+    LaunchedEffect(options, editorModel) {
+        val state = editor
+        if (state != null && !state.session.isDirty && state.session.opening != options) {
+            editor = state.copy(session = ProfileEditSession(options))
+            history.clear()
         }
     }
     var expansionChoice by rememberSaveable(compact) { mutableStateOf<Boolean?>(null) }
@@ -380,23 +404,51 @@ internal fun ProfileSettings(
         editorModel.open(kind, options)
     }
 
+    val requested = shortcut?.requested
+    LaunchedEffect(requested, enabled) {
+        if (enabled && requested != null) {
+            editorQuery.value = shortcut.setting.takeIf { it != 0 }?.let(context::getString).orEmpty()
+            editorFocus.value = editorQuery.value.takeIf { it.isNotBlank() }
+            shortcut.setting = 0
+            shortcut.requested = null
+            open(requested)
+        }
+    }
+
     fun dismissEditor() {
+        editorQuery.value = ""
+        editorFocus.value = null
+        editorSlot.value = 0
         openEditorScope = null
         openEditorKind = null
         editorModel.dismiss()
     }
 
-    fun updateEditor(options: SliceOptions) {
-        editor = editor?.let { it.copy(session = it.session.update(options)) }
+    fun updateEditor(next: SliceOptions) {
+        val active = editor ?: return
+        if (active.session.working == next) return
+        history.record(active.session.working)
+        editor = active.copy(session = active.session.update(next))
+    }
+
+    fun stepHistory(undo: Boolean) {
+        val active = editor ?: return
+        val current = active.session.working
+        val next = if (undo) history.undo(current) else history.redo(current)
+        form.resetInputs()
+        editor = active.copy(session = active.session.update(next))
     }
 
     fun revertEditor() {
-        editor = editor?.let { it.copy(session = it.session.revert()) }
+        form.resetInputs()
+        editor?.let { updateEditor(it.session.opening) }
     }
 
     fun applyEditor() {
+        if (!enabled || form.invalidLabel != null || validation?.valid != true) return
         editor = editor?.let {
             onOptionsChanged(it.session.working)
+            history.clear()
             it.copy(session = it.session.applied())
         }
     }
@@ -411,59 +463,75 @@ internal fun ProfileSettings(
             Modifier.glassPanel().padding(horizontal = 18.dp, vertical = 8.dp)
         } else Modifier
         Column(Modifier.fillMaxWidth().animateContentSize().then(panel)) {
-            Surface(
-                onClick = { expansionChoice = !expanded },
-                modifier = Modifier.fillMaxWidth().semantics { stateDescription = profileState },
-                color = Color.Transparent,
-                contentColor = DuckyPalette.text,
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
+                Surface(
+                    onClick = { expansionChoice = !expanded },
+                    modifier = Modifier.weight(1f).semantics { stateDescription = profileState },
+                    color = if (summaryOnly) DuckyPalette.glassPanel else Color.Transparent,
+                    shape = RoundedCornerShape(24.dp),
+                    contentColor = DuckyPalette.text,
                 ) {
-                    if (summaryOnly) {
-                        val slots = options.resolvedFilamentSlots()
-                        val filament = if (slots.size == 1) {
-                            profileLabel(options.filamentProfile)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .padding(horizontal = if (summaryOnly) 14.dp else 0.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (summaryOnly) {
+                            val slots = options.resolvedFilamentSlots()
+                            val filament = if (slots.size == 1) {
+                                profileLabel(options.filamentProfile)
+                            } else {
+                                stringResource(R.string.filament_slots_summary, slots.size, options.printerProfile.extruderCount)
+                            }
+                            val largeText = LocalDensity.current.fontScale > 1.3f
+                            Icon(Icons.Default.Edit, null, Modifier.size(16.dp), tint = DuckyPalette.accent)
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.value_open_profiles), color = DuckyPalette.accent,
+                                fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                if (largeText) "" else listOf(
+                                    profileLabel(options.printerProfile),
+                                    filament,
+                                    stringResource(R.string.millimeters_value_precise, options.layerHeight),
+                                ).joinToString(" · "),
+                                modifier = Modifier.weight(1f, fill = false),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.width(6.dp))
                         } else {
-                            stringResource(R.string.filament_slots_summary, slots.size, options.printerProfile.extruderCount)
+                            Text(
+                                stringResource(R.string.profiles),
+                                modifier = Modifier.weight(1f).semantics { heading() },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
-                        val largeText = LocalDensity.current.fontScale > 1.3f
+                        if (editor?.session?.isDirty == true && !editorModel.visible) {
+                            Text(
+                                stringResource(R.string.profile_unapplied),
+                                modifier = Modifier.padding(horizontal = 6.dp),
+                                color = DuckyPalette.accent,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
                         Icon(
-                            WorkspaceIcons.adjust,
-                            if (largeText) null else stringResource(R.string.profiles),
-                            Modifier.size(19.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            if (largeText) stringResource(R.string.profiles) else listOf(
-                                profileLabel(options.printerProfile),
-                                filament,
-                                stringResource(R.string.millimeters_value_precise, options.layerHeight),
-                            ).joinToString(" · "),
-                            modifier = Modifier.weight(1f, fill = false),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.width(6.dp))
-                    } else {
-                        Text(
-                            stringResource(R.string.profiles),
-                            modifier = Modifier.weight(1f).semantics { heading() },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            if (expanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = DuckyPalette.textMuted,
                         )
                     }
-                    Icon(
-                        if (expanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = DuckyPalette.textMuted,
-                    )
                 }
+                if (onAdvisor != null) AdvisorButton(enabled && advisorEnabled, onAdvisor)
             }
             if (bundledCatalogUnavailable) {
                 Surface(
@@ -532,21 +600,22 @@ internal fun ProfileSettings(
                 ProfileRow(
                     icon = Icons.Outlined.Layers,
                     title = stringResource(R.string.slicing_profile),
-                    summary = if (quality.layerHeightMm == options.layerHeight &&
-                        QualityProfile.builtIns.any { it.id == quality.id }
-                    ) {
-                        stringResource(
-                            R.string.quality_infill_summary,
-                            profileLabel(quality),
-                            (options.fillDensity * 100f).roundToInt(),
-                        )
-                    } else {
-                        stringResource(
-                            R.string.slicing_profile_summary,
-                            profileLabel(quality),
-                            options.layerHeight,
-                            (options.fillDensity * 100f).roundToInt(),
-                        )
+                    summary = run {
+                        val builtInHeight = quality.layerHeightMm == options.layerHeight &&
+                            QualityProfile.builtIns.any { it.id == quality.id }
+                        val percent = options.fillDensity * 100f
+                        val rounded = percent.roundToInt()
+                        val precise = kotlin.math.abs(percent - rounded) > 0.0001f ||
+                            kotlin.math.abs(options.layerHeight * 100 - (options.layerHeight * 100).roundToInt()) > 0.0001f
+                        if (precise) {
+                            val fmt = java.text.NumberFormat.getNumberInstance(LocalConfiguration.current.locales[0])
+                            val height = if (builtInHeight) "" else " · " + fmt.format(options.layerHeight) + " mm"
+                            profileLabel(quality) + height + " · " + stringResource(R.string.infill) + " " + fmt.format(percent) + "%"
+                        } else if (builtInHeight) {
+                            stringResource(R.string.quality_infill_summary, profileLabel(quality), rounded)
+                        } else {
+                            stringResource(R.string.slicing_profile_summary, profileLabel(quality), options.layerHeight, rounded)
+                        }
                     },
                     enabled = enabled,
                     onClick = { open(ProfileSettingsKind.SLICING) },
@@ -554,92 +623,142 @@ internal fun ProfileSettings(
             }
         }
     }
-    val activeEditor = editor.takeIf { editorModel.visible }
-    when (activeEditor?.kind) {
-        ProfileSettingsKind.PRINTER -> PrinterSettingsSheet(
-            options = activeEditor.session.working,
-            profiles = catalog.printers,
-            recentIds = recents.printerIds,
-            onProfileSelected = { printer ->
-                updateEditor(activeEditor.session.working.selectPrinter(printer, catalog))
+    val activeEditor = editor.takeIf { editorModel.visible } ?: return
+    val working = activeEditor.session.working
+    val namesInUse = remember(catalog, activeEditor.kind) {
+        val names = when (activeEditor.kind) {
+            ProfileSettingsKind.PRINTER -> catalog.printers.filterNot { it.builtIn }.map { it.name }
+            ProfileSettingsKind.FILAMENT -> catalog.filaments.filterNot { it.builtIn }.map { it.name }
+            ProfileSettingsKind.SLICING -> catalog.slicing.filterNot { it.builtIn }.map { it.name }
+        }
+        names.mapTo(HashSet()) { it.trim().lowercase(Locale.ROOT) }
+    }
+    val externalChange = activeEditor.session.isDirty && activeEditor.session.opening != options
+    if (externalChange) {
+        AlertDialog(
+            onDismissRequest = ::dismissEditor,
+            title = { Text(stringResource(R.string.profile_project_changed)) },
+            text = { Text(stringResource(R.string.profile_project_changed_detail)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    history.clear()
+                    form.resetInputs()
+                    editor = activeEditor.copy(session = ProfileEditSession(options, working))
+                }) { Text(stringResource(R.string.profile_compare_draft)) }
             },
-            onOptionsChanged = ::updateEditor,
-            onSave = { name, staged ->
-                onSavePrinter(name, staged)
+            dismissButton = {
+                TextButton(onClick = {
+                    history.clear()
+                    form.resetInputs()
+                    editor = activeEditor.copy(session = ProfileEditSession(options))
+                }) { Text(stringResource(R.string.profile_use_project)) }
             },
-            onUpdate = { staged ->
-                onUpdatePrinter(staged.printerProfile.id, staged)
-            },
-            onRename = { profile, name ->
-                onRenamePrinter(profile.id, name, activeEditor.session.working)
-            },
-            onDelete = onDeletePrinter,
-            dirty = activeEditor.session.isDirty,
-            onRevert = ::revertEditor,
-            onApply = ::applyEditor,
-            onDismiss = ::dismissEditor,
         )
+        return
+    }
+    val tools = ProfileEditorTools(
+        activeEditor, history, form, validation, namesInUse, enabled,
+        query = editorQuery,
+        focusedLabel = editorFocus,
+        filamentSlot = editorSlot,
+        switchEditor = { kind ->
+            editorFocus.value = null
+            open(kind)
+        },
+        undo = { stepHistory(true) },
+        redo = { stepHistory(false) },
+        edit = ::updateEditor,
+    )
+    CompositionLocalProvider(LocalProfileEditorTools provides tools) {
+        when (activeEditor.kind) {
+            ProfileSettingsKind.PRINTER -> PrinterSettingsSheet(
+                options = activeEditor.session.working,
+                profiles = catalog.printers,
+                recentIds = recents.printerIds,
+                onProfileSelected = { printer ->
+                    updateEditor(activeEditor.session.working.selectPrinter(printer, catalog))
+                },
+                onOptionsChanged = ::updateEditor,
+                onSave = { name, staged ->
+                    onSavePrinter(name, staged)
+                },
+                onUpdate = { staged ->
+                    onUpdatePrinter(staged.printerProfile.id, staged)
+                },
+                onRename = { profile, name ->
+                    onRenamePrinter(profile.id, name, activeEditor.session.working)
+                },
+                onDelete = onDeletePrinter,
+                dirty = activeEditor.session.isDirty,
+                onRevert = ::revertEditor,
+                onApply = ::applyEditor,
+                onDismiss = ::dismissEditor,
+            )
 
-        ProfileSettingsKind.FILAMENT -> FilamentSettingsSheet(
-            options = activeEditor.session.working,
-            recentIds = recents.filamentIds,
-            profiles = catalog.filaments.filter {
-                it == activeEditor.session.working.filamentProfile ||
-                    (
-                        it.compatiblePrinters.matchesPrinter(activeEditor.session.working.printerProfile) &&
-                            it.compatiblePrints.matchesQuality(activeEditor.session.working.quality)
-                        )
-            },
-            onOptionsChanged = ::updateEditor,
-            onSave = { name, staged, slot ->
-                onSaveFilament(name, staged, slot)
-            },
-            onUpdate = { staged, slot ->
-                onUpdateFilament(
-                    staged.resolvedFilamentSlots()[slot].id,
-                    staged,
-                    slot,
-                )
-            },
-            onRename = { profile, name ->
-                onRenameFilament(profile.id, name, activeEditor.session.working)
-            },
-            onDelete = onDeleteFilament,
-            dirty = activeEditor.session.isDirty,
-            onRevert = ::revertEditor,
-            onApply = ::applyEditor,
-            onDismiss = ::dismissEditor,
-        )
+            ProfileSettingsKind.FILAMENT -> FilamentSettingsSheet(
+                options = activeEditor.session.working,
+                recentIds = recents.filamentIds,
+                profiles = remember(
+                    catalog.filaments, working.filamentProfile.id, working.printerProfile.name, working.quality.name,
+                ) {
+                    catalog.filaments.filter {
+                        it.id == working.filamentProfile.id ||
+                            (it.compatiblePrinters.matchesPrinter(working.printerProfile) &&
+                                it.compatiblePrints.matchesQuality(working.quality))
+                    }
+                },
+                onOptionsChanged = ::updateEditor,
+                onSave = { name, staged, slot ->
+                    onSaveFilament(name, staged, slot)
+                },
+                onUpdate = { staged, slot ->
+                    onUpdateFilament(
+                        staged.resolvedFilamentSlots()[slot].id,
+                        staged,
+                        slot,
+                    )
+                },
+                onRename = { profile, name ->
+                    onRenameFilament(profile.id, name, activeEditor.session.working)
+                },
+                onDelete = onDeleteFilament,
+                dirty = activeEditor.session.isDirty,
+                onRevert = ::revertEditor,
+                onApply = ::applyEditor,
+                onDismiss = ::dismissEditor,
+            )
 
-        ProfileSettingsKind.SLICING -> SlicingSettingsSheet(
-            options = activeEditor.session.working,
-            catalog = catalog,
-            recentIds = recents.slicingIds,
-            profiles = catalog.slicing.filter {
-                it == activeEditor.session.working.quality ||
-                    (
-                        abs(it.nozzleDiameter - activeEditor.session.working.nozzleDiameter) < 0.05f &&
-                            it.compatiblePrinters.matchesPrinter(activeEditor.session.working.printerProfile)
-                        )
-            },
-            onOptionsChanged = ::updateEditor,
-            onSave = { name, staged ->
-                onSaveSlicing(name, staged)
-            },
-            onUpdate = { staged ->
-                onUpdateSlicing(staged.quality.id, staged)
-            },
-            onRename = { profile, name ->
-                onRenameSlicing(profile.id, name, activeEditor.session.working)
-            },
-            onDelete = onDeleteSlicing,
-            dirty = activeEditor.session.isDirty,
-            onRevert = ::revertEditor,
-            onApply = ::applyEditor,
-            onDismiss = ::dismissEditor,
-        )
+            ProfileSettingsKind.SLICING -> SlicingSettingsSheet(
+                options = activeEditor.session.working,
+                catalog = catalog,
+                recentIds = recents.slicingIds,
+                profiles = remember(
+                    catalog.slicing, working.quality.id, working.nozzleDiameter, working.printerProfile.name,
+                ) {
+                    catalog.slicing.filter {
+                        it.id == working.quality.id ||
+                            (abs(it.nozzleDiameter - working.nozzleDiameter) < 0.05f &&
+                                it.compatiblePrinters.matchesPrinter(working.printerProfile))
+                    }
+                },
+                onOptionsChanged = ::updateEditor,
+                onSave = { name, staged ->
+                    onSaveSlicing(name, staged)
+                },
+                onUpdate = { staged ->
+                    onUpdateSlicing(staged.quality.id, staged)
+                },
+                onRename = { profile, name ->
+                    onRenameSlicing(profile.id, name, activeEditor.session.working)
+                },
+                onDelete = onDeleteSlicing,
+                dirty = activeEditor.session.isDirty,
+                onRevert = ::revertEditor,
+                onApply = ::applyEditor,
+                onDismiss = ::dismissEditor,
+            )
 
-        null -> Unit
+        }
     }
 }
 
@@ -671,7 +790,11 @@ private fun ProfileRow(
             Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             Text(summary, color = DuckyPalette.textMuted, style = MaterialTheme.typography.bodySmall)
         }
-        Icon(Icons.Default.ChevronRight, null, Modifier.size(20.dp), tint = DuckyPalette.textMuted)
+        val tint = if (enabled) DuckyPalette.accent else DuckyPalette.textMuted
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.value_edit), color = tint, style = MaterialTheme.typography.labelLarge)
+        Spacer(Modifier.width(5.dp))
+        Icon(Icons.Default.Edit, null, Modifier.size(16.dp), tint = tint)
     }
 }
 
@@ -693,7 +816,7 @@ private fun SlicingSettingsSheet(
 ) {
     var selectedSection by rememberSaveable { mutableStateOf(SlicingSettingsSection.QUALITY) }
     var profilesOpen by rememberSaveable { mutableStateOf(false) }
-    var settingsQuery by rememberSaveable { mutableStateOf("") }
+    var settingsQuery by rememberProfileQuery()
     SettingsSheet(
         title = stringResource(R.string.slicing_profile),
         onDismiss = onDismiss,
@@ -707,6 +830,7 @@ private fun SlicingSettingsSheet(
             CurrentProfileButton(
                 profile = profileLabel(options.quality),
                 onClick = { profilesOpen = true },
+                onSave = { name -> onSave(name, options) },
             )
             UpdateProfileButton(
                 visible = !options.quality.builtIn,
@@ -714,9 +838,17 @@ private fun SlicingSettingsSheet(
                 onDismiss = onDismiss,
             )
         },
+        tabs = {
+            if (settingsQuery.isBlank()) {
+                SlicingSettingsTabs(
+                    selected = selectedSection,
+                    onSelected = { selectedSection = it },
+                )
+            }
+        },
     ) {
-        val maximumLayerHeight = options.printerProfile.maxLayerHeight.coerceAtLeast(0.04f)
-        val layerHeightSteps = ((maximumLayerHeight - 0.04f) / 0.01f).roundToInt().coerceAtLeast(2) - 1
+        val layerRange = options.profileLayerRange
+        val firstLayerRange = options.profileFirstLayerRange
         val minimumLineWidth = 0f
         val maximumLineWidth = listOf(
             options.nozzleDiameter * 2f,
@@ -742,7 +874,7 @@ private fun SlicingSettingsSheet(
             options.firstLayerInfillSpeed,
             options.supportInterfaceSpeed,
         ).maxOrNull() ?: 500f
-        val featureSpeedSteps = ((maximumFeatureSpeed - 10f) / 5f).roundToInt().coerceAtLeast(2) - 1
+        val featureSpeedSteps = maximumFeatureSpeed.roundToInt().coerceAtLeast(2) - 2
         val maximumFlowRatio = listOf(
             1.5f,
             options.bridgeFlowRatio,
@@ -795,12 +927,6 @@ private fun SlicingSettingsSheet(
             10f,
             max(options.treeSupportOrganicBranchDiameter, minimumOrganicBranchDiameter),
         )
-        if (settingsQuery.isBlank()) {
-            SlicingSettingsTabs(
-                selected = selectedSection,
-                onSelected = { selectedSection = it },
-            )
-        }
         val renderedSections = if (settingsQuery.isBlank()) {
             listOf(selectedSection)
         } else {
@@ -808,22 +934,23 @@ private fun SlicingSettingsSheet(
         }
         renderedSections.forEach { renderedSection ->
             when (renderedSection) {
-            SlicingSettingsSection.QUALITY -> {
+            SlicingSettingsSection.QUALITY -> SlicingPage(renderedSection) {
                 SettingsGroupTitle(stringResource(R.string.quality))
+                BundledHeightNotice(options)
                 SettingSlider(
                     label = stringResource(R.string.layer_height),
                     valueText = stringResource(R.string.millimeters_value_precise, options.layerHeight),
                     value = options.layerHeight,
-                    range = 0.04f..maximumLayerHeight,
-                    steps = layerHeightSteps,
+                    range = layerRange,
+                    steps = layerRange.heightSteps(),
                     onValueChange = { onOptionsChanged(options.copy(layerHeight = it)) },
                 )
                 SettingSlider(
                     label = stringResource(R.string.first_layer_height),
                     valueText = stringResource(R.string.millimeters_value_precise, options.firstLayerHeight),
                     value = options.firstLayerHeight,
-                    range = 0.10f..0.50f,
-                    steps = 39,
+                    range = firstLayerRange,
+                    steps = firstLayerRange.heightSteps(),
                     onValueChange = { onOptionsChanged(options.copy(firstLayerHeight = it)) },
                 )
                 SettingSlider(
@@ -839,8 +966,9 @@ private fun SlicingSettingsSheet(
                     label = stringResource(R.string.walls),
                     valueText = options.perimeters.toString(),
                     value = options.perimeters.toFloat(),
-                    range = 1f..6f,
-                    steps = 4,
+                    range = 0f..20f,
+                    steps = 19,
+                    whole = true,
                     onValueChange = { onOptionsChanged(options.copy(perimeters = it.roundToInt())) },
                 )
                 SettingSlider(
@@ -898,7 +1026,7 @@ private fun SlicingSettingsSheet(
                         value = options.wallTransitionLength,
                         range = 0f..200f,
                         steps = 39,
-                        onValueChange = { onOptionsChanged(options.copy(wallTransitionLength = it.roundToInt().toFloat())) },
+                        onValueChange = { onOptionsChanged(options.copy(wallTransitionLength = it)) },
                     )
                     SettingSlider(
                         label = stringResource(R.string.wall_transition_filter),
@@ -906,7 +1034,7 @@ private fun SlicingSettingsSheet(
                         value = options.wallTransitionFilterDeviation,
                         range = 0f..100f,
                         steps = 19,
-                        onValueChange = { onOptionsChanged(options.copy(wallTransitionFilterDeviation = it.roundToInt().toFloat())) },
+                        onValueChange = { onOptionsChanged(options.copy(wallTransitionFilterDeviation = it)) },
                     )
                     SettingSlider(
                         label = stringResource(R.string.wall_transition_angle),
@@ -914,7 +1042,7 @@ private fun SlicingSettingsSheet(
                         value = options.wallTransitionAngle,
                         range = 1f..59f,
                         steps = 57,
-                        onValueChange = { onOptionsChanged(options.copy(wallTransitionAngle = it.roundToInt().toFloat())) },
+                        onValueChange = { onOptionsChanged(options.copy(wallTransitionAngle = it)) },
                     )
                     SettingSlider(
                         label = stringResource(R.string.wall_distribution_count),
@@ -922,6 +1050,7 @@ private fun SlicingSettingsSheet(
                         value = options.wallDistributionCount.toFloat(),
                         range = 1f..10f,
                         steps = 8,
+                        whole = true,
                         onValueChange = { onOptionsChanged(options.copy(wallDistributionCount = it.roundToInt())) },
                     )
                     SettingSlider(
@@ -930,7 +1059,7 @@ private fun SlicingSettingsSheet(
                         value = options.minimumFeatureSize,
                         range = 0f..100f,
                         steps = 19,
-                        onValueChange = { onOptionsChanged(options.copy(minimumFeatureSize = it.roundToInt().toFloat())) },
+                        onValueChange = { onOptionsChanged(options.copy(minimumFeatureSize = it)) },
                     )
                     SettingSlider(
                         label = stringResource(R.string.minimum_wall_width),
@@ -945,7 +1074,7 @@ private fun SlicingSettingsSheet(
                             onOptionsChanged(
                                 options.copy(
                                     precision = options.precision.copy(
-                                        minimumWallWidth = it.roundToInt().toFloat(),
+                                        minimumWallWidth = it,
                                     ),
                                 ),
                             )
@@ -964,7 +1093,7 @@ private fun SlicingSettingsSheet(
                             onOptionsChanged(
                                 options.copy(
                                     precision = options.precision.copy(
-                                        firstLayerMinimumWallWidth = it.roundToInt().toFloat(),
+                                        firstLayerMinimumWallWidth = it,
                                     ),
                                 ),
                             )
@@ -977,7 +1106,7 @@ private fun SlicingSettingsSheet(
                         range = 0f..2f,
                         steps = 39,
                         onValueChange = {
-                            onOptionsChanged(options.copy(minimumWallLengthFactor = (it * 20f).roundToInt() / 20f))
+                            onOptionsChanged(options.copy(minimumWallLengthFactor = it))
                         },
                     )
                 }
@@ -1071,7 +1200,11 @@ private fun SlicingSettingsSheet(
                             value = options.scarfSeam.angleThreshold.toFloat(),
                             range = 0f..180f,
                             steps = 179,
-                            enabled = options.brimWidth > 0f,
+                            enabled = options.scarfSeam.type != "none" && options.scarfSeam.conditional,
+                            gate = if (options.scarfSeam.type == "none") {
+                                SettingGate(R.string.value_locked_scarf_mode, R.string.scarf_joint_seam)
+                            } else SettingGate(R.string.value_locked_scarf, R.string.conditional_scarf_joint),
+                            whole = true,
                             onValueChange = {
                                 onOptionsChanged(
                                     options.copy(
@@ -1095,7 +1228,7 @@ private fun SlicingSettingsSheet(
                                 onOptionsChanged(
                                     options.copy(
                                         scarfSeam = options.scarfSeam.copy(
-                                            overhangThreshold = it.roundToInt().toFloat(),
+                                            overhangThreshold = it,
                                         ),
                                     ),
                                 )
@@ -1132,7 +1265,7 @@ private fun SlicingSettingsSheet(
                             onOptionsChanged(
                                 options.copy(
                                     scarfSeam = options.scarfSeam.copy(
-                                        flowRatio = (it * 100f).roundToInt() / 100f,
+                                        flowRatio = it,
                                     ),
                                 ),
                             )
@@ -1184,7 +1317,7 @@ private fun SlicingSettingsSheet(
                                 onOptionsChanged(
                                     options.copy(
                                         scarfSeam = options.scarfSeam.copy(
-                                            length = (it * 2f).roundToInt() / 2f,
+                                            length = it,
                                         ),
                                     ),
                                 )
@@ -1197,6 +1330,7 @@ private fun SlicingSettingsSheet(
                         value = options.scarfSeam.steps.toFloat(),
                         range = 1f..max(100f, options.scarfSeam.steps.toFloat()),
                         steps = max(100, options.scarfSeam.steps) - 2,
+                        whole = true,
                         onValueChange = {
                             onOptionsChanged(
                                 options.copy(
@@ -1281,7 +1415,7 @@ private fun SlicingSettingsSheet(
                                 options.copy(
                                     precision = options.precision.copy(
                                         printableOverhangs = options.printableOverhangs.copy(
-                                            maximumAngle = it.roundToInt().toFloat(),
+                                            maximumAngle = it,
                                         ),
                                     ),
                                 ),
@@ -1303,7 +1437,7 @@ private fun SlicingSettingsSheet(
                                 options.copy(
                                     precision = options.precision.copy(
                                         printableOverhangs = options.printableOverhangs.copy(
-                                            holeArea = it.roundToInt().toFloat(),
+                                            holeArea = it,
                                         ),
                                     ),
                                 ),
@@ -1404,7 +1538,7 @@ private fun SlicingSettingsSheet(
                     value = options.resolution,
                     range = 0.001f..max(0.1f, options.resolution),
                     steps = ((max(0.1f, options.resolution) - 0.001f) / 0.001f).roundToInt().coerceAtLeast(2) - 1,
-                    onValueChange = { onOptionsChanged(options.copy(resolution = (it * 1_000f).roundToInt() / 1_000f)) },
+                    onValueChange = { onOptionsChanged(options.copy(resolution = it)) },
                 )
                 SettingChoices(
                     settingLabel = stringResource(R.string.slicing_mode),
@@ -1438,7 +1572,7 @@ private fun SlicingSettingsSheet(
                         onOptionsChanged(
                             options.copy(
                                 precision = options.precision.copy(
-                                    closingRadius = (it * 1_000f).roundToInt() / 1_000f,
+                                    closingRadius = it,
                                 ),
                             ),
                         )
@@ -1460,6 +1594,7 @@ private fun SlicingSettingsSheet(
                     checked = options.gcodeSettings.arcFitting &&
                         options.quality.extrusionRateSmoothing.maximumSlope <= 0f,
                     enabled = options.quality.extrusionRateSmoothing.maximumSlope <= 0f,
+                    gate = SettingGate(R.string.value_locked_arc, R.string.extrusion_rate_smoothing),
                     onCheckedChange = {
                         onOptionsChanged(
                             options.copy(
@@ -1551,6 +1686,8 @@ private fun SlicingSettingsSheet(
                     value = options.topSolidLayers.toFloat(),
                     range = 0f..12f,
                     steps = 11,
+                    whole = true,
+                    entryRange = 0f..100f,
                     onValueChange = { onOptionsChanged(options.copy(topSolidLayers = it.roundToInt())) },
                 )
                 SettingSlider(
@@ -1559,6 +1696,8 @@ private fun SlicingSettingsSheet(
                     value = options.bottomSolidLayers.toFloat(),
                     range = 0f..12f,
                     steps = 11,
+                    whole = true,
+                    entryRange = 0f..100f,
                     onValueChange = { onOptionsChanged(options.copy(bottomSolidLayers = it.roundToInt())) },
                 )
                 SettingSlider(
@@ -1567,7 +1706,8 @@ private fun SlicingSettingsSheet(
                     value = options.topShellThickness,
                     range = 0f..max(5f, options.topShellThickness),
                     steps = (max(5f, options.topShellThickness) / 0.05f).roundToInt().coerceAtLeast(2) - 1,
-                    onValueChange = { onOptionsChanged(options.copy(topShellThickness = (it / 0.05f).roundToInt() * 0.05f)) },
+                    entryRange = 0f..100f,
+                    onValueChange = { onOptionsChanged(options.copy(topShellThickness = it)) },
                 )
                 SettingSlider(
                     label = stringResource(R.string.bottom_shell_thickness),
@@ -1575,7 +1715,8 @@ private fun SlicingSettingsSheet(
                     value = options.bottomShellThickness,
                     range = 0f..max(5f, options.bottomShellThickness),
                     steps = (max(5f, options.bottomShellThickness) / 0.05f).roundToInt().coerceAtLeast(2) - 1,
-                    onValueChange = { onOptionsChanged(options.copy(bottomShellThickness = (it / 0.05f).roundToInt() * 0.05f)) },
+                    entryRange = 0f..100f,
+                    onValueChange = { onOptionsChanged(options.copy(bottomShellThickness = it)) },
                 )
                 SettingSlider(
                     label = stringResource(R.string.top_surface_density),
@@ -1588,7 +1729,7 @@ private fun SlicingSettingsSheet(
                             options.copy(
                                 quality = options.quality.copy(
                                     surfaceDensity = options.quality.surfaceDensity.copy(
-                                        topPercent = it.roundToInt().toFloat(),
+                                        topPercent = it,
                                     ),
                                 ),
                             ),
@@ -1606,7 +1747,7 @@ private fun SlicingSettingsSheet(
                             options.copy(
                                 quality = options.quality.copy(
                                     surfaceDensity = options.quality.surfaceDensity.copy(
-                                        bottomPercent = it.roundToInt().toFloat(),
+                                        bottomPercent = it,
                                     ),
                                 ),
                             ),
@@ -1621,7 +1762,7 @@ private fun SlicingSettingsSheet(
                     value = options.xyHoleCompensation,
                     range = -2f..2f,
                     steps = 399,
-                    onValueChange = { onOptionsChanged(options.copy(xyHoleCompensation = (it * 100f).roundToInt() / 100f)) },
+                    onValueChange = { onOptionsChanged(options.copy(xyHoleCompensation = it)) },
                 )
                 SettingSlider(
                     label = stringResource(R.string.xy_contour_compensation),
@@ -1629,7 +1770,7 @@ private fun SlicingSettingsSheet(
                     value = options.xyContourCompensation,
                     range = -2f..2f,
                     steps = 399,
-                    onValueChange = { onOptionsChanged(options.copy(xyContourCompensation = (it * 100f).roundToInt() / 100f)) },
+                    onValueChange = { onOptionsChanged(options.copy(xyContourCompensation = it)) },
                 )
                 SettingSlider(
                     label = stringResource(R.string.elephant_foot_compensation),
@@ -1637,7 +1778,7 @@ private fun SlicingSettingsSheet(
                     value = options.elephantFootCompensation,
                     range = 0f..max(1f, options.elephantFootCompensation),
                     steps = (max(1f, options.elephantFootCompensation) * 100f).roundToInt().coerceAtLeast(2) - 1,
-                    onValueChange = { onOptionsChanged(options.copy(elephantFootCompensation = (it * 100f).roundToInt() / 100f)) },
+                    onValueChange = { onOptionsChanged(options.copy(elephantFootCompensation = it)) },
                 )
                 if (options.elephantFootCompensation > 0f || settingsQuery.isNotBlank()) {
                     SettingSlider(
@@ -1646,12 +1787,13 @@ private fun SlicingSettingsSheet(
                         value = options.elephantFootCompensationLayers.toFloat(),
                         range = 1f..max(10f, options.elephantFootCompensationLayers.toFloat()),
                         steps = max(10, options.elephantFootCompensationLayers) - 2,
+                        whole = true,
                         onValueChange = { onOptionsChanged(options.copy(elephantFootCompensationLayers = it.roundToInt())) },
                     )
                 }
             }
 
-            SlicingSettingsSection.STRENGTH -> {
+            SlicingSettingsSection.STRENGTH -> SlicingPage(renderedSection) {
                 SettingsGroupTitle(stringResource(R.string.infill))
                 if (maximumFilamentSlot > 1) {
                     SettingsSwitch(
@@ -1689,6 +1831,7 @@ private fun SlicingSettingsSheet(
                             value = options.featureFilaments.baseFirstLayers.toFloat(),
                             range = 0f..max(100f, options.featureFilaments.baseFirstLayers.toFloat()),
                             steps = max(100, options.featureFilaments.baseFirstLayers) - 1,
+                            whole = true,
                             onValueChange = {
                                 onOptionsChanged(
                                     options.copy(
@@ -1705,6 +1848,7 @@ private fun SlicingSettingsSheet(
                             value = options.featureFilaments.baseLastLayers.toFloat(),
                             range = 0f..max(100f, options.featureFilaments.baseLastLayers.toFloat()),
                             steps = max(100, options.featureFilaments.baseLastLayers) - 1,
+                            whole = true,
                             onValueChange = {
                                 onOptionsChanged(
                                     options.copy(
@@ -1750,6 +1894,8 @@ private fun SlicingSettingsSheet(
                         range = 1f..5f,
                         steps = 3,
                         enabled = options.fillPattern in MULTILINE_INFILL_PATTERNS,
+                        gate = SettingGate(R.string.value_locked_multiline, R.string.sparse_infill_pattern),
+                        whole = true,
                         onValueChange = {
                             onOptionsChanged(
                                 options.copy(
@@ -1796,7 +1942,7 @@ private fun SlicingSettingsSheet(
                             onOptionsChanged(
                                 options.copy(
                                     quality = options.quality.copy(
-                                        infillShiftStep = (it * 10f).roundToInt() / 10f,
+                                        infillShiftStep = it,
                                     ),
                                 ),
                             )
@@ -1851,7 +1997,7 @@ private fun SlicingSettingsSheet(
                     value = options.infillWallOverlap,
                     range = 0f..100f,
                     steps = 99,
-                    onValueChange = { onOptionsChanged(options.copy(infillWallOverlap = it.roundToInt().toFloat())) },
+                    onValueChange = { onOptionsChanged(options.copy(infillWallOverlap = it)) },
                 )
                 SettingSlider(
                     label = stringResource(R.string.solid_infill_wall_overlap),
@@ -1859,7 +2005,7 @@ private fun SlicingSettingsSheet(
                     value = options.topBottomInfillWallOverlap,
                     range = 0f..100f,
                     steps = 99,
-                    onValueChange = { onOptionsChanged(options.copy(topBottomInfillWallOverlap = it.roundToInt().toFloat())) },
+                    onValueChange = { onOptionsChanged(options.copy(topBottomInfillWallOverlap = it)) },
                 )
                 SettingsSwitch(
                     label = stringResource(R.string.combine_infill_layers),
@@ -1898,7 +2044,7 @@ private fun SlicingSettingsSheet(
                         value = options.infillDirection,
                         range = 0f..360f,
                         steps = 359,
-                        onValueChange = { onOptionsChanged(options.copy(infillDirection = it.roundToInt().toFloat())) },
+                        onValueChange = { onOptionsChanged(options.copy(infillDirection = it)) },
                     )
                 }
                 RotationTemplateSetting(
@@ -1925,7 +2071,7 @@ private fun SlicingSettingsSheet(
                         value = options.solidInfillDirection,
                         range = 0f..360f,
                         steps = 359,
-                        onValueChange = { onOptionsChanged(options.copy(solidInfillDirection = it.roundToInt().toFloat())) },
+                        onValueChange = { onOptionsChanged(options.copy(solidInfillDirection = it)) },
                     )
                 }
                 SettingsSwitch(
@@ -1939,7 +2085,7 @@ private fun SlicingSettingsSheet(
                     value = options.minimumSparseInfillArea,
                     range = 0f..max(100f, options.minimumSparseInfillArea),
                     steps = max(100f, options.minimumSparseInfillArea).roundToInt().coerceAtLeast(2) - 1,
-                    onValueChange = { onOptionsChanged(options.copy(minimumSparseInfillArea = it.roundToInt().toFloat())) },
+                    onValueChange = { onOptionsChanged(options.copy(minimumSparseInfillArea = it)) },
                 )
                 SettingChoices(
                     settingLabel = stringResource(R.string.gap_fill_target),
@@ -1962,7 +2108,7 @@ private fun SlicingSettingsSheet(
                     value = options.filterOutGapFill,
                     range = 0f..max(10f, options.filterOutGapFill),
                     steps = (max(10f, options.filterOutGapFill) * 10f).roundToInt().coerceIn(2, 10_000) - 1,
-                    onValueChange = { onOptionsChanged(options.copy(filterOutGapFill = (it * 10f).roundToInt() / 10f)) },
+                    onValueChange = { onOptionsChanged(options.copy(filterOutGapFill = it)) },
                 )
                 LengthOrPercentSetting(
                     label = stringResource(R.string.infill_anchor),
@@ -2005,47 +2151,52 @@ private fun SlicingSettingsSheet(
                 )
             }
 
-            SlicingSettingsSection.SPEED -> {
+            SlicingSettingsSection.SPEED -> SlicingPage(renderedSection) {
                 SettingsGroupTitle(stringResource(R.string.speed))
                 SettingSlider(
                     label = stringResource(R.string.print_speed),
                     valueText = stringResource(R.string.print_speed_value, options.printSpeed),
                     value = options.printSpeed,
-                    range = 10f..maximumFeatureSpeed,
+                    range = 1f..maximumFeatureSpeed,
                     steps = featureSpeedSteps,
-                    onValueChange = { onOptionsChanged(options.copy(printSpeed = (it / 5f).roundToInt() * 5f)) },
+                    entryRange = 1f..2_000f,
+                    onValueChange = { onOptionsChanged(options.copy(printSpeed = it)) },
                 )
                 SettingSlider(
                     label = stringResource(R.string.inner_wall_speed),
                     valueText = stringResource(R.string.print_speed_value, options.innerWallSpeed),
                     value = options.innerWallSpeed,
-                    range = 10f..maximumFeatureSpeed,
+                    range = 1f..maximumFeatureSpeed,
                     steps = featureSpeedSteps,
-                    onValueChange = { onOptionsChanged(options.copy(innerWallSpeed = (it / 5f).roundToInt() * 5f)) },
+                    entryRange = 1f..2_000f,
+                    onValueChange = { onOptionsChanged(options.copy(innerWallSpeed = it)) },
                 )
                 SettingSlider(
                     label = stringResource(R.string.sparse_infill_speed),
                     valueText = stringResource(R.string.print_speed_value, options.sparseInfillSpeed),
                     value = options.sparseInfillSpeed,
-                    range = 10f..maximumFeatureSpeed,
+                    range = 1f..maximumFeatureSpeed,
                     steps = featureSpeedSteps,
-                    onValueChange = { onOptionsChanged(options.copy(sparseInfillSpeed = (it / 5f).roundToInt() * 5f)) },
+                    entryRange = 1f..2_000f,
+                    onValueChange = { onOptionsChanged(options.copy(sparseInfillSpeed = it)) },
                 )
                 SettingSlider(
                     label = stringResource(R.string.internal_solid_infill_speed),
                     valueText = stringResource(R.string.print_speed_value, options.internalSolidInfillSpeed),
                     value = options.internalSolidInfillSpeed,
-                    range = 10f..maximumFeatureSpeed,
+                    range = 1f..maximumFeatureSpeed,
                     steps = featureSpeedSteps,
-                    onValueChange = { onOptionsChanged(options.copy(internalSolidInfillSpeed = (it / 5f).roundToInt() * 5f)) },
+                    entryRange = 1f..2_000f,
+                    onValueChange = { onOptionsChanged(options.copy(internalSolidInfillSpeed = it)) },
                 )
                 SettingSlider(
                     label = stringResource(R.string.top_surface_speed),
                     valueText = stringResource(R.string.print_speed_value, options.topSurfaceSpeed),
                     value = options.topSurfaceSpeed,
-                    range = 10f..maximumFeatureSpeed,
+                    range = 1f..maximumFeatureSpeed,
                     steps = featureSpeedSteps,
-                    onValueChange = { onOptionsChanged(options.copy(topSurfaceSpeed = (it / 5f).roundToInt() * 5f)) },
+                    entryRange = 1f..2_000f,
+                    onValueChange = { onOptionsChanged(options.copy(topSurfaceSpeed = it)) },
                 )
                 OverhangSpeedSetting(
                     label = stringResource(R.string.small_perimeter_speed),
@@ -2069,15 +2220,16 @@ private fun SlicingSettingsSheet(
                     value = options.smallPerimeterThreshold,
                     range = 0f..max(20f, options.smallPerimeterThreshold),
                     steps = (max(20f, options.smallPerimeterThreshold) * 2f).roundToInt().coerceAtLeast(2) - 1,
-                    onValueChange = { onOptionsChanged(options.copy(smallPerimeterThreshold = (it * 2f).roundToInt() / 2f)) },
+                    onValueChange = { onOptionsChanged(options.copy(smallPerimeterThreshold = it)) },
                 )
                 SettingSlider(
                     label = stringResource(R.string.travel_speed),
                     valueText = stringResource(R.string.print_speed_value, options.travelSpeed),
                     value = options.travelSpeed,
-                    range = 10f..max(700f, options.travelSpeed),
-                    steps = ((max(700f, options.travelSpeed) - 10f) / 5f).roundToInt().coerceAtLeast(2) - 1,
-                    onValueChange = { onOptionsChanged(options.copy(travelSpeed = (it / 5f).roundToInt() * 5f)) },
+                    range = 1f..max(700f, options.travelSpeed),
+                    steps = max(700f, options.travelSpeed).roundToInt() - 2,
+                    entryRange = 1f..2_000f,
+                    onValueChange = { onOptionsChanged(options.copy(travelSpeed = it)) },
                 )
                 val maximumVerticalTravelSpeed = max(500f, options.travelSpeedZ)
                 SettingSlider(
@@ -2090,11 +2242,12 @@ private fun SlicingSettingsSheet(
                     value = options.travelSpeedZ,
                     range = 0f..maximumVerticalTravelSpeed,
                     steps = maximumVerticalTravelSpeed.roundToInt().coerceAtLeast(2) - 1,
+                    entryRange = 0f..2_000f,
                     onValueChange = {
                         onOptionsChanged(
                             options.copy(
                                 quality = options.quality.copy(
-                                    travelSpeedZ = it.roundToInt().toFloat(),
+                                    travelSpeedZ = it,
                                 ),
                             ),
                         )
@@ -2131,6 +2284,7 @@ private fun SlicingSettingsSheet(
                     value = options.gcodeSettings.slowDownLayers.toFloat(),
                     range = 0f..maximumSlowLayers.toFloat(),
                     steps = (maximumSlowLayers - 1).coerceAtLeast(0),
+                    whole = true,
                     onValueChange = {
                         onOptionsChanged(
                             options.copy(
@@ -2166,7 +2320,7 @@ private fun SlicingSettingsSheet(
                             onOptionsChanged(
                                 options.copy(
                                     gcodeSettings = options.gcodeSettings.copy(
-                                        accelToDecelFactor = it.roundToInt().toFloat(),
+                                        accelToDecelFactor = it,
                                     ),
                                 ),
                             )
@@ -2186,7 +2340,7 @@ private fun SlicingSettingsSheet(
                     range = 0f..maximumExtrusionSlope,
                     steps = maximumExtrusionSlope.roundToInt().coerceAtLeast(2) - 1,
                     onValueChange = {
-                        val slope = it.roundToInt().toFloat()
+                        val slope = it
                         onOptionsChanged(
                             options.copy(
                                 quality = options.quality.copy(
@@ -2218,7 +2372,7 @@ private fun SlicingSettingsSheet(
                                 options.copy(
                                     quality = options.quality.copy(
                                         extrusionRateSmoothing = extrusionRateSmoothing.copy(
-                                            segmentLength = (it * 10f).roundToInt() / 10f,
+                                            segmentLength = it,
                                         ),
                                     ),
                                 ),
@@ -2273,25 +2427,28 @@ private fun SlicingSettingsSheet(
                     label = stringResource(R.string.first_layer_speed),
                     valueText = stringResource(R.string.print_speed_value, options.firstLayerSpeed),
                     value = options.firstLayerSpeed,
-                    range = 10f..150f,
-                    steps = 27,
-                    onValueChange = { onOptionsChanged(options.copy(firstLayerSpeed = (it / 5f).roundToInt() * 5f)) },
+                    range = 1f..max(150f, options.firstLayerSpeed),
+                    steps = max(150f, options.firstLayerSpeed).roundToInt() - 2,
+                    entryRange = 1f..2_000f,
+                    onValueChange = { onOptionsChanged(options.copy(firstLayerSpeed = it)) },
                 )
                 SettingSlider(
                     label = stringResource(R.string.first_layer_infill_speed),
                     valueText = stringResource(R.string.print_speed_value, options.firstLayerInfillSpeed),
                     value = options.firstLayerInfillSpeed,
-                    range = 10f..maximumFeatureSpeed,
+                    range = 1f..maximumFeatureSpeed,
                     steps = featureSpeedSteps,
-                    onValueChange = { onOptionsChanged(options.copy(firstLayerInfillSpeed = (it / 5f).roundToInt() * 5f)) },
+                    entryRange = 1f..2_000f,
+                    onValueChange = { onOptionsChanged(options.copy(firstLayerInfillSpeed = it)) },
                 )
                 SettingSlider(
                     label = stringResource(R.string.bridge_speed),
                     valueText = stringResource(R.string.print_speed_value, options.bridgeSpeed),
                     value = options.bridgeSpeed,
-                    range = 10f..maximumFeatureSpeed,
+                    range = 1f..maximumFeatureSpeed,
                     steps = featureSpeedSteps,
-                    onValueChange = { onOptionsChanged(options.copy(bridgeSpeed = (it / 5f).roundToInt() * 5f)) },
+                    entryRange = 1f..2_000f,
+                    onValueChange = { onOptionsChanged(options.copy(bridgeSpeed = it)) },
                 )
                 OverhangSpeedSetting(
                     label = stringResource(R.string.internal_bridge_speed),
@@ -2313,9 +2470,10 @@ private fun SlicingSettingsSheet(
                     label = stringResource(R.string.gap_infill_speed),
                     valueText = stringResource(R.string.print_speed_value, options.gapInfillSpeed),
                     value = options.gapInfillSpeed,
-                    range = 10f..maximumFeatureSpeed,
+                    range = 1f..maximumFeatureSpeed,
                     steps = featureSpeedSteps,
-                    onValueChange = { onOptionsChanged(options.copy(gapInfillSpeed = (it / 5f).roundToInt() * 5f)) },
+                    entryRange = 1f..2_000f,
+                    onValueChange = { onOptionsChanged(options.copy(gapInfillSpeed = it)) },
                 )
                 SettingsSwitch(
                     label = stringResource(R.string.overhang_speed),
@@ -2377,7 +2535,7 @@ private fun SlicingSettingsSheet(
                         value = options.maxBridgeLength,
                         range = 0f..max(100f, options.maxBridgeLength),
                         steps = max(100f, options.maxBridgeLength).roundToInt().coerceAtLeast(2) - 1,
-                        onValueChange = { onOptionsChanged(options.copy(maxBridgeLength = it.roundToInt().toFloat())) },
+                        onValueChange = { onOptionsChanged(options.copy(maxBridgeLength = it)) },
                     )
                 }
                 SettingSlider(
@@ -2386,7 +2544,7 @@ private fun SlicingSettingsSheet(
                     value = options.bridgeDensity,
                     range = 10f..100f,
                     steps = 89,
-                    onValueChange = { onOptionsChanged(options.copy(bridgeDensity = it.roundToInt().toFloat())) },
+                    onValueChange = { onOptionsChanged(options.copy(bridgeDensity = it)) },
                 )
                 SettingSlider(
                     label = stringResource(R.string.internal_bridge_density),
@@ -2394,7 +2552,7 @@ private fun SlicingSettingsSheet(
                     value = options.internalBridgeDensity,
                     range = 10f..100f,
                     steps = 89,
-                    onValueChange = { onOptionsChanged(options.copy(internalBridgeDensity = it.roundToInt().toFloat())) },
+                    onValueChange = { onOptionsChanged(options.copy(internalBridgeDensity = it)) },
                 )
                 SettingSlider(
                     label = stringResource(R.string.external_bridge_angle),
@@ -2402,7 +2560,7 @@ private fun SlicingSettingsSheet(
                     value = options.bridgeAngle,
                     range = 0f..360f,
                     steps = 359,
-                    onValueChange = { onOptionsChanged(options.copy(bridgeAngle = it.roundToInt().toFloat())) },
+                    onValueChange = { onOptionsChanged(options.copy(bridgeAngle = it)) },
                 )
                 SettingSlider(
                     label = stringResource(R.string.internal_bridge_angle),
@@ -2410,7 +2568,7 @@ private fun SlicingSettingsSheet(
                     value = options.internalBridgeAngle,
                     range = 0f..360f,
                     steps = 359,
-                    onValueChange = { onOptionsChanged(options.copy(internalBridgeAngle = it.roundToInt().toFloat())) },
+                    onValueChange = { onOptionsChanged(options.copy(internalBridgeAngle = it)) },
                 )
                 SettingChoices(
                     settingLabel = stringResource(R.string.extra_bridge_layers),
@@ -2496,7 +2654,7 @@ private fun SlicingSettingsSheet(
                         value = options.ironing.flow,
                         range = 0f..100f,
                         steps = 99,
-                        onValueChange = { onOptionsChanged(options.copy(ironing = options.ironing.copy(flow = it.roundToInt().toFloat()))) },
+                        onValueChange = { onOptionsChanged(options.copy(ironing = options.ironing.copy(flow = it))) },
                     )
                     SettingSlider(
                         label = stringResource(R.string.ironing_spacing),
@@ -2520,7 +2678,8 @@ private fun SlicingSettingsSheet(
                         value = options.ironing.speed,
                         range = 1f..maximumFeatureSpeed,
                         steps = maximumFeatureSpeed.roundToInt().coerceAtLeast(2) - 2,
-                        onValueChange = { onOptionsChanged(options.copy(ironing = options.ironing.copy(speed = it.roundToInt().toFloat()))) },
+                        entryRange = 1f..2_000f,
+                        onValueChange = { onOptionsChanged(options.copy(ironing = options.ironing.copy(speed = it))) },
                     )
                     SettingSlider(
                         label = stringResource(R.string.ironing_angle),
@@ -2532,7 +2691,7 @@ private fun SlicingSettingsSheet(
                         value = options.ironing.angle,
                         range = -1f..359f,
                         steps = 359,
-                        onValueChange = { onOptionsChanged(options.copy(ironing = options.ironing.copy(angle = it.roundToInt().toFloat()))) },
+                        onValueChange = { onOptionsChanged(options.copy(ironing = options.ironing.copy(angle = it))) },
                     )
                 }
                 SettingsGroupTitle(stringResource(R.string.feature_flow_ratio))
@@ -2542,8 +2701,9 @@ private fun SlicingSettingsSheet(
                     value = options.printFlowRatio,
                     range = minimumPrintFlowRatio..maximumPrintFlowRatio,
                     steps = printFlowRatioSteps,
+                    entryRange = 0.01f..2f,
                     onValueChange = {
-                        onOptionsChanged(options.copy(printFlowRatio = (it * 100f).roundToInt() / 100f))
+                        onOptionsChanged(options.copy(printFlowRatio = it))
                     },
                 )
                 SettingSlider(
@@ -2552,6 +2712,7 @@ private fun SlicingSettingsSheet(
                     value = options.bridgeFlowRatio,
                     range = 0.5f..maximumFlowRatio,
                     steps = flowRatioSteps,
+                    entryRange = 0.1f..2f,
                     onValueChange = { onOptionsChanged(options.copy(bridgeFlowRatio = it)) },
                 )
                 SettingSlider(
@@ -2560,6 +2721,7 @@ private fun SlicingSettingsSheet(
                     value = options.internalBridgeFlowRatio,
                     range = 0.5f..maximumFlowRatio,
                     steps = flowRatioSteps,
+                    entryRange = 0.1f..2f,
                     onValueChange = { onOptionsChanged(options.copy(internalBridgeFlowRatio = it)) },
                 )
                 SettingSlider(
@@ -2568,6 +2730,7 @@ private fun SlicingSettingsSheet(
                     value = options.topSurfaceFlowRatio,
                     range = 0.5f..maximumFlowRatio,
                     steps = flowRatioSteps,
+                    entryRange = 0.1f..2f,
                     onValueChange = { onOptionsChanged(options.copy(topSurfaceFlowRatio = it)) },
                 )
                 SettingSlider(
@@ -2576,6 +2739,7 @@ private fun SlicingSettingsSheet(
                     value = options.bottomSurfaceFlowRatio,
                     range = 0.5f..maximumFlowRatio,
                     steps = flowRatioSteps,
+                    entryRange = 0.1f..2f,
                     onValueChange = { onOptionsChanged(options.copy(bottomSurfaceFlowRatio = it)) },
                 )
                 AccelerationSettings(
@@ -2586,94 +2750,101 @@ private fun SlicingSettingsSheet(
                 )
                 SettingsGroupTitle(stringResource(R.string.feature_jerk))
                 SettingSlider(
-                    label = stringResource(R.string.order_default),
+                    label = stringResource(R.string.profile_normal_jerk),
                     valueText = stringResource(R.string.jerk_value, options.defaultJerk),
                     value = options.defaultJerk,
                     range = 0f..maximumFeatureJerk,
                     steps = featureJerkSteps,
+                    entryRange = 0f..2_000f,
                     onValueChange = {
                         onOptionsChanged(
-                            options.copy(jerk = options.jerk.copy(defaultJerk = (it * 2f).roundToInt() / 2f)),
+                            options.copy(jerk = options.jerk.copy(defaultJerk = it)),
                         )
                     },
                 )
                 if (options.defaultJerk > 0f || settingsQuery.isNotBlank()) {
                     SettingSlider(
-                        label = stringResource(R.string.toolpath_outer_wall),
+                        label = stringResource(R.string.profile_outer_jerk),
                         valueText = stringResource(R.string.jerk_value, options.outerWallJerk),
                         value = options.outerWallJerk,
                         range = 0f..maximumFeatureJerk,
                         steps = featureJerkSteps,
+                        entryRange = 0f..2_000f,
                         onValueChange = {
                             onOptionsChanged(
-                                options.copy(jerk = options.jerk.copy(outerWallJerk = (it * 2f).roundToInt() / 2f)),
+                                options.copy(jerk = options.jerk.copy(outerWallJerk = it)),
                             )
                         },
                     )
                     SettingSlider(
-                        label = stringResource(R.string.toolpath_inner_wall),
+                        label = stringResource(R.string.profile_inner_jerk),
                         valueText = stringResource(R.string.jerk_value, options.innerWallJerk),
                         value = options.innerWallJerk,
                         range = 0f..maximumFeatureJerk,
                         steps = featureJerkSteps,
+                        entryRange = 0f..2_000f,
                         onValueChange = {
                             onOptionsChanged(
-                                options.copy(jerk = options.jerk.copy(innerWallJerk = (it * 2f).roundToInt() / 2f)),
+                                options.copy(jerk = options.jerk.copy(innerWallJerk = it)),
                             )
                         },
                     )
                     SettingSlider(
-                        label = stringResource(R.string.toolpath_top_surface),
+                        label = stringResource(R.string.profile_top_jerk),
                         valueText = stringResource(R.string.jerk_value, options.topSurfaceJerk),
                         value = options.topSurfaceJerk,
                         range = 0f..maximumFeatureJerk,
                         steps = featureJerkSteps,
+                        entryRange = 0f..2_000f,
                         onValueChange = {
                             onOptionsChanged(
-                                options.copy(jerk = options.jerk.copy(topSurfaceJerk = (it * 2f).roundToInt() / 2f)),
+                                options.copy(jerk = options.jerk.copy(topSurfaceJerk = it)),
                             )
                         },
                     )
                     SettingSlider(
-                        label = stringResource(R.string.infill),
+                        label = stringResource(R.string.profile_infill_jerk),
                         valueText = stringResource(R.string.jerk_value, options.infillJerk),
                         value = options.infillJerk,
                         range = 0f..maximumFeatureJerk,
                         steps = featureJerkSteps,
+                        entryRange = 0f..2_000f,
                         onValueChange = {
                             onOptionsChanged(
-                                options.copy(jerk = options.jerk.copy(infillJerk = (it * 2f).roundToInt() / 2f)),
+                                options.copy(jerk = options.jerk.copy(infillJerk = it)),
                             )
                         },
                     )
                     SettingSlider(
-                        label = stringResource(R.string.initial_layer),
+                        label = stringResource(R.string.profile_initial_jerk),
                         valueText = stringResource(R.string.jerk_value, options.firstLayerJerk),
                         value = options.firstLayerJerk,
                         range = 0f..maximumFeatureJerk,
                         steps = featureJerkSteps,
+                        entryRange = 0f..2_000f,
                         onValueChange = {
                             onOptionsChanged(
-                                options.copy(jerk = options.jerk.copy(firstLayerJerk = (it * 2f).roundToInt() / 2f)),
+                                options.copy(jerk = options.jerk.copy(firstLayerJerk = it)),
                             )
                         },
                     )
                     SettingSlider(
-                        label = stringResource(R.string.travel),
+                        label = stringResource(R.string.profile_travel_jerk),
                         valueText = stringResource(R.string.jerk_value, options.travelJerk),
                         value = options.travelJerk,
                         range = 0f..maximumFeatureJerk,
                         steps = featureJerkSteps,
+                        entryRange = 0f..2_000f,
                         onValueChange = {
                             onOptionsChanged(
-                                options.copy(jerk = options.jerk.copy(travelJerk = (it * 2f).roundToInt() / 2f)),
+                                options.copy(jerk = options.jerk.copy(travelJerk = it)),
                             )
                         },
                     )
                 }
             }
 
-            SlicingSettingsSection.SUPPORT -> {
+            SlicingSettingsSection.SUPPORT -> SlicingPage(renderedSection) {
                 SettingsGroupTitle(stringResource(R.string.supports))
                 SettingsSwitch(
                     label = stringResource(R.string.enable_supports),
@@ -2699,9 +2870,10 @@ private fun SlicingSettingsSheet(
                         label = stringResource(R.string.support_speed),
                         valueText = stringResource(R.string.print_speed_value, options.supportSpeed),
                         value = options.supportSpeed,
-                        range = 10f..maximumFeatureSpeed,
+                        range = 1f..maximumFeatureSpeed,
                         steps = featureSpeedSteps,
-                        onValueChange = { onOptionsChanged(options.copy(supportSpeed = (it / 5f).roundToInt() * 5f)) },
+                        entryRange = 1f..2_000f,
+                        onValueChange = { onOptionsChanged(options.copy(supportSpeed = it)) },
                     )
                     if (
                         (supportAvailability.haveSupportMaterial && supportAvailability.haveInterface) ||
@@ -2711,10 +2883,11 @@ private fun SlicingSettingsSheet(
                             label = stringResource(R.string.support_interface_speed),
                             valueText = stringResource(R.string.print_speed_value, options.supportInterfaceSpeed),
                             value = options.supportInterfaceSpeed,
-                            range = 10f..maximumFeatureSpeed,
+                            range = 1f..maximumFeatureSpeed,
                             steps = featureSpeedSteps,
+                            entryRange = 1f..2_000f,
                             onValueChange = {
-                                onOptionsChanged(options.copy(supportInterfaceSpeed = (it / 5f).roundToInt() * 5f))
+                                onOptionsChanged(options.copy(supportInterfaceSpeed = it))
                             },
                         )
                     }
@@ -2787,7 +2960,7 @@ private fun SlicingSettingsSheet(
                                 range = 0f..60f,
                                 steps = 59,
                                 onValueChange = {
-                                    onOptionsChanged(options.copy(treeSupportBranchAngle = it.roundToInt().toFloat()))
+                                    onOptionsChanged(options.copy(treeSupportBranchAngle = it))
                                 },
                             )
                             SettingSlider(
@@ -2801,7 +2974,7 @@ private fun SlicingSettingsSheet(
                                 steps = 89,
                                 onValueChange = {
                                     onOptionsChanged(
-                                        options.copy(treeSupportBranchDistance = (it * 10f).roundToInt() / 10f),
+                                        options.copy(treeSupportBranchDistance = it),
                                     )
                                 },
                             )
@@ -2816,7 +2989,7 @@ private fun SlicingSettingsSheet(
                                 steps = 89,
                                 onValueChange = {
                                     onOptionsChanged(
-                                        options.copy(treeSupportBranchDiameter = (it * 10f).roundToInt() / 10f),
+                                        options.copy(treeSupportBranchDiameter = it),
                                     )
                                 },
                             )
@@ -2827,6 +3000,7 @@ private fun SlicingSettingsSheet(
                             value = options.treeSupportWallCount.toFloat(),
                             range = 0f..2f,
                             steps = 1,
+                            whole = true,
                             onValueChange = {
                                 onOptionsChanged(options.copy(treeSupportWallCount = it.roundToInt()))
                             },
@@ -2843,7 +3017,7 @@ private fun SlicingSettingsSheet(
                                 steps = ((maximumOrganicTipDiameter - minimumOrganicTipDiameter) * 10f)
                                     .roundToInt().coerceAtLeast(2) - 1,
                                 onValueChange = {
-                                    val tipDiameter = (it * 10f).roundToInt() / 10f
+                                    val tipDiameter = it
                                     onOptionsChanged(
                                         options.copy(
                                             treeSupportTipDiameter = tipDiameter,
@@ -2869,7 +3043,7 @@ private fun SlicingSettingsSheet(
                                 steps = 59,
                                 onValueChange = {
                                     onOptionsChanged(
-                                        options.copy(treeSupportOrganicBranchAngle = it.roundToInt().toFloat()),
+                                        options.copy(treeSupportOrganicBranchAngle = it),
                                     )
                                 },
                             )
@@ -2885,7 +3059,7 @@ private fun SlicingSettingsSheet(
                                 onValueChange = {
                                     onOptionsChanged(
                                         options.copy(
-                                            treeSupportOrganicBranchDistance = (it * 10f).roundToInt() / 10f,
+                                            treeSupportOrganicBranchDistance = it,
                                         ),
                                     )
                                 },
@@ -2905,7 +3079,7 @@ private fun SlicingSettingsSheet(
                                 onValueChange = {
                                     onOptionsChanged(
                                         options.copy(
-                                            treeSupportOrganicBranchDiameter = (it * 10f).roundToInt() / 10f,
+                                            treeSupportOrganicBranchDiameter = it,
                                         ),
                                     )
                                 },
@@ -2921,7 +3095,7 @@ private fun SlicingSettingsSheet(
                                 steps = 14,
                                 onValueChange = {
                                     onOptionsChanged(
-                                        options.copy(treeSupportBranchDiameterAngle = it.roundToInt().toFloat()),
+                                        options.copy(treeSupportBranchDiameterAngle = it),
                                     )
                                 },
                             )
@@ -2936,7 +3110,7 @@ private fun SlicingSettingsSheet(
                                 steps = 74,
                                 onValueChange = {
                                     onOptionsChanged(
-                                        options.copy(treeSupportPreferredBranchAngle = it.roundToInt().toFloat()),
+                                        options.copy(treeSupportPreferredBranchAngle = it),
                                     )
                                 },
                             )
@@ -2950,7 +3124,7 @@ private fun SlicingSettingsSheet(
                                 range = 5f..max(35f, options.treeSupportBranchDensity),
                                 steps = (max(35f, options.treeSupportBranchDensity) - 5f).roundToInt() - 1,
                                 onValueChange = {
-                                    onOptionsChanged(options.copy(treeSupportBranchDensity = it.roundToInt().toFloat()))
+                                    onOptionsChanged(options.copy(treeSupportBranchDensity = it))
                                 },
                             )
                         }
@@ -2988,7 +3162,7 @@ private fun SlicingSettingsSheet(
                                 steps = (max(20f, options.treeSupportBrimWidth) * 10f).roundToInt() - 1,
                                 onValueChange = {
                                     onOptionsChanged(
-                                        options.copy(treeSupportBrimWidth = (it * 10f).roundToInt() / 10f),
+                                        options.copy(treeSupportBrimWidth = it),
                                     )
                                 },
                             )
@@ -3058,7 +3232,7 @@ private fun SlicingSettingsSheet(
                         onValueChange = {
                             onOptionsChanged(
                                 options.copy(
-                                    supportAdvanced = options.supportAdvanced.copy(patternAngle = it.roundToInt().toFloat()),
+                                    supportAdvanced = options.supportAdvanced.copy(patternAngle = it),
                                 ),
                             )
                         },
@@ -3075,7 +3249,7 @@ private fun SlicingSettingsSheet(
                             .roundToInt().coerceAtLeast(2) - 1,
                         onValueChange = {
                             onOptionsChanged(
-                                options.copy(supportBasePatternSpacing = (it * 10f).roundToInt() / 10f),
+                                options.copy(supportBasePatternSpacing = it),
                             )
                         },
                     )
@@ -3092,7 +3266,7 @@ private fun SlicingSettingsSheet(
                         ).roundToInt() - 1,
                         onValueChange = {
                             onOptionsChanged(
-                                options.copy(supportExpansion = (it * 10f).roundToInt() / 10f),
+                                options.copy(supportExpansion = it),
                             )
                         },
                     )
@@ -3165,8 +3339,9 @@ private fun SlicingSettingsSheet(
                             value = options.supportAngle,
                             range = 0f..90f,
                             steps = 89,
+                            whole = true,
                             onValueChange = {
-                                onOptionsChanged(options.copy(supportAngle = it.roundToInt().toFloat()))
+                                onOptionsChanged(options.copy(supportAngle = it))
                             },
                         )
                     }
@@ -3215,9 +3390,9 @@ private fun SlicingSettingsSheet(
                             steps = if (options.supportAdvanced.thresholdOverlapPercent) 99 else 49,
                             onValueChange = {
                                 val value = if (options.supportAdvanced.thresholdOverlapPercent) {
-                                    it.roundToInt().toFloat()
+                                    it
                                 } else {
-                                    (it * 100f).roundToInt() / 100f
+                                    it
                                 }
                                 onOptionsChanged(
                                     options.copy(
@@ -3233,6 +3408,7 @@ private fun SlicingSettingsSheet(
                         value = options.supportInterfaceTopLayers.toFloat(),
                         range = 0f..20f,
                         steps = 19,
+                        whole = true,
                         onValueChange = { onOptionsChanged(options.copy(supportInterfaceTopLayers = it.roundToInt())) },
                     )
                     SettingSlider(
@@ -3245,6 +3421,7 @@ private fun SlicingSettingsSheet(
                         value = options.supportInterfaceBottomLayers.toFloat(),
                         range = -1f..20f,
                         steps = 20,
+                        whole = true,
                         onValueChange = { onOptionsChanged(options.copy(supportInterfaceBottomLayers = it.roundToInt())) },
                     )
                     if (
@@ -3268,7 +3445,7 @@ private fun SlicingSettingsSheet(
                             onValueChange = {
                                 onOptionsChanged(
                                     options.copy(
-                                        supportInterfaceSpacing = (it / 0.05f).roundToInt() * 0.05f,
+                                        supportInterfaceSpacing = it,
                                     ),
                                 )
                             },
@@ -3291,7 +3468,7 @@ private fun SlicingSettingsSheet(
                             onValueChange = {
                                 onOptionsChanged(
                                     options.copy(
-                                        supportBottomInterfaceSpacing = (it / 0.05f).roundToInt() * 0.05f,
+                                        supportBottomInterfaceSpacing = it,
                                     ),
                                 )
                             },
@@ -3303,7 +3480,7 @@ private fun SlicingSettingsSheet(
                         value = options.supportTopZDistance,
                         range = 0f..max(2f, options.supportTopZDistance),
                         steps = (max(2f, options.supportTopZDistance) / 0.02f).roundToInt().coerceAtLeast(2) - 1,
-                        onValueChange = { onOptionsChanged(options.copy(supportTopZDistance = (it / 0.02f).roundToInt() * 0.02f)) },
+                        onValueChange = { onOptionsChanged(options.copy(supportTopZDistance = it)) },
                     )
                     SettingSlider(
                         label = stringResource(R.string.support_bottom_z_distance),
@@ -3311,7 +3488,7 @@ private fun SlicingSettingsSheet(
                         value = options.supportBottomZDistance,
                         range = 0f..max(2f, options.supportBottomZDistance),
                         steps = (max(2f, options.supportBottomZDistance) / 0.02f).roundToInt().coerceAtLeast(2) - 1,
-                        onValueChange = { onOptionsChanged(options.copy(supportBottomZDistance = (it / 0.02f).roundToInt() * 0.02f)) },
+                        onValueChange = { onOptionsChanged(options.copy(supportBottomZDistance = it)) },
                     )
                     SettingSlider(
                         label = stringResource(R.string.support_object_xy_distance),
@@ -3319,7 +3496,7 @@ private fun SlicingSettingsSheet(
                         value = options.supportObjectXYDistance,
                         range = 0f..max(5f, options.supportObjectXYDistance),
                         steps = (max(5f, options.supportObjectXYDistance) / 0.05f).roundToInt().coerceAtLeast(2) - 1,
-                        onValueChange = { onOptionsChanged(options.copy(supportObjectXYDistance = (it / 0.05f).roundToInt() * 0.05f)) },
+                        onValueChange = { onOptionsChanged(options.copy(supportObjectXYDistance = it)) },
                     )
                     SettingSlider(
                         label = stringResource(R.string.support_object_first_layer_gap),
@@ -3335,7 +3512,7 @@ private fun SlicingSettingsSheet(
                             onOptionsChanged(
                                 options.copy(
                                     supportAdvanced = options.supportAdvanced.copy(
-                                        objectFirstLayerGap = (it * 50f).roundToInt() / 50f,
+                                        objectFirstLayerGap = it,
                                     ),
                                 ),
                             )
@@ -3378,7 +3555,7 @@ private fun SlicingSettingsSheet(
                                 onOptionsChanged(
                                     options.copy(
                                         supportAdvanced = options.supportAdvanced.copy(
-                                            ironingFlow = it.roundToInt().toFloat(),
+                                            ironingFlow = it,
                                         ),
                                     ),
                                 )
@@ -3397,7 +3574,7 @@ private fun SlicingSettingsSheet(
                                 onOptionsChanged(
                                     options.copy(
                                         supportAdvanced = options.supportAdvanced.copy(
-                                            ironingSpacing = (it * 100f).roundToInt() / 100f,
+                                            ironingSpacing = it,
                                         ),
                                     ),
                                 )
@@ -3407,7 +3584,7 @@ private fun SlicingSettingsSheet(
                 }
             }
 
-            SlicingSettingsSection.OTHERS -> {
+            SlicingSettingsSection.OTHERS -> SlicingPage(renderedSection) {
                 val notesLabel = stringResource(R.string.configuration_notes)
                 if (settingMatchesQuery(notesLabel)) {
                     OutlinedTextField(
@@ -3465,7 +3642,7 @@ private fun SlicingSettingsSheet(
                             onOptionsChanged(
                                 options.copy(
                                     fuzzySkin = options.fuzzySkin.copy(
-                                        pointDistance = (it * 100f).roundToInt() / 100f,
+                                        pointDistance = it,
                                     ),
                                 ),
                             )
@@ -3481,7 +3658,7 @@ private fun SlicingSettingsSheet(
                             onOptionsChanged(
                                 options.copy(
                                     fuzzySkin = options.fuzzySkin.copy(
-                                        thickness = (it * 100f).roundToInt() / 100f,
+                                        thickness = it,
                                     ),
                                 ),
                             )
@@ -3524,7 +3701,7 @@ private fun SlicingSettingsSheet(
                                 onOptionsChanged(
                                     options.copy(
                                         fuzzySkin = options.fuzzySkin.copy(
-                                            scale = (it * 10f).roundToInt() / 10f,
+                                            scale = it,
                                         ),
                                     ),
                                 )
@@ -3538,6 +3715,7 @@ private fun SlicingSettingsSheet(
                             value = options.fuzzySkin.octaves.toFloat(),
                             range = 1f..10f,
                             steps = 8,
+                            whole = true,
                             onValueChange = {
                                 onOptionsChanged(
                                     options.copy(fuzzySkin = options.fuzzySkin.copy(octaves = it.roundToInt())),
@@ -3556,7 +3734,7 @@ private fun SlicingSettingsSheet(
                                 onOptionsChanged(
                                     options.copy(
                                         fuzzySkin = options.fuzzySkin.copy(
-                                            persistence = (it * 100f).roundToInt() / 100f,
+                                            persistence = it,
                                         ),
                                     ),
                                 )
@@ -3686,7 +3864,7 @@ private fun SlicingSettingsSheet(
                         range = 10f..max(100f, options.wipeTowerWidth),
                         steps = (max(100f, options.wipeTowerWidth) - 10f).roundToInt().coerceAtLeast(2) - 1,
                         onValueChange = {
-                            onOptionsChanged(options.copy(wipeTowerWidth = it.roundToInt().toFloat()))
+                            onOptionsChanged(options.copy(wipeTowerWidth = it))
                         },
                     )
                     SettingSlider(
@@ -3702,7 +3880,7 @@ private fun SlicingSettingsSheet(
                             onOptionsChanged(
                                 options.copy(
                                     multiMaterial = options.multiMaterial.copy(
-                                        primeVolume = it.roundToInt().toFloat(),
+                                        primeVolume = it,
                                     ),
                                 ),
                             )
@@ -3732,7 +3910,7 @@ private fun SlicingSettingsSheet(
                             onOptionsChanged(
                                 options.copy(
                                     multiMaterial = options.multiMaterial.copy(
-                                        primeTowerPositionX = (it * 2f).roundToInt() / 2f,
+                                        primeTowerPositionX = it,
                                     ),
                                 ),
                             )
@@ -3755,7 +3933,7 @@ private fun SlicingSettingsSheet(
                             onOptionsChanged(
                                 options.copy(
                                     multiMaterial = options.multiMaterial.copy(
-                                        primeTowerPositionY = (it * 2f).roundToInt() / 2f,
+                                        primeTowerPositionY = it,
                                     ),
                                 ),
                             )
@@ -3775,7 +3953,7 @@ private fun SlicingSettingsSheet(
                             onOptionsChanged(
                                 options.copy(
                                     multiMaterial = options.multiMaterial.copy(
-                                        primeTowerBrimWidth = (it * 2f).roundToInt() / 2f,
+                                        primeTowerBrimWidth = it,
                                     ),
                                 ),
                             )
@@ -3815,7 +3993,7 @@ private fun SlicingSettingsSheet(
                             onOptionsChanged(
                                 options.copy(
                                     multiMaterial = options.multiMaterial.copy(
-                                        wipeTowerRotationAngle = it.roundToInt().toFloat(),
+                                        wipeTowerRotationAngle = it,
                                     ),
                                 ),
                             )
@@ -3835,7 +4013,7 @@ private fun SlicingSettingsSheet(
                             onOptionsChanged(
                                 options.copy(
                                     multiMaterial = options.multiMaterial.copy(
-                                        wipeTowerBridging = (it * 2f).roundToInt() / 2f,
+                                        wipeTowerBridging = it,
                                     ),
                                 ),
                             )
@@ -3854,7 +4032,7 @@ private fun SlicingSettingsSheet(
                             onOptionsChanged(
                                 options.copy(
                                     multiMaterial = options.multiMaterial.copy(
-                                        wipeTowerExtraSpacing = it.roundToInt().toFloat(),
+                                        wipeTowerExtraSpacing = it,
                                     ),
                                 ),
                             )
@@ -3873,7 +4051,7 @@ private fun SlicingSettingsSheet(
                             onOptionsChanged(
                                 options.copy(
                                     multiMaterial = options.multiMaterial.copy(
-                                        wipeTowerExtraFlow = it.roundToInt().toFloat(),
+                                        wipeTowerExtraFlow = it,
                                     ),
                                 ),
                             )
@@ -3893,7 +4071,7 @@ private fun SlicingSettingsSheet(
                             onOptionsChanged(
                                 options.copy(
                                     multiMaterial = options.multiMaterial.copy(
-                                        wipeTowerMaxPurgeSpeed = it.roundToInt().toFloat(),
+                                        wipeTowerMaxPurgeSpeed = it,
                                     ),
                                 ),
                             )
@@ -3932,7 +4110,7 @@ private fun SlicingSettingsSheet(
                                 onOptionsChanged(
                                     options.copy(
                                         multiMaterial = options.multiMaterial.copy(
-                                            wipeTowerConeAngle = it.roundToInt().toFloat(),
+                                            wipeTowerConeAngle = it,
                                         ),
                                     ),
                                 )
@@ -3957,7 +4135,7 @@ private fun SlicingSettingsSheet(
                                 onOptionsChanged(
                                     options.copy(
                                         multiMaterial = options.multiMaterial.copy(
-                                            wipeTowerExtraRibLength = (it * 2f).roundToInt() / 2f,
+                                            wipeTowerExtraRibLength = it,
                                         ),
                                     ),
                                 )
@@ -3977,7 +4155,7 @@ private fun SlicingSettingsSheet(
                                 onOptionsChanged(
                                     options.copy(
                                         multiMaterial = options.multiMaterial.copy(
-                                            wipeTowerRibWidth = (it * 2f).roundToInt() / 2f,
+                                            wipeTowerRibWidth = it,
                                         ),
                                     ),
                                 )
@@ -4137,6 +4315,7 @@ private fun SlicingSettingsSheet(
                         value = options.multiMaterial.standbyTemperatureDelta.toFloat(),
                         range = -temperatureDeltaLimit.toFloat()..temperatureDeltaLimit.toFloat(),
                         steps = temperatureDeltaLimit * 2 - 1,
+                        whole = true,
                         onValueChange = {
                             onOptionsChanged(
                                 options.copy(
@@ -4160,7 +4339,7 @@ private fun SlicingSettingsSheet(
                             onOptionsChanged(
                                 options.copy(
                                     multiMaterial = options.multiMaterial.copy(
-                                        preheatTime = it.roundToInt().toFloat(),
+                                        preheatTime = it,
                                     ),
                                 ),
                             )
@@ -4175,6 +4354,7 @@ private fun SlicingSettingsSheet(
                         value = options.multiMaterial.preheatDeltaTemperature.toFloat(),
                         range = -50f..50f,
                         steps = 99,
+                        whole = true,
                         onValueChange = {
                             onOptionsChanged(
                                 options.copy(
@@ -4191,6 +4371,7 @@ private fun SlicingSettingsSheet(
                         value = options.multiMaterial.preheatSteps.toFloat(),
                         range = 1f..10f,
                         steps = 8,
+                        whole = true,
                         onValueChange = {
                             onOptionsChanged(
                                 options.copy(
@@ -4247,8 +4428,9 @@ private fun SlicingSettingsSheet(
                         range = 0f..segmentedWidthMaximum,
                         steps = (segmentedWidthMaximum * 10f).roundToInt().coerceAtLeast(2) - 1,
                         enabled = !options.multiMaterial.interlockingBeam,
+                        gate = SettingGate(R.string.value_locked_beam, R.string.interlocking_beam),
                         onValueChange = { rawValue ->
-                            val width = (rawValue * 10f).roundToInt() / 10f
+                            val width = rawValue
                             onOptionsChanged(
                                 options.copy(
                                     multiMaterial = options.multiMaterial.copy(
@@ -4281,12 +4463,15 @@ private fun SlicingSettingsSheet(
                             steps = (depthMaximum * 10f).roundToInt().coerceAtLeast(2) - 1,
                             enabled = !options.multiMaterial.interlockingBeam &&
                                 options.multiMaterial.segmentedRegionMaxWidth > 0f,
+                            gate = if (options.multiMaterial.interlockingBeam) {
+                                SettingGate(R.string.value_locked_beam, R.string.interlocking_beam)
+                            } else SettingGate(R.string.value_locked_depth, R.string.segmented_region_max_width),
                             onValueChange = {
                                 onOptionsChanged(
                                     options.copy(
                                         multiMaterial = options.multiMaterial.copy(
                                             segmentedRegionInterlockingDepth =
-                                                (it * 10f).roundToInt() / 10f,
+                                                it,
                                         ),
                                     ),
                                 )
@@ -4309,7 +4494,7 @@ private fun SlicingSettingsSheet(
                             onOptionsChanged(
                                 options.copy(
                                     multiMaterial = options.multiMaterial.copy(
-                                        interlockingBeamWidth = (it * 100f).roundToInt() / 100f,
+                                        interlockingBeamWidth = it,
                                     ),
                                 ),
                             )
@@ -4328,7 +4513,7 @@ private fun SlicingSettingsSheet(
                             onOptionsChanged(
                                 options.copy(
                                     multiMaterial = options.multiMaterial.copy(
-                                        interlockingOrientation = (it * 2f).roundToInt() / 2f,
+                                        interlockingOrientation = it,
                                     ),
                                 ),
                             )
@@ -4341,6 +4526,7 @@ private fun SlicingSettingsSheet(
                         value = options.multiMaterial.interlockingBeamLayerCount.toFloat(),
                         range = 1f..layerMaximum.toFloat(),
                         steps = (layerMaximum - 2).coerceAtLeast(0),
+                        whole = true,
                         onValueChange = {
                             onOptionsChanged(
                                 options.copy(
@@ -4358,6 +4544,7 @@ private fun SlicingSettingsSheet(
                         value = options.multiMaterial.interlockingDepth.toFloat(),
                         range = 1f..depthMaximum.toFloat(),
                         steps = (depthMaximum - 2).coerceAtLeast(0),
+                        whole = true,
                         onValueChange = {
                             onOptionsChanged(
                                 options.copy(
@@ -4375,6 +4562,7 @@ private fun SlicingSettingsSheet(
                         value = options.multiMaterial.interlockingBoundaryAvoidance.toFloat(),
                         range = 0f..avoidanceMaximum.toFloat(),
                         steps = (avoidanceMaximum - 1).coerceAtLeast(0),
+                        whole = true,
                         onValueChange = {
                             onOptionsChanged(
                                 options.copy(
@@ -4393,6 +4581,7 @@ private fun SlicingSettingsSheet(
                     value = options.skirtLoops.toFloat(),
                     range = 0f..10f,
                     steps = 9,
+                    whole = true,
                     onValueChange = { onOptionsChanged(options.copy(skirtLoops = it.roundToInt())) },
                 )
                 if (options.skirtLoops > 0 || settingsQuery.isNotBlank()) {
@@ -4406,6 +4595,7 @@ private fun SlicingSettingsSheet(
                             )
                         },
                         enabled = options.skirtLoops > 0,
+                        gate = SettingGate(R.string.value_locked_skirt, R.string.skirt_loops),
                         onSelected = {
                             onOptionsChanged(
                                 options.copy(quality = options.quality.copy(skirtType = it)),
@@ -4419,7 +4609,7 @@ private fun SlicingSettingsSheet(
                     value = options.skirtDistance,
                     range = 0f..max(60f, options.skirtDistance),
                     steps = (max(60f, options.skirtDistance) / 0.5f).roundToInt().coerceAtLeast(2) - 1,
-                    onValueChange = { onOptionsChanged(options.copy(skirtDistance = (it * 2f).roundToInt() / 2f)) },
+                    onValueChange = { onOptionsChanged(options.copy(skirtDistance = it)) },
                 )
                 SettingSlider(
                     label = stringResource(R.string.skirt_start_point),
@@ -4430,7 +4620,7 @@ private fun SlicingSettingsSheet(
                     onValueChange = {
                         onOptionsChanged(
                             options.copy(
-                                quality = options.quality.copy(skirtStartAngle = it.roundToInt().toFloat()),
+                                quality = options.quality.copy(skirtStartAngle = it),
                             ),
                         )
                     },
@@ -4441,6 +4631,7 @@ private fun SlicingSettingsSheet(
                     value = options.skirtHeight.toFloat().coerceAtMost(max(10, options.skirtHeight).toFloat()),
                     range = 0f..max(10, options.skirtHeight).toFloat(),
                     steps = max(10, options.skirtHeight).coerceAtLeast(2) - 1,
+                    whole = true,
                     onValueChange = { onOptionsChanged(options.copy(skirtHeight = it.roundToInt())) },
                 )
                 SettingSlider(
@@ -4449,7 +4640,7 @@ private fun SlicingSettingsSheet(
                     value = options.skirtSpeed,
                     range = 0f..max(300f, options.skirtSpeed),
                     steps = max(300f, options.skirtSpeed).roundToInt().coerceAtLeast(2) - 1,
-                    onValueChange = { onOptionsChanged(options.copy(skirtSpeed = it.roundToInt().toFloat())) },
+                    onValueChange = { onOptionsChanged(options.copy(skirtSpeed = it)) },
                 )
                 SettingSlider(
                     label = stringResource(R.string.minimum_skirt_length),
@@ -4457,7 +4648,7 @@ private fun SlicingSettingsSheet(
                     value = options.minimumSkirtLength,
                     range = 0f..max(100f, options.minimumSkirtLength),
                     steps = max(100f, options.minimumSkirtLength).roundToInt().coerceAtLeast(2) - 1,
-                    onValueChange = { onOptionsChanged(options.copy(minimumSkirtLength = it.roundToInt().toFloat())) },
+                    onValueChange = { onOptionsChanged(options.copy(minimumSkirtLength = it)) },
                 )
                 SettingsSwitch(
                     label = stringResource(R.string.draft_shield),
@@ -4471,6 +4662,7 @@ private fun SlicingSettingsSheet(
                         label = stringResource(R.string.single_loop_after_first_layer),
                         checked = options.quality.singleLoopDraftShield,
                         enabled = options.skirtLoops > 0,
+                        gate = SettingGate(R.string.value_locked_skirt, R.string.skirt_loops),
                         onCheckedChange = {
                             onOptionsChanged(
                                 options.copy(
@@ -4499,21 +4691,24 @@ private fun SlicingSettingsSheet(
                     onSelected = { onOptionsChanged(options.copy(brimType = it)) },
                 )
                 if (options.brimType != "no_brim" || settingsQuery.isNotBlank()) {
+                    if (options.brimType == "no_brim" && settingMatchesQuery(stringResource(R.string.brim_width))) {
+                        AssistNote(stringResource(R.string.value_inactive_brim))
+                    }
                     SettingSlider(
                         label = stringResource(R.string.brim_width),
                         valueText = stringResource(R.string.millimeters_value_precise, options.brimWidth),
                         value = options.brimWidth,
-                        range = 0f..max(100f, options.brimWidth),
-                        steps = (max(100f, options.brimWidth) / 0.5f).roundToInt().coerceAtLeast(2) - 1,
-                        onValueChange = { onOptionsChanged(options.copy(brimWidth = (it * 2f).roundToInt() / 2f)) },
+                        range = 0f..100f,
+                        steps = 199,
+                        onValueChange = { onOptionsChanged(options.copy(brimWidth = it)) },
                     )
                     SettingSlider(
                         label = stringResource(R.string.brim_object_gap),
                         valueText = stringResource(R.string.millimeters_value_precise, options.brimObjectGap),
                         value = options.brimObjectGap,
-                        range = 0f..max(2f, options.brimObjectGap),
-                        steps = (max(2f, options.brimObjectGap) / 0.05f).roundToInt().coerceAtLeast(2) - 1,
-                        onValueChange = { onOptionsChanged(options.copy(brimObjectGap = (it * 20f).roundToInt() / 20f)) },
+                        range = 0f..2f,
+                        steps = 39,
+                        onValueChange = { onOptionsChanged(options.copy(brimObjectGap = it)) },
                     )
                     if (options.brimType == "brim_ears" || settingsQuery.isNotBlank()) {
                         SettingSlider(
@@ -4530,7 +4725,7 @@ private fun SlicingSettingsSheet(
                                     options.copy(
                                         precision = options.precision.copy(
                                             brimEars = options.precision.brimEars.copy(
-                                                maximumAngle = it.roundToInt().toFloat(),
+                                                maximumAngle = it,
                                             ),
                                         ),
                                     ),
@@ -4548,12 +4743,13 @@ private fun SlicingSettingsSheet(
                             steps = (max(20f, options.precision.brimEars.detectionRadius) * 10f)
                                 .roundToInt().coerceAtLeast(2) - 1,
                             enabled = options.brimWidth > 0f,
+                            gate = SettingGate(R.string.value_locked_brim, R.string.brim_width),
                             onValueChange = {
                                 onOptionsChanged(
                                     options.copy(
                                         precision = options.precision.copy(
                                             brimEars = options.precision.brimEars.copy(
-                                                detectionRadius = (it * 10f).roundToInt() / 10f,
+                                                detectionRadius = it,
                                             ),
                                         ),
                                     ),
@@ -4569,6 +4765,7 @@ private fun SlicingSettingsSheet(
                     value = options.raftLayers.toFloat(),
                     range = 0f..max(20, options.raftLayers).toFloat(),
                     steps = max(20, options.raftLayers).coerceAtLeast(2) - 1,
+                    whole = true,
                     onValueChange = { onOptionsChanged(options.copy(raftLayers = it.roundToInt())) },
                 )
                 if (options.raftLayers > 0 || settingsQuery.isNotBlank()) {
@@ -4578,7 +4775,7 @@ private fun SlicingSettingsSheet(
                         value = options.raftContactDistance,
                         range = 0f..max(2f, options.raftContactDistance),
                         steps = (max(2f, options.raftContactDistance) / 0.02f).roundToInt().coerceAtLeast(2) - 1,
-                        onValueChange = { onOptionsChanged(options.copy(raftContactDistance = (it * 50f).roundToInt() / 50f)) },
+                        onValueChange = { onOptionsChanged(options.copy(raftContactDistance = it)) },
                     )
                     SettingSlider(
                         label = stringResource(R.string.raft_expansion),
@@ -4586,7 +4783,7 @@ private fun SlicingSettingsSheet(
                         value = options.raftExpansion,
                         range = 0f..max(20f, options.raftExpansion),
                         steps = (max(20f, options.raftExpansion) / 0.5f).roundToInt().coerceAtLeast(2) - 1,
-                        onValueChange = { onOptionsChanged(options.copy(raftExpansion = (it * 2f).roundToInt() / 2f)) },
+                        onValueChange = { onOptionsChanged(options.copy(raftExpansion = it)) },
                     )
                     SettingSlider(
                         label = stringResource(R.string.raft_first_layer_density),
@@ -4594,7 +4791,7 @@ private fun SlicingSettingsSheet(
                         value = options.raftFirstLayerDensity,
                         range = 10f..100f,
                         steps = 89,
-                        onValueChange = { onOptionsChanged(options.copy(raftFirstLayerDensity = it.roundToInt().toFloat())) },
+                        onValueChange = { onOptionsChanged(options.copy(raftFirstLayerDensity = it)) },
                     )
                     SettingSlider(
                         label = stringResource(R.string.raft_first_layer_expansion),
@@ -4603,14 +4800,13 @@ private fun SlicingSettingsSheet(
                         range = 0f..max(20f, options.raftFirstLayerExpansion),
                         steps = (max(20f, options.raftFirstLayerExpansion) / 0.5f).roundToInt().coerceAtLeast(2) - 1,
                         onValueChange = {
-                            onOptionsChanged(options.copy(raftFirstLayerExpansion = (it * 2f).roundToInt() / 2f))
+                            onOptionsChanged(options.copy(raftFirstLayerExpansion = it))
                         },
                     )
                 }
             }
             }
         }
-        SaveProfileField(onSave = { name -> onSave(name, options) }, onDismiss = onDismiss)
     }
     if (profilesOpen) {
         ProfileChooserSheet(
@@ -4623,7 +4819,10 @@ private fun SlicingSettingsSheet(
             brand = { it.brand },
             builtIn = { it.builtIn },
             searchTerms = {
-                listOf(it.name, it.brand.orEmpty(), it.layerHeightMm.toString())
+                listOf(
+                    it.name, it.brand.orEmpty(), it.layerHeightMm.toString(), it.nozzleDiameter.toString(),
+                    it.fillPattern, it.printSpeed.toString(), "${(it.fillDensity * 100).shortMm()}%",
+                )
             },
             onSelected = {
                 onOptionsChanged(options.selectQuality(it, catalog))
@@ -4634,6 +4833,28 @@ private fun SlicingSettingsSheet(
             onDismiss = { profilesOpen = false },
         )
     }
+}
+
+// Each tab owns its state during search. A separate composition scope also keeps
+// the generated bytecode for hundreds of independent controls below the JVM limit.
+@Composable
+private fun SlicingPage(section: SlicingSettingsSection, content: @Composable () -> Unit) {
+    androidx.compose.runtime.key(section) { content() }
+}
+
+@Composable
+private fun BundledHeightNotice(options: SliceOptions) {
+    val profile = options.quality
+    if (!profile.builtIn) return
+    @Composable
+    fun notice(name: Int, original: Float, applied: Float, range: ClosedFloatingPointRange<Float>) {
+        if (range.isEmpty() || original in range || applied != original.coerceIn(range)) return
+        val label = stringResource(name)
+        if (!settingMatchesQuery(label)) return
+        AssistNote(stringResource(R.string.value_preset_height_fitted, label, original.shortMm(), applied.shortMm()))
+    }
+    notice(R.string.layer_height, profile.layerHeightMm, options.layerHeight, options.profileLayerRange)
+    notice(R.string.first_layer_height, profile.firstLayerHeightMm, options.firstLayerHeight, options.profileFirstLayerRange)
 }
 
 @Composable
@@ -4650,7 +4871,7 @@ private fun SupportFlowSettings(
         range = 0f..2f,
         steps = 199,
         onValueChange = {
-            onOptionsChanged(options.copy(supportFlowRatio = (it * 100f).roundToInt() / 100f))
+            onOptionsChanged(options.copy(supportFlowRatio = it))
         },
     )
     if (showInterface) {
@@ -4662,7 +4883,7 @@ private fun SupportFlowSettings(
             steps = 199,
             onValueChange = {
                 onOptionsChanged(
-                    options.copy(supportInterfaceFlowRatio = (it * 100f).roundToInt() / 100f),
+                    options.copy(supportInterfaceFlowRatio = it),
                 )
             },
         )
@@ -4695,7 +4916,7 @@ private fun SlicingSettingsTabs(
 
 @Composable
 internal fun SettingsGroupTitle(title: String) {
-    if (!settingMatchesQuery(title)) return
+    if (LocalSettingsQuery.current.isNotBlank() || !settingMatchesQuery(title)) return
     Text(
         title,
         modifier = Modifier.semantics { heading() },
@@ -4710,6 +4931,7 @@ internal fun SettingsSwitch(
     label: String,
     checked: Boolean,
     enabled: Boolean = true,
+    gate: SettingGate? = null,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     if (!settingMatchesQuery(label)) return
@@ -4729,9 +4951,14 @@ internal fun SettingsSwitch(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, fontWeight = FontWeight.SemiBold)
+        Text(
+            label,
+            modifier = Modifier.weight(1f).padding(end = 10.dp),
+            fontWeight = FontWeight.SemiBold,
+        )
         Switch(checked = checked, enabled = enabled, onCheckedChange = null)
     }
+    if (!enabled && gate != null) SettingGateHint(gate)
 }
 
 @Composable
@@ -4741,9 +4968,15 @@ internal fun <T> SettingChoices(
     selected: T,
     optionLabel: @Composable (T) -> String,
     enabled: Boolean = true,
+    gate: SettingGate? = null,
     onSelected: (T) -> Unit,
 ) {
     if (!settingMatchesQuery(settingLabel)) return
+    if (!enabled && gate != null) SettingGateHint(gate)
+    if (entries.size > 4 && LocalProfileEditorTools.current != null) {
+        ProfileChoicePicker(settingLabel, entries, selected, optionLabel, enabled, onSelected)
+        return
+    }
     Text(settingLabel, fontWeight = FontWeight.SemiBold)
     CompactChoices(
         entries = entries,
@@ -4758,25 +4991,37 @@ internal fun <T> SettingChoices(
 internal fun CurrentProfileButton(
     profile: String,
     onClick: () -> Unit,
+    onSave: ((String) -> Unit)? = null,
 ) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+    var saving by rememberSaveable { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            horizontalAlignment = Alignment.Start,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(stringResource(R.string.profile_list), fontWeight = FontWeight.SemiBold)
-            Text(
-                profile,
-                color = DuckyPalette.textMuted,
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-            )
+        OutlinedButton(onClick = onClick, modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.Start,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(stringResource(R.string.profile_list), fontWeight = FontWeight.SemiBold)
+                Text(
+                    profile,
+                    color = DuckyPalette.textMuted,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(Icons.Default.ChevronRight, contentDescription = null)
         }
-        Icon(Icons.Default.ChevronRight, contentDescription = null)
+        if (onSave != null) {
+            TextButton(onClick = { saving = true }, enabled = LocalProfileEditorTools.current?.allowCommit != false) {
+                Text(stringResource(R.string.profile_save_short))
+            }
+            if (saving) SaveProfileField(onSave = onSave, onDismiss = { saving = false })
+        }
     }
 }
 
@@ -4826,6 +5071,15 @@ internal fun <T> ProfileChooserSheet(
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
             )
+            val state = LocalProfileEditorTools.current?.state
+            val notice = when {
+                state?.kind == ProfileSettingsKind.PRINTER -> R.string.profile_linked_settings
+                state?.session?.isDirty == true -> R.string.profile_selection_warning
+                else -> null
+            }
+            if (notice != null) {
+                Text(stringResource(notice), style = MaterialTheme.typography.bodySmall, color = DuckyPalette.textMuted)
+            }
             SearchableGroupedProfileChoices(
                 modifier = Modifier.weight(1f),
                 entries = entries,
@@ -4878,6 +5132,7 @@ internal fun <T> ProfileChooserSheet(
     pendingRename?.let { profile ->
         val currentName = name(profile)
         val normalizedName = renameValue.trim()
+        val problem = profileNameProblem(normalizedName, currentName)
         AlertDialog(
             onDismissRequest = { pendingRename = null },
             title = { Text(stringResource(R.string.rename_profile)) },
@@ -4887,6 +5142,8 @@ internal fun <T> ProfileChooserSheet(
                     onValueChange = { renameValue = it },
                     label = { Text(stringResource(R.string.profile_name)) },
                     singleLine = true,
+                    isError = problem != null,
+                    supportingText = if (problem != null) { { Text(stringResource(problem)) } } else null,
                 )
             },
             confirmButton = {
@@ -4895,7 +5152,7 @@ internal fun <T> ProfileChooserSheet(
                         onRename(profile, normalizedName)
                         pendingRename = null
                     },
-                    enabled = normalizedName.isNotEmpty() && normalizedName != currentName,
+                    enabled = normalizedName.isNotEmpty() && normalizedName != currentName && problem == null,
                 ) {
                     Text(stringResource(R.string.rename_profile))
                 }
@@ -4928,12 +5185,27 @@ internal fun SettingsSheet(
     settingQuery: String,
     onSettingQueryChanged: (String) -> Unit,
     header: @Composable () -> Unit,
+    tabs: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("profile-editor-ui", 0) }
     var expert by remember { mutableStateOf(preferences.getBoolean("expert", false)) }
-    val basicLabels = listOf(
+    val configuration = LocalConfiguration.current
+    val resources = LocalResources.current
+    val tools = LocalProfileEditorTools.current
+    val matches = rememberSettingSearch(settingQuery)
+    val kind = tools?.state?.kind
+    // A shortcut targets a real field. Keep its enabling controls in view, and
+    // let the user opt back into a broader search without retyping the label.
+    val choices = remember(matches, resources, configuration, kind, settingQuery) {
+        if (matches?.hasSeveral == true) (listOf(settingQuery) + primarySettingLabels(kind).map(resources::getString))
+            .filter(matches::includes).distinct().take(8)
+        else emptyList()
+    }
+    var focused by (tools?.focusedLabel ?: rememberSaveable(settingQuery, kind) { mutableStateOf<String?>(null) })
+    val search = remember(matches, focused) { matches?.focus(focused) }
+    val basicLabels = remember(resources, configuration) { listOf(
         R.string.layer_height, R.string.first_layer_height, R.string.nozzle_temperature,
         R.string.bed_temperature, R.string.first_layer_nozzle_temperature,
         R.string.first_layer_bed_temperature, R.string.print_speed,
@@ -4952,64 +5224,107 @@ internal fun SettingsSheet(
         R.string.support_type, R.string.support_style, R.string.support_threshold_angle,
         R.string.support_top_z_distance, R.string.support_bottom_z_distance,
         R.string.support_filament, R.string.support_interface_filament,
-        R.string.brim_type, R.string.brim_width,
-    ).map { stringResource(it) }.toSet()
+        R.string.brim_type, R.string.brim_width, R.string.enable_supports,
+        R.string.support_on_build_plate_only, R.string.sparse_infill_pattern,
+        R.string.spiral_vase, R.string.ironing, R.string.raft_layers, R.string.skirt_loops,
+        R.string.printer_firmware, R.string.build_volume, R.string.bed_adhesion,
+    ).mapTo(HashSet()) { resources.getString(it) } }
     val scrollState = rememberScrollState()
     val sheetHeight = with(LocalDensity.current) {
         LocalWindowInfo.current.containerSize.height.toDp()
     } * 0.92f
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    LaunchedEffect(scrollKey) { scrollState.scrollTo(0) }
+    LaunchedEffect(scrollKey, settingQuery, focused) { scrollState.scrollTo(0) }
     val sheetContent: @Composable () -> Unit = {
+        var noResults by remember { mutableStateOf(false) }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(sheetHeight)
                 .navigationBarsPadding()
+                .imePadding(),
         ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                ProfileEditorHeading(title, onDismiss)
+                ProfileSearchField(
+                    query = settingQuery,
+                    label = stringResource(R.string.search_settings),
+                    onChange = {
+                        focused = null
+                        onSettingQueryChanged(it)
+                    },
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                tabs()
+            }
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(scrollState)
                     .padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        title,
-                        modifier = Modifier.weight(1f).semantics { heading() },
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close))
+                if (search == null) {
+                    Text(stringResource(R.string.value_guide), style = MaterialTheme.typography.bodySmall,
+                        color = DuckyPalette.textMuted)
+                }
+                if (choices.isNotEmpty()) {
+                    val focus = LocalFocusManager.current
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        for (name in listOf<String?>(null) + choices) {
+                            androidx.compose.material3.FilterChip(
+                                selected = name == focused,
+                                onClick = { focus.clearFocus(); focused = name.takeUnless { it == focused } },
+                                label = { Text(name ?: stringResource(R.string.profile_show_matches)) },
+                                shape = androidx.compose.foundation.shape.CircleShape,
+                            )
+                        }
                     }
                 }
-                header()
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.expert_mode), modifier = Modifier.weight(1f))
-                    Switch(checked = expert, onCheckedChange = {
-                        expert = it
-                        preferences.edit().putBoolean("expert", it).apply()
-                    })
+                if (search == null) {
+                    header()
+                    SettingsSwitch(
+                        label = stringResource(R.string.expert_mode),
+                        checked = expert,
+                        onCheckedChange = {
+                            expert = it
+                            preferences.edit().putBoolean("expert", it).apply()
+                        },
+                    )
                 }
-                OutlinedTextField(
-                    value = settingQuery,
-                    onValueChange = onSettingQueryChanged,
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                    label = { Text(stringResource(R.string.search_settings)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
                 CompositionLocalProvider(
                     LocalSettingsQuery provides settingQuery.trim().lowercase(Locale.ROOT),
-                    LocalBasicSettings provides if (expert) null else basicLabels,
+                    LocalSettingSearch provides search,
+                    LocalBasicSettings provides if (expert || search != null) null else basicLabels,
                 ) {
-                    content()
+                    Column(
+                        modifier = Modifier.fillMaxWidth().onSizeChanged { noResults = it.height == 0 },
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        key(tools?.form?.resetGeneration, scrollKey) { content() }
+                    }
+                }
+                if (search != null && noResults) {
+                    Text(stringResource(R.string.profile_no_settings), color = DuckyPalette.textMuted)
+                    if (tools != null) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ProfileSettingsKind.entries.filterNot { it == tools.state.kind }.forEach { kind ->
+                                OutlinedButton(modifier = Modifier.weight(1f), onClick = { tools.switchEditor(kind) }) {
+                                    Text(stringResource(kind.titleId))
+                                }
+                            }
+                        }
+                    }
+                    TextButton(onClick = { onSettingQueryChanged("") }) {
+                        Text(stringResource(R.string.profile_clear_search))
+                    }
                 }
             }
-            if (dirty) {
+            if (dirty || tools?.form?.invalidLabel != null) {
                 ProfileDirtyActionBar(onRevert = onRevert, onApply = onApply)
             }
         }
@@ -5038,25 +5353,27 @@ private fun ProfileDirtyActionBar(
         shadowElevation = 8.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            OutlinedButton(
-                onClick = onRevert,
-                modifier = Modifier.weight(3f),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+        val tools = LocalProfileEditorTools.current
+        Column {
+            if (tools != null) ProfileDraftMessage(tools)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(stringResource(R.string.revert_changes), maxLines = 1)
-            }
-            Button(
-                onClick = onApply,
-                modifier = Modifier.weight(7f),
-            ) {
-                Text(stringResource(R.string.apply_to_project))
+                OutlinedButton(
+                    onClick = onRevert,
+                    modifier = Modifier.weight(3f),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                ) {
+                    Text(stringResource(R.string.revert_changes), maxLines = 1)
+                }
+                Button(
+                    onClick = onApply,
+                    enabled = tools?.allowCommit != false,
+                    modifier = Modifier.weight(7f),
+                ) {
+                    Text(stringResource(R.string.apply_to_project))
+                }
             }
         }
     }
@@ -5093,8 +5410,8 @@ internal fun <T> deduplicateProfileChoices(
         val existing = choices[key]
         choices[key] = when {
             existing == null -> entry
-            existing == selected -> existing
-            entry == selected -> entry
+            id(existing) == id(selected) -> existing
+            id(entry) == id(selected) -> entry
             else -> entry // Generated catalog entries follow the small fallback catalog.
         }
     }
@@ -5125,56 +5442,75 @@ internal fun <T> SearchableGroupedProfileChoices(
     val uniqueEntries = remember(entries, selected) {
         deduplicateProfileChoices(entries, selected, id, name, brand, builtIn)
     }
-    var query by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences("profile-editor-ui", 0) }
+    val favoriteKey = when (selected) {
+        is PrinterProfile -> "favorite-printers"
+        is FilamentProfile -> "favorite-filaments"
+        is QualityProfile -> "favorite-processes"
+        else -> "favorite-profiles"
+    }
+    val favoritesLabel = stringResource(R.string.profile_favorites)
+    var favorites by remember(preferences, favoriteKey) {
+        mutableStateOf(preferences.getStringSet(favoriteKey, emptySet())?.toSet().orEmpty())
+    }
+    var query by rememberSaveable { mutableStateOf("") }
     val selectedGroupKey = if (builtIn(selected)) {
         "brand:${brand(selected).orEmpty()}"
     } else {
         myProfilesKey
     }
     var expandedGroups by remember(recentIds, selectedGroupKey) {
-        mutableStateOf(setOf(recentProfilesKey, selectedGroupKey))
+        mutableStateOf(setOf(favoriteKey, recentProfilesKey, selectedGroupKey))
     }
     val normalizedQuery = query.trim().lowercase(Locale.ROOT)
-    val searchIndex = remember(uniqueEntries, searchTerms) {
-        ProfileSearchIndex(uniqueEntries, searchTerms)
+    val searchIndex by rememberCatalogSearch(uniqueEntries, searchTerms)
+    val matchingEntries = if (normalizedQuery.isEmpty()) uniqueEntries else remember(searchIndex, normalizedQuery) {
+        searchIndex?.matching(normalizedQuery).orEmpty()
     }
-    val matchingEntries = remember(searchIndex, normalizedQuery) {
-        searchIndex.matching(normalizedQuery)
-    }
-    val groupedProfiles = matchingEntries
-        .groupBy { entry ->
-            if (builtIn(entry)) "brand:${brand(entry).orEmpty()}" else myProfilesKey
-        }
-        .map { (key, groupEntries) ->
-            val title = if (key == myProfilesKey) {
-                myProfiles
-            } else {
-                brand(groupEntries.first()).orEmpty().ifBlank { otherProfiles }
+    val groupedProfiles = remember(matchingEntries, myProfiles, otherProfiles) {
+        matchingEntries
+            .groupBy { entry ->
+                if (builtIn(entry)) "brand:${brand(entry).orEmpty()}" else myProfilesKey
             }
-            ProfileChoiceGroup(key, title, groupEntries)
-        }
-        .sortedWith(compareBy({ it.key != myProfilesKey }, { it.title.lowercase(Locale.ROOT) }))
-    val recentEntries = recentIds.mapNotNull { recentId ->
-        matchingEntries.firstOrNull { id(it) == recentId }
+            .map { (key, groupEntries) ->
+                val title = if (key == myProfilesKey) {
+                    myProfiles
+                } else {
+                    brand(groupEntries.first()).orEmpty().ifBlank { otherProfiles }
+                }
+                ProfileChoiceGroup(key, title, groupEntries)
+            }
+            .sortedWith(compareBy({ it.key != myProfilesKey }, { it.title.lowercase(Locale.ROOT) }))
     }
-    val groups = buildList {
-        if (recentEntries.isNotEmpty()) {
-            add(ProfileChoiceGroup(recentProfilesKey, recentProfiles, recentEntries))
+    // Keep search hits unique. Favorites from other printers stay saved until compatible again.
+    val groups = remember(groupedProfiles, normalizedQuery, favorites, recentIds, recentProfiles, favoritesLabel) {
+        buildList {
+            if (normalizedQuery.isEmpty()) {
+                val favoriteEntries = matchingEntries.filter { id(it) in favorites }
+                if (favoriteEntries.isNotEmpty()) {
+                    add(ProfileChoiceGroup(favoriteKey, favoritesLabel, favoriteEntries))
+                }
+                val recentEntries = recentIds.filterNot { it in favorites }.mapNotNull { recentId ->
+                    matchingEntries.firstOrNull { id(it) == recentId }
+                }
+                if (recentEntries.isNotEmpty()) {
+                    add(ProfileChoiceGroup(recentProfilesKey, recentProfiles, recentEntries))
+                }
+            }
+            addAll(groupedProfiles)
         }
-        addAll(groupedProfiles)
     }
+    val listState = rememberLazyListState()
+    LaunchedEffect(normalizedQuery) { listState.scrollToItem(0) }
+    ProfileSearchField(query, stringResource(R.string.search_profiles), onChange = { query = it })
 
-    OutlinedTextField(
-        value = query,
-        onValueChange = { query = it },
-        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-        label = { Text(stringResource(R.string.search_profiles)) },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-    )
-
-    LazyColumn(modifier = modifier.fillMaxWidth()) {
-        if (groups.isEmpty()) {
+    LazyColumn(modifier = modifier.fillMaxWidth(), state = listState) {
+        if (normalizedQuery.isNotEmpty() && searchIndex == null) {
+            item(contentType = "loading") {
+                androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        } else if (groups.isEmpty()) {
             item(contentType = "empty") {
                 Text(
                     stringResource(R.string.no_profiles_found),
@@ -5224,7 +5560,10 @@ internal fun <T> SearchableGroupedProfileChoices(
                         key = { entry -> "profile:${group.key}:${id(entry)}" },
                         contentType = { "profile" },
                     ) { entry ->
-                        val selectedEntry = entry == selected
+                        val entryId = id(entry)
+                        val selectedEntry = entryId == id(selected)
+                        val favorite = entryId in favorites
+                        val nameLabel = label(entry)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -5250,7 +5589,25 @@ internal fun <T> SearchableGroupedProfileChoices(
                                         selectedColor = DuckyPalette.accent,
                                     ),
                                 )
-                                Text(label(entry), maxLines = 1)
+                                Text(
+                                    nameLabel,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(start = 8.dp),
+                                )
+                            }
+                            IconButton(onClick = {
+                                favorites = if (favorite) favorites - entryId else favorites + entryId
+                                preferences.edit().putStringSet(favoriteKey, favorites).apply()
+                            }) {
+                                Icon(
+                                    if (favorite) Icons.Default.Star else Icons.Outlined.StarBorder,
+                                    contentDescription = stringResource(
+                                        if (favorite) R.string.profile_remove_favorite else R.string.profile_add_favorite,
+                                        nameLabel,
+                                    ),
+                                    tint = if (favorite) DuckyPalette.accent else DuckyPalette.textMuted,
+                                )
                             }
                             if (group.key == myProfilesKey && onRename != null) {
                                 IconButton(onClick = { onRename(entry) }) {
@@ -5287,26 +5644,52 @@ internal fun <T> SearchableGroupedProfileChoices(
 }
 
 @Composable
-internal fun SaveProfileField(onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    if (LocalSettingsQuery.current.isNotBlank()) return
-    var name by rememberSaveable { mutableStateOf("") }
-    HorizontalDivider(color = DuckyPalette.hairline)
-    OutlinedTextField(
-        value = name,
-        onValueChange = { name = it },
-        label = { Text(stringResource(R.string.profile_name)) },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-    )
-    Button(
-        onClick = {
-            onSave(name.trim())
-        },
-        enabled = name.isNotBlank(),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(stringResource(R.string.save_as_new_profile))
+private fun profileNameProblem(name: String, currentName: String? = null): Int? {
+    val normalized = name.trim().lowercase(Locale.ROOT)
+    val used = LocalProfileEditorTools.current?.namesInUse.orEmpty()
+    return when {
+        name.trim().length > 512 || name.any(Char::isISOControl) -> R.string.profile_name_problem
+        normalized != currentName?.trim()?.lowercase(Locale.ROOT) && normalized in used -> R.string.profile_name_collision
+        else -> null
     }
+}
+
+@Composable
+internal fun SaveProfileField(onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    val problem = profileNameProblem(name)
+    val canSave = LocalProfileEditorTools.current?.allowCommit != false && name.isNotBlank() && problem == null
+    val focus = remember { FocusRequester() }
+    fun save() {
+        if (canSave) {
+            onSave(name.trim())
+            onDismiss()
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.save_as_new_profile)) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(stringResource(R.string.profile_name)) },
+                singleLine = true,
+                isError = problem != null,
+                supportingText = if (problem != null) { { Text(stringResource(problem)) } } else null,
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { save() }),
+            )
+            LaunchedEffect(Unit) { focus.requestFocus() }
+        },
+        confirmButton = {
+            TextButton(onClick = ::save, enabled = canSave) { Text(stringResource(R.string.profile_save_short)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
 }
 
 @Composable
@@ -5320,6 +5703,7 @@ internal fun UpdateProfileButton(
         onClick = {
             onUpdate()
         },
+        enabled = LocalProfileEditorTools.current?.allowCommit != false,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(stringResource(R.string.save_profile_changes))
@@ -5336,19 +5720,16 @@ internal fun QuantizedSettingSlider(
     increment: Float,
     onValueChange: (Float) -> Unit,
 ) {
-    val maximum = max(defaultMaximum, value).coerceAtLeast(minimum + increment)
-    val steps = (((maximum - minimum) / increment).roundToInt() - 1).coerceIn(0, 999)
+    val maximum = max(defaultMaximum, value).coerceAtLeast(minimum)
+    val steps = (((maximum - minimum) / increment).roundToInt() - 1).coerceAtLeast(0)
     SettingSlider(
         label = label,
         valueText = valueText,
         value = value,
         range = minimum..maximum,
         steps = steps,
-        onValueChange = { rawValue ->
-            onValueChange(
-                ((rawValue / increment).roundToInt() * increment).coerceIn(minimum, maximum),
-            )
-        },
+        increment = increment,
+        onValueChange = onValueChange,
     )
 }
 
@@ -5361,86 +5742,119 @@ internal fun SettingSlider(
     steps: Int,
     onValueChange: (Float) -> Unit,
     enabled: Boolean = true,
+    increment: Float? = null,
+    whole: Boolean = false,
+    entryRange: ClosedFloatingPointRange<Float> = range,
+    gate: SettingGate? = null,
 ) {
     if (!settingMatchesQuery(label)) return
+    if (range.isEmpty() || !range.start.isFinite() || !range.endInclusive.isFinite() || !value.isFinite()) {
+        Text("$label · " + stringResource(R.string.profile_bad_range), color = DuckyPalette.error)
+        return
+    }
     var editing by rememberSaveable(label) { mutableStateOf(false) }
     var showSlider by rememberSaveable(label) { mutableStateOf(false) }
-    val scale = if (valueText.contains('%') && range.endInclusive <= 1f) 100f else 1f
-    val displayLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-    val exactValueText = exactSettingDisplay(valueText, value, scale, displayLocale)
+    // A drag should edit the profile once, regardless of display refresh rate or duration.
+    var dragging by remember(label, value, range, enabled) { mutableStateOf<Float?>(null) }
+    val visible = dragging ?: value
+    val scale = if (valueText.any { it == '%' || it == '٪' } && range.endInclusive <= 1f) 100f else 1f
+    val displayLocale = LocalConfiguration.current.locales[0]
+    val exactValueText = remember(valueText, visible, scale, displayLocale) {
+        val text = exactSettingDisplay(valueText, visible, scale, displayLocale)
+        if (visible != value && text == valueText && text.none(Char::isDigit)) {
+            exactSettingInput(visible, scale)
+        } else text
+    }
+    val adjustable = range.start < range.endInclusive
+    val editable = enabled && entryRange.start < entryRange.endInclusive
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-            TextButton(enabled = enabled, onClick = { editing = true }) {
-                Text(exactValueText, color = if (enabled) DuckyPalette.accent else DuckyPalette.textMuted)
+            Text(
+                label,
+                modifier = Modifier.weight(1f).clickable(
+                    enabled = editable, onClickLabel = stringResource(R.string.value_type_named, label),
+                    role = Role.Button, onClick = { editing = true },
+                ).padding(end = 8.dp, top = 9.dp, bottom = 9.dp),
+                fontWeight = FontWeight.SemiBold,
+            )
+            EditableNumber(label, exactValueText, editable, Modifier.widthIn(min = 82.dp, max = 155.dp)) {
+                editing = true
             }
-            IconButton(enabled = enabled, onClick = { showSlider = !showSlider }) {
-                Icon(if (showSlider) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = label)
+            if (adjustable && enabled) {
+                val state = stringResource(if (showSlider) R.string.expanded_state else R.string.collapsed_state)
+                IconButton(
+                    modifier = Modifier.semantics { stateDescription = state },
+                    onClick = { showSlider = !showSlider },
+                ) {
+                    Icon(if (showSlider) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = stringResource(
+                            if (showSlider) R.string.value_slider_hide else R.string.value_slider_open, label,
+                        ))
+                }
             }
         }
-        if (showSlider) {
-        DuckySlider(
-            value = value.coerceIn(range.start, range.endInclusive),
-            onValueChange = onValueChange,
-            enabled = enabled,
-            modifier = Modifier.semantics {
-                contentDescription = label
-                stateDescription = exactValueText
-            },
-            valueRange = range,
-            steps = steps,
-        )
+        if (!editable) {
+            val layer = label == stringResource(R.string.layer_height) || label == stringResource(R.string.first_layer_height)
+            SettingGateHint(gate ?: when {
+                !enabled -> SettingGate(R.string.value_disabled)
+                layer -> SettingGate(R.string.value_single_limit, R.string.minimum_layer_height, ProfileSettingsKind.PRINTER)
+                else -> SettingGate(R.string.value_single_limit)
+            })
+        }
+        if (showSlider && adjustable && enabled) {
+            val delta = increment?.toDouble() ?:
+                (range.endInclusive.toDouble() - range.start) / (steps.coerceAtLeast(0) + 1.0)
+            fun clamp(raw: Double): Float =
+                (kotlin.math.round(raw * 1_000_000.0) / 1_000_000.0).toFloat().coerceIn(entryRange)
+            fun snap(raw: Float): Float {
+                if (raw <= range.start || raw >= range.endInclusive) return raw.coerceIn(range)
+                // E.g. a 1–50,000 mm/s² limit still snaps to multiples of 100.
+                val origin = if (increment != null) 0f else range.start
+                val ticks = kotlin.math.round((raw.toDouble() - origin) / delta)
+                return clamp(origin + ticks * delta)
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    enabled = enabled && visible > entryRange.start,
+                    onClick = { onValueChange(clamp(visible - delta)) },
+                ) {
+                    Icon(Icons.Default.Remove, stringResource(R.string.profile_decrement, label))
+                }
+                Box(Modifier.weight(1f)) {
+                    DuckySlider(
+                        value = visible.coerceIn(range),
+                        onValueChange = { dragging = snap(it) },
+                        onValueChangeFinished = {
+                            val result = dragging
+                            dragging = null
+                            if (result != null && result != value) onValueChange(result)
+                        },
+                        enabled = enabled,
+                        modifier = Modifier.semantics {
+                            contentDescription = label
+                            stateDescription = exactValueText
+                        },
+                        valueRange = range,
+                        // Large discrete sliders otherwise allocate and scan thousands of ticks per drag.
+                        steps = if (steps in 1..100) steps else 0,
+                    )
+                }
+                IconButton(
+                    enabled = enabled && visible < entryRange.endInclusive,
+                    onClick = { onValueChange(clamp(visible + delta)) },
+                ) {
+                    Icon(Icons.Default.Add, stringResource(R.string.profile_increment, label))
+                }
+            }
         }
     }
-    if (editing) {
-        val focusRequester = remember { FocusRequester() }
-        var input by rememberSaveable(label, stateSaver = TextFieldValue.Saver) {
-            val text = exactSettingInput(value, scale)
-            mutableStateOf(TextFieldValue(text, selection = TextRange(0, text.length)))
-        }
-        val parsed = parseExactSettingValue(input.text, scale, range)
-        val valid = parsed != null
-        fun confirmValue() {
-            parsed?.let {
-                onValueChange(it)
-                editing = false
-            }
-        }
-        AlertDialog(
-            onDismissRequest = { editing = false },
-            title = { Text(label) },
-            text = {
-                OutlinedTextField(
-                    modifier = Modifier.focusRequester(focusRequester),
-                    value = input,
-                    onValueChange = { input = it },
-                    singleLine = true,
-                    isError = !valid,
-                    supportingText = { Text("${exactSettingInput(range.start, scale)} – ${exactSettingInput(range.endInclusive, scale)}") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { confirmValue() }),
-                )
-                LaunchedEffect(Unit) { focusRequester.requestFocus() }
-            },
-            confirmButton = {
-                TextButton(enabled = valid, onClick = ::confirmValue) { Text(stringResource(R.string.apply_changes)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { editing = false }) { Text(stringResource(R.string.close)) }
-            },
+    if (editing && editable) {
+        NumberEditor(
+            label, value, entryRange, numericUnit(exactValueText), scale, whole,
+            extendedRange = range != entryRange,
+            onDismiss = { editing = false }, onApply = onValueChange,
         )
     }
-}
-
-internal fun parseExactSettingValue(
-    input: String,
-    scale: Float,
-    range: ClosedFloatingPointRange<Float>,
-): Float? {
-    if (!scale.isFinite() || scale <= 0f) return null
-    val value = input.trim().replace(',', '.').toFloatOrNull()?.div(scale) ?: return null
-    return value.takeIf { it.isFinite() && it in range }
 }
 
 @Composable

@@ -77,6 +77,8 @@ class GenerateSourceBundleTest(unittest.TestCase):
                     f"SLICER_ENGINE_COMMIT={self.git(engine, 'rev-parse', 'HEAD')}\n",
                     encoding="utf-8",
                 )
+            elif relative == "native/assistant/sources.env":
+                target.write_text("LLAMA_CPP_COMMIT=pinned\n", encoding="utf-8")
             else:
                 target.write_bytes(f"fixture:{relative}\n".encode())
         subprocess.check_call(

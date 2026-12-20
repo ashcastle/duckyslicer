@@ -84,7 +84,7 @@ def verify_build_integration(source: str) -> None:
         'tasks.register<Exec>("generateAndroidTranslations")',
         'repositoryRoot.resolve("tools/generate_android_translations.py")',
         'layout.buildDirectory.dir("generated/android-translations/res")',
-        'dependsOn(buildRustNative, generateAndroidTranslations, prepareOpenSourceNotices)',
+        'dependsOn(buildRustNative, buildAssistantNative, verifyAdvisorAssets, generateAndroidTranslations, prepareOpenSourceNotices)',
         'sourceSets.getByName("main").res.directories.add(',
         "localeFilters += listOf(",
         'disable += "MissingTranslation"',

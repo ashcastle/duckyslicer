@@ -104,7 +104,7 @@ internal fun PrinterSettingsSheet(
     onDismiss: () -> Unit,
 ) {
     var profilesOpen by rememberSaveable { mutableStateOf(false) }
-    var settingsQuery by rememberSaveable { mutableStateOf("") }
+    var settingsQuery by rememberProfileQuery()
     var selectedExtruder by rememberSaveable(options.printerProfile.id) { mutableStateOf(0) }
     LaunchedEffect(options.printerProfile.extruderCount) {
         selectedExtruder = selectedExtruder.coerceIn(0, options.printerProfile.extruderCount - 1)
@@ -127,6 +127,7 @@ internal fun PrinterSettingsSheet(
             CurrentProfileButton(
                 profile = profileLabel(options.printerProfile),
                 onClick = { profilesOpen = true },
+                onSave = { name -> onSave(name, options) },
             )
             UpdateProfileButton(
                 visible = !options.printerProfile.builtIn,
@@ -135,7 +136,7 @@ internal fun PrinterSettingsSheet(
             )
         },
     ) {
-        Text(
+        if (settingsQuery.isBlank()) Text(
             stringResource(
                 R.string.build_volume_summary,
                 options.bedSizeX.roundToInt(),
@@ -149,10 +150,10 @@ internal fun PrinterSettingsSheet(
             label = stringResource(R.string.bed_width),
             valueText = stringResource(R.string.millimeters_value, options.bedSizeX),
             value = options.bedSizeX,
-            range = 100f..500f,
-            steps = 399,
+            range = 50f..1_500f,
+            steps = 1_449,
             onValueChange = {
-                val width = it.roundToInt().toFloat()
+                val width = it
                 onOptionsChanged(
                     options.copy(
                         bedSizeX = width,
@@ -181,10 +182,10 @@ internal fun PrinterSettingsSheet(
             label = stringResource(R.string.bed_depth),
             valueText = stringResource(R.string.millimeters_value, options.bedSizeY),
             value = options.bedSizeY,
-            range = 100f..500f,
-            steps = 399,
+            range = 50f..1_500f,
+            steps = 1_449,
             onValueChange = {
-                val depth = it.roundToInt().toFloat()
+                val depth = it
                 onOptionsChanged(
                     options.copy(
                         bedSizeY = depth,
@@ -213,9 +214,9 @@ internal fun PrinterSettingsSheet(
             label = stringResource(R.string.build_height),
             valueText = stringResource(R.string.millimeters_value, options.maxPrintHeight),
             value = options.maxPrintHeight,
-            range = 100f..600f,
-            steps = 499,
-            onValueChange = { onOptionsChanged(options.copy(maxPrintHeight = it.roundToInt().toFloat())) },
+            range = 50f..1_500f,
+            steps = 1_449,
+            onValueChange = { onOptionsChanged(options.copy(maxPrintHeight = it)) },
         )
         BedExcludeAreaSetting(
             value = options.bedExcludeArea,
@@ -223,17 +224,43 @@ internal fun PrinterSettingsSheet(
             bedSizeY = options.bedSizeY,
             onValueChange = { onOptionsChanged(options.copy(bedExcludeArea = it)) },
         )
-        SettingChoices(
-            settingLabel = stringResource(R.string.nozzle_diameter),
-            entries = listOf(0.2f, 0.4f, 0.6f, 0.8f),
-            selected = options.nozzleDiameter,
-            optionLabel = { stringResource(R.string.millimeters_value_precise, it) },
-            onSelected = {
-                // Editing hardware must not replace the user's process settings with
-                // an unrelated printer's fallback profile.
-                onOptionsChanged(options.copy(nozzleDiameter = it))
-            },
+        SettingSlider(
+            label = stringResource(R.string.nozzle_diameter),
+            valueText = stringResource(R.string.millimeters_value_precise, options.nozzleDiameter),
+            value = options.nozzleDiameter,
+            range = 0.1f..2f,
+            steps = 189,
+            // Preserve the current process instead of loading a different printer's defaults.
+            onValueChange = { onOptionsChanged(options.copy(nozzleDiameter = it)) },
         )
+        if (settingMatchesQuery(stringResource(R.string.nozzle_diameter))) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf(0.2f, 0.4f, 0.6f, 0.8f).forEach { diameter ->
+                    val selected = abs(options.nozzleDiameter - diameter) < 0.0001f
+                    Surface(
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).selectable(
+                            selected = selected, role = Role.RadioButton,
+                            onClick = { onOptionsChanged(options.copy(nozzleDiameter = diameter)) },
+                        ),
+                        shape = MaterialTheme.shapes.large,
+                        color = if (selected) DuckyPalette.accent else DuckyPalette.raised,
+                        contentColor = if (selected) DuckyPalette.onAccent else DuckyPalette.text,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(stringResource(R.string.millimeters_value_precise, diameter),
+                                style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+            if (options.nozzleDiameter != options.printerProfile.nozzleDiameter) {
+                Text(
+                    stringResource(R.string.profile_nozzle_limits_hint),
+                    color = DuckyPalette.warning,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
         SettingChoices(
             settingLabel = stringResource(R.string.nozzle_material),
             entries = NozzleMaterial.entries,
@@ -272,6 +299,7 @@ internal fun PrinterSettingsSheet(
             value = options.printerProfile.nozzleHrc.toFloat(),
             range = 0f..500f,
             steps = 499,
+            whole = true,
             onValueChange = { value ->
                 onOptionsChanged(
                     options.copy(
@@ -582,7 +610,11 @@ internal fun PrinterSettingsSheet(
             checked = options.printerProfile.supportMultiBedTypes,
             onCheckedChange = {
                 val printer = options.printerProfile.copy(supportMultiBedTypes = it)
-                onOptionsChanged(options.selectPrinter(printer))
+                val available = printer.availableBuildPlateTypes()
+                val plate = options.buildPlate.type.takeIf { type -> type in available }
+                    ?: printer.defaultBuildPlate.takeIf { type -> type in available } ?: available.first()
+                val updated = options.copy(printerProfile = printer)
+                onOptionsChanged(if (plate == options.buildPlate.type) updated else updated.selectBuildPlate(plate))
             },
         )
         SettingsSwitch(
@@ -972,7 +1004,12 @@ internal fun PrinterSettingsSheet(
             },
         )
         SettingsGroupTitle(stringResource(R.string.extruder_offsets))
-        if (options.printerProfile.extruderCount > 1) {
+        if (options.printerProfile.extruderCount > 1 &&
+            (settingMatchesQuery(stringResource(R.string.extruder_offset_x)) ||
+                settingMatchesQuery(stringResource(R.string.extruder_offset_y)) ||
+                settingMatchesQuery(stringResource(R.string.tool_change_retraction_length)) ||
+                settingMatchesQuery(stringResource(R.string.tool_change_retract_restart_extra)))
+        ) {
             var extruderMenuOpen by remember { mutableStateOf(false) }
             Box {
                 TextButton(onClick = { extruderMenuOpen = true }) {
@@ -1113,7 +1150,7 @@ internal fun PrinterSettingsSheet(
             onValueChange = {
                 onOptionsChanged(
                     options.updatePrinterRetraction(
-                        options.printerProfile.copy(retractSpeed = it.roundToInt().toFloat()),
+                        options.printerProfile.copy(retractSpeed = it),
                     ),
                 )
             },
@@ -1127,7 +1164,7 @@ internal fun PrinterSettingsSheet(
             onValueChange = {
                 onOptionsChanged(
                     options.updatePrinterRetraction(
-                        options.printerProfile.copy(deretractSpeed = it.roundToInt().toFloat()),
+                        options.printerProfile.copy(deretractSpeed = it),
                     ),
                 )
             },
@@ -1191,7 +1228,7 @@ internal fun PrinterSettingsSheet(
             onValueChange = {
                 onOptionsChanged(
                     options.updatePrinterRetraction(
-                        options.printerProfile.copy(retractBeforeWipe = it.roundToInt().toFloat()),
+                        options.printerProfile.copy(retractBeforeWipe = it),
                     ),
                 )
             },
@@ -1306,7 +1343,7 @@ internal fun PrinterSettingsSheet(
             onValueChange = {
                 onOptionsChanged(
                     options.updatePrinterRetraction(
-                        options.printerProfile.copy(travelSlope = it.roundToInt().toFloat()),
+                        options.printerProfile.copy(travelSlope = it),
                     ),
                 )
             },
@@ -1412,7 +1449,7 @@ internal fun PrinterSettingsSheet(
                 (((max(200f, options.extruderClearanceRadius) - 0.5f) * 2f).roundToInt() - 1)
                     .coerceAtLeast(0),
             onValueChange = {
-                onOptionsChanged(options.copy(extruderClearanceRadius = (it * 2f).roundToInt() / 2f))
+                onOptionsChanged(options.copy(extruderClearanceRadius = it))
             },
         )
         SettingSlider(
@@ -1424,7 +1461,7 @@ internal fun PrinterSettingsSheet(
                 (((max(500f, options.extruderClearanceHeightToRod) - 0.5f) * 2f).roundToInt() - 1)
                     .coerceAtLeast(0),
             onValueChange = {
-                onOptionsChanged(options.copy(extruderClearanceHeightToRod = (it * 2f).roundToInt() / 2f))
+                onOptionsChanged(options.copy(extruderClearanceHeightToRod = it))
             },
         )
         SettingSlider(
@@ -1436,7 +1473,7 @@ internal fun PrinterSettingsSheet(
                 (((max(500f, options.extruderClearanceHeightToLid) - 0.5f) * 2f).roundToInt() - 1)
                     .coerceAtLeast(0),
             onValueChange = {
-                onOptionsChanged(options.copy(extruderClearanceHeightToLid = (it * 2f).roundToInt() / 2f))
+                onOptionsChanged(options.copy(extruderClearanceHeightToLid = it))
             },
         )
         SettingsGroupTitle(stringResource(R.string.motion_limits))
@@ -1653,7 +1690,7 @@ internal fun PrinterSettingsSheet(
                 },
             )
             QuantizedSettingSlider(
-                label = stringResource(R.string.minimum_extruding_rate),
+                label = stringResource(R.string.profile_silent_extrusion),
                 valueText = stringResource(R.string.print_speed_value, options.silentMinimumExtrudingRate),
                 value = options.silentMinimumExtrudingRate,
                 minimum = 0f,
@@ -1668,7 +1705,7 @@ internal fun PrinterSettingsSheet(
                 },
             )
             QuantizedSettingSlider(
-                label = stringResource(R.string.minimum_travel_rate),
+                label = stringResource(R.string.profile_silent_travel),
                 valueText = stringResource(R.string.print_speed_value, options.silentMinimumTravelRate),
                 value = options.silentMinimumTravelRate,
                 minimum = 0f,
@@ -1759,7 +1796,6 @@ internal fun PrinterSettingsSheet(
                 },
             )
         }
-        SaveProfileField(onSave = { name -> onSave(name, options) }, onDismiss = onDismiss)
     }
     if (profilesOpen) {
         ProfileChooserSheet(
@@ -1772,7 +1808,11 @@ internal fun PrinterSettingsSheet(
             brand = { it.brand },
             builtIn = { it.builtIn },
             searchTerms = {
-                listOf(it.name, it.brand.orEmpty(), it.nozzleDiameter.toString(), "nozzle")
+                listOf(
+                    it.name, it.brand.orEmpty(), it.nozzleDiameter.toString(), "nozzle 노즐",
+                    it.gcodeFlavor, it.printerStructure,
+                    "${it.bedSizeX.roundToInt()}×${it.bedSizeY.roundToInt()}×${it.maxPrintHeight.roundToInt()}",
+                )
             },
             onSelected = {
                 onProfileSelected(it)

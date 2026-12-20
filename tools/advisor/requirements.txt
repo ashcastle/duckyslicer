@@ -1,0 +1,12 @@
+# Local Apple Silicon trainer, Python 3.12. gguf-py comes from pinned llama.cpp.
+mlx==0.33.0
+mlx-metal==0.33.0
+mlx-lm==0.32.2
+numpy==2.5.5
+polib==1.2.0
+scipy==1.18.1
+tokenizers==0.23.3
+transformers==5.27.1
+safetensors==0.8.0
+huggingface-hub==2.8.0
+sentencepiece==0.2.3

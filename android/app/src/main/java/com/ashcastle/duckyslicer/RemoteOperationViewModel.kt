@@ -1,6 +1,7 @@
 package com.ashcastle.duckyslicer
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.File
@@ -51,6 +52,8 @@ internal data class RemoteOperationState(
     val busy: Boolean = false,
     val activeProfileId: String? = null,
     val activeNetworkOperation: RemoteNetworkOperationKind? = null,
+    val activeCommand: PrinterCommand? = null,
+    val monitorRevision: Long = 0,
     val artifactRevision: Long = 0,
     val activeArtifactRevision: Long? = null,
     val cancellationRequested: Boolean = false,
@@ -64,6 +67,7 @@ internal data class RemoteOperationState(
     val uploadProgress: Int? = null,
     val messageProfileId: String? = null,
     val message: RemoteOperationMessage? = null,
+    val problem: PrinterProblem? = null,
 ) {
     fun statusFor(profileId: String?): RemoteDeviceStatus? = status
         ?.takeIf { remoteResultBelongsToSelection(it.profileId, profileId) }
@@ -93,6 +97,10 @@ internal data class RemoteOperationState(
             remoteResultBelongsToSelection(messageProfileId.orEmpty(), profileId)
     }
 
+    fun problemFor(profileId: String?): Int? = problem?.text?.takeIf {
+        messageFor(profileId) != null
+    }
+
     fun selectedProfile(): RemoteDeviceProfile? = profiles.firstOrNull {
         it.id == selectedProfileId
     }
@@ -102,7 +110,10 @@ internal sealed interface RemoteOperationOutcome {
     data class Refreshed(val status: RemoteDeviceStatus) : RemoteOperationOutcome
     data class SetupRead(val setup: RemoteAutoSetup) : RemoteOperationOutcome
     data class Uploaded(val upload: RemoteUpload) : RemoteOperationOutcome
-    data class RequestCanceled(val kind: RemoteNetworkOperationKind) : RemoteOperationOutcome
+    data class RequestCanceled(
+        val kind: RemoteNetworkOperationKind,
+        val problem: PrinterProblem? = null,
+    ) : RemoteOperationOutcome
     data class Commanded(
         val state: String,
         val message: RemoteOperationMessage,
@@ -121,18 +132,23 @@ internal sealed interface RemoteOperationOutcome {
     data class Failed(
         val message: RemoteOperationMessage,
         val clearStatus: Boolean,
+        val problem: PrinterProblem? = null,
     ) : RemoteOperationOutcome
 }
 
 internal sealed interface RemoteBackgroundRefreshOutcome {
     data class Refreshed(val status: RemoteDeviceStatus) : RemoteBackgroundRefreshOutcome
-    data class Failed(val message: RemoteOperationMessage) : RemoteBackgroundRefreshOutcome
+    data class Failed(
+        val message: RemoteOperationMessage,
+        val problem: PrinterProblem? = null,
+    ) : RemoteBackgroundRefreshOutcome
 }
 
 internal fun RemoteOperationState.beginRemoteOperation(
     nextOperationId: Long,
     profileId: String,
     networkOperation: RemoteNetworkOperationKind? = null,
+    command: PrinterCommand? = null,
 ): RemoteOperationState {
     require(!busy) { "remote_operation_busy" }
     return copy(
@@ -140,14 +156,17 @@ internal fun RemoteOperationState.beginRemoteOperation(
         busy = true,
         activeProfileId = profileId,
         activeNetworkOperation = networkOperation,
+        activeCommand = command,
         autoSetup = null,
         activeArtifactRevision = artifactRevision.takeIf {
-            networkOperation == RemoteNetworkOperationKind.UPLOAD
+            networkOperation == RemoteNetworkOperationKind.UPLOAD || command == PrinterCommand.START
         },
         cancellationRequested = false,
         uploadProgress = 0.takeIf { networkOperation == RemoteNetworkOperationKind.UPLOAD },
+        upload = upload.takeUnless { networkOperation == RemoteNetworkOperationKind.UPLOAD },
         messageProfileId = null,
         message = null,
+        problem = null,
     )
 }
 
@@ -158,6 +177,7 @@ internal fun RemoteOperationState.withRemoteUploadProgress(
 ): RemoteOperationState {
     if (
         !busy || operationId != expectedOperationId || activeProfileId != profileId ||
+        activeNetworkOperation != RemoteNetworkOperationKind.UPLOAD ||
         activeArtifactRevision == null || activeArtifactRevision != artifactRevision ||
         cancellationRequested
     ) {
@@ -203,7 +223,11 @@ internal fun RemoteOperationState.finishRemoteOperation(
         busy = false,
         activeProfileId = null,
         activeNetworkOperation = null,
+        activeCommand = null,
         activeArtifactRevision = null,
+        monitorRevision = if (operationKind == RemoteNetworkOperationKind.COMMAND ||
+            operationKind == RemoteNetworkOperationKind.UPLOAD || effectiveOutcome is RemoteOperationOutcome.ProfileSaved
+        ) monitorRevision + 1 else monitorRevision,
         cancellationRequested = false,
         uploadProgress = null,
         messageProfileId = profileId.takeUnless {
@@ -211,6 +235,7 @@ internal fun RemoteOperationState.finishRemoteOperation(
                 !explicitCancellation
         },
         message = null,
+        problem = null,
     )
     if (uploadBecameStale) return settled
     return when (effectiveOutcome) {
@@ -226,13 +251,17 @@ internal fun RemoteOperationState.finishRemoteOperation(
             status = RemoteStatusSnapshot(profileId, effectiveOutcome.status),
             message = RemoteOperationMessage.CONNECTED,
         )
-        is RemoteOperationOutcome.Uploaded -> settled.copy(
-            upload = effectiveOutcome.upload,
-            message = RemoteOperationMessage.UPLOADED,
-        )
+        is RemoteOperationOutcome.Uploaded -> if (effectiveOutcome.upload.profileId == profileId) {
+            settled.copy(upload = effectiveOutcome.upload, message = RemoteOperationMessage.UPLOADED)
+        } else settled.copy(message = RemoteOperationMessage.COMMAND_FAILED, problem = PrinterProblem.BAD_RECEIPT)
         is RemoteOperationOutcome.RequestCanceled -> settled.copy(
+            status = status.takeUnless { effectiveOutcome.problem == PrinterProblem.COMMAND_UNCERTAIN },
+            upload = upload.takeUnless { effectiveOutcome.problem?.invalidatesUpload == true },
+            problem = effectiveOutcome.problem,
             message = if (!explicitCancellation) {
                 null
+            } else if (effectiveOutcome.problem != null) {
+                RemoteOperationMessage.COMMAND_FAILED
             } else if (effectiveOutcome.kind == RemoteNetworkOperationKind.UPLOAD) {
                 RemoteOperationMessage.UPLOAD_CANCELED
             } else {
@@ -241,14 +270,19 @@ internal fun RemoteOperationState.finishRemoteOperation(
         )
         is RemoteOperationOutcome.Commanded -> {
             val previous = status?.takeIf { it.profileId == profileId }?.status
+            val started = effectiveOutcome.message == RemoteOperationMessage.STARTED
+            // A server accepting a command is not yet a live status sample.
+            val next = if (started) {
+                RemoteDeviceStatus(effectiveOutcome.state, fileName = upload?.remotePath, awaitingRefresh = true)
+            } else {
+                (previous ?: RemoteDeviceStatus(effectiveOutcome.state)).copy(
+                    state = effectiveOutcome.state,
+                    awaitingRefresh = true,
+                )
+            }
             settled.copy(
-                status = RemoteStatusSnapshot(
-                    profileId,
-                    (previous ?: RemoteDeviceStatus(effectiveOutcome.state)).copy(
-                        state = effectiveOutcome.state,
-                        fileName = previous?.fileName ?: upload?.displayName,
-                    ),
-                ),
+                status = RemoteStatusSnapshot(profileId, next),
+                upload = upload.takeUnless { started },
                 message = effectiveOutcome.message,
             )
         }
@@ -287,6 +321,8 @@ internal fun RemoteOperationState.finishRemoteOperation(
                 effectiveOutcome.clearStatus && it.profileId == profileId
             },
             message = effectiveOutcome.message,
+            problem = effectiveOutcome.problem,
+            upload = upload.takeUnless { effectiveOutcome.problem?.invalidatesUpload == true },
         )
     }
 }
@@ -297,7 +333,8 @@ internal fun RemoteOperationState.invalidateRemoteUpload(): RemoteOperationState
     return copy(
         artifactRevision = artifactRevision + 1,
         cancellationRequested = cancellationRequested ||
-            (busy && activeNetworkOperation == RemoteNetworkOperationKind.UPLOAD),
+            (busy && (activeNetworkOperation == RemoteNetworkOperationKind.UPLOAD ||
+                activeCommand == PrinterCommand.START)),
         upload = null,
         uploadProgress = null,
         messageProfileId = messageProfileId.takeUnless { uploadMessage },
@@ -312,22 +349,31 @@ internal fun RemoteOperationState.withBackgroundRefreshOutcome(
     if (busy || selectedProfileId != profileId) return this
     return when (outcome) {
         is RemoteBackgroundRefreshOutcome.Refreshed -> {
-            val clearConnectionError = messageProfileId == profileId &&
-                message in setOf(
-                    RemoteOperationMessage.ACCESS_DENIED,
-                    RemoteOperationMessage.CONNECTION_FAILED,
+            val dismissMessage = messageProfileId == profileId && (
+                statusFor(profileId)?.awaitingRefresh == true ||
+                    message == RemoteOperationMessage.ACCESS_DENIED ||
+                    message == RemoteOperationMessage.CONNECTION_FAILED
                 )
             copy(
                 status = RemoteStatusSnapshot(profileId, outcome.status),
-                messageProfileId = messageProfileId.takeUnless { clearConnectionError },
-                message = message.takeUnless { clearConnectionError },
+                messageProfileId = messageProfileId.takeUnless { dismissMessage },
+                message = message.takeUnless { dismissMessage },
+                problem = problem.takeUnless { dismissMessage },
             )
         }
-        is RemoteBackgroundRefreshOutcome.Failed -> copy(
-            status = status?.takeUnless { it.profileId == profileId },
-            messageProfileId = profileId,
-            message = outcome.message,
-        )
+        is RemoteBackgroundRefreshOutcome.Failed -> {
+            // A failed background poll must not immediately replace an urgent warning
+            // with a generic network error after a possibly successful command or upload.
+            val keepWarning = messageProfileId == profileId &&
+                (problem == PrinterProblem.COMMAND_UNCERTAIN || problem == PrinterProblem.UPLOAD_UNCERTAIN ||
+                    problem == PrinterProblem.UNEXPECTED_PRINT)
+            copy(
+                status = status?.takeUnless { it.profileId == profileId },
+                messageProfileId = profileId,
+                message = outcome.message,
+                problem = if (keepWarning) problem else outcome.problem,
+            )
+        }
     }
 }
 
@@ -344,7 +390,7 @@ private data class ActiveBackgroundRemoteRefresh(
 )
 
 internal fun RemoteOperationState.changeRemoteSelection(profileId: String): RemoteOperationState {
-    if (busy || profiles.none { it.id == profileId }) return this
+    if (busy || selectedProfileId == profileId || profiles.none { it.id == profileId }) return this
     return copy(
         selectedProfileId = profileId,
         autoSetup = null,
@@ -353,11 +399,14 @@ internal fun RemoteOperationState.changeRemoteSelection(profileId: String): Remo
         uploadProgress = null,
         messageProfileId = null,
         message = null,
+        problem = null,
     )
 }
 
 internal class RemoteOperationViewModel(application: Application) : AndroidViewModel(application) {
     private val remoteDeviceStore = RemoteDeviceStore(application)
+    // The address and key stay in their existing stores. Remember only the chosen profile ID.
+    private val selection = application.getSharedPreferences("printer_selection", Context.MODE_PRIVATE)
     private val supportEvents = SupportEventJournal(application)
     private val mutableState = MutableStateFlow(
         RemoteOperationState().beginRemoteOperation(
@@ -414,6 +463,7 @@ internal class RemoteOperationViewModel(application: Application) : AndroidViewM
                 autoSetup = null,
                 messageProfileId = setup.profileId,
                 message = RemoteOperationMessage.SETUP_APPLIED.takeIf { applied },
+                problem = null,
             )
         }
     }
@@ -464,6 +514,7 @@ internal class RemoteOperationViewModel(application: Application) : AndroidViewM
                     } else {
                         RemoteOperationMessage.CONNECTION_FAILED
                     },
+                    problem = printerFailure(failure, commandSent = false),
                 )
             }
             finishBackgroundRefresh(active, outcome)
@@ -498,19 +549,24 @@ internal class RemoteOperationViewModel(application: Application) : AndroidViewM
                 displayName,
                 onProgress,
                 cancellation,
+                stageForPrint = true,
             ),
         )
     }
 
+    @Synchronized
     fun start(
         profile: RemoteDeviceProfile,
         upload: RemoteUpload,
         timeoutSeconds: Int,
     ): Boolean {
-        if (upload.profileId != profile.id) return false
+        val current = mutableState.value
+        if (profile != current.selectedProfile() || upload !== current.uploadFor(profile.id)) return false
         return command(
             profile,
             timeoutSeconds,
+            PrinterCommand.START,
+            current.statusFor(profile.id),
             resultingState = "printing",
             message = RemoteOperationMessage.STARTED,
         ) { client, credential, cancellation ->
@@ -518,23 +574,41 @@ internal class RemoteOperationViewModel(application: Application) : AndroidViewM
         }
     }
 
-    fun pause(profile: RemoteDeviceProfile, timeoutSeconds: Int): Boolean = command(
+    fun pause(
+        profile: RemoteDeviceProfile,
+        timeoutSeconds: Int,
+        displayed: RemoteDeviceStatus? = mutableState.value.statusFor(profile.id),
+    ): Boolean = command(
         profile,
         timeoutSeconds,
+        PrinterCommand.PAUSE,
+        displayed,
         resultingState = "paused",
         message = RemoteOperationMessage.PAUSED,
     ) { client, credential, cancellation -> client.pause(profile, credential, cancellation) }
 
-    fun resume(profile: RemoteDeviceProfile, timeoutSeconds: Int): Boolean = command(
+    fun resume(
+        profile: RemoteDeviceProfile,
+        timeoutSeconds: Int,
+        displayed: RemoteDeviceStatus? = mutableState.value.statusFor(profile.id),
+    ): Boolean = command(
         profile,
         timeoutSeconds,
+        PrinterCommand.RESUME,
+        displayed,
         resultingState = "printing",
         message = RemoteOperationMessage.RESUMED,
     ) { client, credential, cancellation -> client.resume(profile, credential, cancellation) }
 
-    fun cancel(profile: RemoteDeviceProfile, timeoutSeconds: Int): Boolean = command(
+    fun cancel(
+        profile: RemoteDeviceProfile,
+        timeoutSeconds: Int,
+        displayed: RemoteDeviceStatus? = mutableState.value.statusFor(profile.id),
+    ): Boolean = command(
         profile,
         timeoutSeconds,
+        PrinterCommand.CANCEL,
+        displayed,
         resultingState = "canceled",
         message = RemoteOperationMessage.CANCELED,
     ) { client, credential, cancellation -> client.cancel(profile, credential, cancellation) }
@@ -565,7 +639,7 @@ internal class RemoteOperationViewModel(application: Application) : AndroidViewM
         activeRemoteRequest.get()
             ?.takeIf {
                 it.operationId == current.operationId &&
-                    it.kind == RemoteNetworkOperationKind.UPLOAD
+                    (it.kind == RemoteNetworkOperationKind.UPLOAD || current.activeCommand == PrinterCommand.START)
             }
             ?.cancellation
             ?.cancel()
@@ -573,35 +647,58 @@ internal class RemoteOperationViewModel(application: Application) : AndroidViewM
 
     @Synchronized
     fun selectionChanged(profileId: String) {
+        val current = mutableState.value
+        val next = current.changeRemoteSelection(profileId)
+        if (next === current) return
         stopBackgroundRefresh()
-        mutableState.update { it.changeRemoteSelection(profileId) }
+        mutableState.value = next
+        rememberSelection(next.selectedProfileId)
     }
 
+    private fun rememberSelection(profileId: String?) {
+        selection.edit().putString(SELECTED_PRINTER, profileId).apply()
+    }
+
+    @Synchronized
     private fun command(
         profile: RemoteDeviceProfile,
         timeoutSeconds: Int,
+        command: PrinterCommand,
+        displayed: RemoteDeviceStatus?,
         resultingState: String,
         message: RemoteOperationMessage,
         operation: (RemoteDeviceClient, String, RemoteRequestCancellation) -> Unit,
-    ): Boolean = launchOperation(
-        profile = profile,
-        timeoutSeconds = timeoutSeconds,
-        kind = RemoteNetworkOperationKind.COMMAND,
-    ) { client, credential, _, cancellation ->
-        operation(client, credential, cancellation)
-        RemoteOperationOutcome.Commanded(resultingState, message)
+    ): Boolean {
+        val upload = mutableState.value.uploadFor(profile.id)
+        return launchOperation(
+            profile = profile,
+            timeoutSeconds = timeoutSeconds,
+            kind = RemoteNetworkOperationKind.COMMAND,
+            command = command,
+        ) { client, credential, _, cancellation ->
+            if (command == PrinterCommand.START) {
+                val staged = upload ?: throw PrinterRequestFailure(PrinterProblem.FILE_CHANGED)
+                client.verifyStagedFile(profile, credential, staged, cancellation)
+            }
+            client.verifyCurrentJob(profile, credential, command, displayed, cancellation)
+            cancellation.throwIfRequested()
+            operation(client, credential, cancellation)
+            RemoteOperationOutcome.Commanded(resultingState, message)
+        }
     }
 
     private fun loadProfiles(operationId: Long) {
         viewModelScope.launch {
-            val (loaded, unavailable) = try {
+            val (loaded, unavailable, lastSelected) = try {
                 withContext(Dispatchers.IO) {
-                    remoteDeviceStore.load() to remoteDeviceStore.storageUnavailable
+                    val profiles = remoteDeviceStore.load()
+                    val last = runCatching { selection.getString(SELECTED_PRINTER, null) }.getOrNull()
+                    Triple(profiles, remoteDeviceStore.storageUnavailable, last)
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
-                emptyList<RemoteDeviceProfile>() to true
+                Triple(emptyList<RemoteDeviceProfile>(), true, null)
             }
             if (unavailable) supportEvents.record(SupportEvent.REMOTE_STORAGE_UNAVAILABLE)
             mutableState.update { current ->
@@ -617,7 +714,7 @@ internal class RemoteOperationViewModel(application: Application) : AndroidViewM
                         profiles = loaded,
                         profilesLoaded = true,
                         storageUnavailable = unavailable,
-                        selectedProfileId = current.selectedProfileId
+                        selectedProfileId = (current.selectedProfileId ?: lastSelected)
                             ?.takeIf { selected -> loaded.any { it.id == selected } }
                             ?: loaded.firstOrNull()?.id,
                         messageProfileId = null,
@@ -660,6 +757,9 @@ internal class RemoteOperationViewModel(application: Application) : AndroidViewM
                     }
                 }
             }
+            if (outcome is RemoteOperationOutcome.ProfileSaved || outcome is RemoteOperationOutcome.ProfileDeleted) {
+                rememberSelection(mutableState.value.selectedProfileId)
+            }
         }
         return true
     }
@@ -670,6 +770,7 @@ internal class RemoteOperationViewModel(application: Application) : AndroidViewM
         timeoutSeconds: Int,
         kind: RemoteNetworkOperationKind,
         clearStatusOnFailure: Boolean = false,
+        command: PrinterCommand? = null,
         operation: (
             RemoteDeviceClient,
             String,
@@ -677,7 +778,8 @@ internal class RemoteOperationViewModel(application: Application) : AndroidViewM
             RemoteRequestCancellation,
         ) -> RemoteOperationOutcome,
     ): Boolean {
-        if (mutableState.value.busy) return false
+        val current = mutableState.value
+        if (current.busy || current.selectedProfile()?.let { it != profile } == true) return false
         stopBackgroundRefresh()
         val operationId = ++nextOperationId
         val activeRequest = ActiveRemoteRequest(
@@ -693,6 +795,7 @@ internal class RemoteOperationViewModel(application: Application) : AndroidViewM
             operationId,
             profile.id,
             kind,
+            command,
         )
         viewModelScope.launch {
             val outcome = try {
@@ -710,7 +813,14 @@ internal class RemoteOperationViewModel(application: Application) : AndroidViewM
                     }
                 }
             } catch (cancellation: RemoteRequestCancelledException) {
-                RemoteOperationOutcome.RequestCanceled(kind)
+                RemoteOperationOutcome.RequestCanceled(
+                    kind,
+                    when {
+                        activeRequest.cancellation.commandSent -> PrinterProblem.COMMAND_UNCERTAIN
+                        activeRequest.cancellation.uploadSent -> PrinterProblem.UPLOAD_UNCERTAIN
+                        else -> null
+                    },
+                )
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (failure: Exception) {
@@ -728,13 +838,13 @@ internal class RemoteOperationViewModel(application: Application) : AndroidViewM
                 RemoteOperationOutcome.Failed(
                     message = when {
                         unauthorized -> RemoteOperationMessage.ACCESS_DENIED
-                        kind == RemoteNetworkOperationKind.COMMAND &&
-                            failure is RemoteDeviceException -> {
-                            RemoteOperationMessage.COMMAND_FAILED
-                        }
+                        kind != RemoteNetworkOperationKind.REFRESH -> RemoteOperationMessage.COMMAND_FAILED
                         else -> RemoteOperationMessage.CONNECTION_FAILED
                     },
-                    clearStatus = clearStatusOnFailure,
+                    clearStatus = clearStatusOnFailure || kind == RemoteNetworkOperationKind.COMMAND,
+                    problem = if (activeRequest.cancellation.uploadSent && failure !is RemoteDeviceException &&
+                        failure !is PrinterRequestFailure
+                    ) PrinterProblem.UPLOAD_UNCERTAIN else printerFailure(failure, activeRequest.cancellation.commandSent),
                 )
             }
             finishOperation(operationId, profile.id, outcome, activeRequest)
@@ -750,10 +860,14 @@ internal class RemoteOperationViewModel(application: Application) : AndroidViewM
         activeRequest: ActiveRemoteRequest,
     ) {
         activeRemoteRequest.compareAndSet(activeRequest, null)
-        mutableState.value = mutableState.value.finishRemoteOperation(
+        val current = mutableState.value
+        val result = if (current.cancellationRequested && activeRequest.cancellation.commandSent) {
+            RemoteOperationOutcome.RequestCanceled(activeRequest.kind, PrinterProblem.COMMAND_UNCERTAIN)
+        } else outcome
+        mutableState.value = current.finishRemoteOperation(
             operationId,
             profileId,
-            outcome,
+            result,
         )
     }
 
@@ -776,6 +890,7 @@ internal class RemoteOperationViewModel(application: Application) : AndroidViewM
     }
 
     private companion object {
+        const val SELECTED_PRINTER = "selected_printer_id"
         const val PROFILE_STORAGE_OPERATION = "profile-storage"
         const val NEW_PROFILE_OPERATION = "new-profile"
     }

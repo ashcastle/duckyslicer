@@ -1,0 +1,26 @@
+<resources>
+    <string name="top_limit">Planar paths kept. The model or G-code exceeds the on-device correction limit.</string>
+    <string name="top_flat">Planar paths kept. No gently sloping upper surface was found.</string>
+    <string name="top_clearance">Planar paths kept. No top stroke has enough clearance and height for a correction.</string>
+    <string name="top_unsupported">Planar paths kept. A movement or coordinate mode could not be verified.</string>
+    <string name="top_minimum">Planar paths kept. The printer’s minimum layer height leaves no room for a correction.</string>
+    <string name="top_no_skin">Planar paths kept. No eligible top strokes above layer 1. Check top shell settings.</string>
+    <string name="top_write">Planar paths kept. Could not save the correction. Check free storage.</string>
+    <string name="trace_full_width">Use the entire model width</string>
+    <string name="trace_fit_section">Fit to this layer</string>
+    <string name="trace_name">Top correction</string>
+    <string name="trace_card">%1$d strokes · up to %2$d µm</string>
+    <string name="trace_title">Corrected toolpaths</string>
+    <string name="trace_summary">%1$d layers · %2$d strokes</string>
+    <string name="trace_current">Layer %1$d</string>
+    <string name="trace_strokes">%1$d strokes · %2$s mm</string>
+    <string name="trace_detail">Greatest drop on this layer</string>
+    <string name="trace_measure">Down %1$s µm</string>
+    <string name="trace_length">Path length %1$s mm</string>
+    <string name="trace_caption">Vertical scale enlarged. The nozzle returns to the original Z at both ends of each corrected stroke.</string>
+    <string name="trace_show_layer">Inspect layer %1$d</string>
+    <string name="trace_overview">Whole print</string>
+    <string name="trace_in_progress">Reading the saved G-code…</string>
+    <string name="trace_unavailable">The detailed profile is unavailable. You can still inspect the layer.</string>
+    <string name="trace_warning">Check nozzle clearance before printing.</string>
+</resources>

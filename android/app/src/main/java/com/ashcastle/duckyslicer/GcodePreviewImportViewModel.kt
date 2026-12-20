@@ -36,6 +36,7 @@ internal data class ImportedGcodePreview(
     val summary: PreviewSummary,
     val filamentColors: List<Int>,
     val preview: GcodeLayerPreview?,
+    val metadata: GcodePreviewMetadata? = null,
 )
 
 internal data class GcodePreviewImportState(
@@ -117,6 +118,7 @@ internal class GcodePreviewImportViewModel(
                         displayName = displayName,
                         summary = metadata.summary,
                         filamentColors = metadata.filamentColors,
+                        metadata = metadata,
                         preview = preview,
                     )
                 }
@@ -238,6 +240,7 @@ internal class GcodePreviewImportViewModel(
             displayName = displayName,
             summary = metadata.summary,
             filamentColors = metadata.filamentColors,
+            metadata = metadata,
             preview = null,
         )
         if (!loadPreview) {

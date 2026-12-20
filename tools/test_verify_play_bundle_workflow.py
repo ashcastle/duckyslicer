@@ -193,6 +193,7 @@ jobs:
           if [ "$actual_sha256" != "$normalized_sha" ]; then exit 1; fi
           echo Local Play input must remain unsigned
           test BundleConfig.pb base/manifest/AndroidManifest.xml
+          test base/lib/arm64-v8a/libduck_assist.so
           test base/lib/arm64-v8a/libduckyslicer.so
           test base/lib/arm64-v8a/libprusaslicer-jni.so
           diff -u expected-native-entries.txt actual-native-entries.txt

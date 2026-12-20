@@ -230,7 +230,10 @@ def valid_sources() -> dict[str, str]:
         ),
         "PlateSliceBatchViewModel.kt": (
             "SavedStateHandle val plateIds: List<String> val completedCount: Int "
-            "val currentPlateId: String? fun start(plateIds: List<String>) fun claimNext() "
+            "val currentPlateId: String? fun start(plateIds: List<String>, completed: Set<String> = emptySet()) "
+            "val (available, pending) = plateIds.partition { it in completed } "
+            "if (pending.isEmpty()) return false plateIds = available + pending, completedCount = available.size "
+            "fun claimNext() "
             "fun complete(plateId: String) fun requestCancellation() "
             "PlateSliceBatchTerminalStatus.COMPLETED"
         ),
@@ -246,11 +249,13 @@ def valid_sources() -> dict[str, str]:
             "profileTransferDirection: ProfileTransferDirection? "
             "profileTransferCancellationRequested: Boolean "
             "onImportProfiles: () -> Unit onExportProfiles: () -> Unit "
-            "onShareProfiles: () -> Unit R.string.share_profiles onShareProfiles() "
+            "onShareProfiles: () -> Unit R.string.share_profiles onShareProfiles = onShareProfiles "
+            "CommandGroup.EXPORT, profileEnabled, onShareProfiles "
             "onCancelProfileTransfer: () -> Unit R.string.cancel_profile_import "
             "R.string.cancel_profile_export R.string.slice_all_plates "
             "R.string.slicing_all_plates_progress "
-            "projectPlates.count { it.objects.isNotEmpty() } >= 2 "
+            "val printableCount = projectPlates.count { it.objects.isNotEmpty() } if (printableCount >= 2) "
+            "pendingCount < printableCount -> stringResource(R.string.prep_resume_count, pendingCount) "
             "bundledCatalogUnavailable: Boolean = profileCatalog.usesBundledFallback()"
             " bundledCatalogUnavailable = bundledCatalogUnavailable"
         ),

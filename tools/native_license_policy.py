@@ -70,6 +70,7 @@ GIT_COMPONENTS = (
 )
 
 ARCHIVE_COMPONENTS = (
+    (NativePolicy("LLAMA_CPP", "llama.cpp", "MIT", ("native/assistant/LLAMA-LICENSE.txt",)), "1.2.0"),
     (NativePolicy("BOOST_ARCHIVE", "Boost", "BSL-1.0", ("build/native-slicer/dependency-sources/boost-android/boost_1_84_0/LICENSE_1_0.txt",)), "1.84.0"),
     (
         NativePolicy(
@@ -121,10 +122,13 @@ VENDORED_COMPONENTS = (
 
 def parse_versions(root: Path) -> dict[str, str]:
     values: dict[str, str] = {}
-    for line in (root / "native/slicer-runtime/versions.env").read_text(encoding="utf-8").splitlines():
-        if "=" in line and not line.lstrip().startswith("#"):
-            key, value = line.split("=", 1)
-            values[key] = value
+    for filename in ("native/slicer-runtime/versions.env", "native/assistant/sources.env"):
+        for line in (root / filename).read_text(encoding="utf-8").splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                key, value = line.split("=", 1)
+                if key in values:
+                    raise NativeLicenseError(f"duplicate native revision key: {key}")
+                values[key] = value
     return values
 
 

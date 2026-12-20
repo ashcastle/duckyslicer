@@ -38,8 +38,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -53,8 +51,11 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Close
@@ -63,6 +64,8 @@ import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.Folder
@@ -144,6 +147,7 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -176,6 +180,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -447,14 +452,14 @@ internal data class ModelMeasurement(
     val deltaZmm: Float,
 )
 
-private data class ToolpathStyle(
+internal data class ToolpathStyle(
     val code: Int,
     val label: Int,
     val color: Color,
     val widthDp: Float,
 )
 
-private val ToolpathStyles = listOf(
+internal val ToolpathStyles = listOf(
     ToolpathStyle(0, R.string.toolpath_outer_wall, Color(0xFFFFCF40), 0.80f),
     ToolpathStyle(1, R.string.toolpath_inner_wall, Color(0xFF44D7FF), 0.72f),
     ToolpathStyle(2, R.string.toolpath_infill, Color(0xFF668BFF), 0.58f),
@@ -463,7 +468,7 @@ private val ToolpathStyles = listOf(
     ToolpathStyle(5, R.string.toolpath_support, Color(0xFF5EE6A8), 0.60f),
     ToolpathStyle(6, R.string.toolpath_bridge, Color(0xFFFF6B6B), 0.78f),
     ToolpathStyle(7, R.string.toolpath_adhesion, Color(0xFFFF9F43), 0.70f),
-    ToolpathStyle(8, R.string.toolpath_other, Color(0xFFE7E7E2), 0.55f),
+    ToolpathStyle(8, R.string.toolpath_other, Color(0xFF466590), 0.78f),
     ToolpathStyle(9, R.string.toolpath_bottom_surface, Color(0xFF00D7BD), 0.68f),
 )
 
@@ -649,6 +654,7 @@ internal fun WorkspaceScreen(
     remoteSetup: RemoteSetupBinding? = null,
     bundledCatalogUnavailable: Boolean = profileCatalog.usesBundledFallback(),
     previewFailed: Boolean = false,
+    plateActions: PlateActions? = null,
 ) = BoxWithConstraints {
     val gcodePreviewImportModel = LocalGcodePreviewImportModel.current
     var gcodePreviewMessage by remember { mutableStateOf<String?>(null) }
@@ -684,8 +690,30 @@ internal fun WorkspaceScreen(
     val layerFilamentColors = sliceOptions.resolvedFilamentColors()
     val layerFilamentChangesAvailable = availableFilaments.size > 1 &&
         projectObjects.supportLayerFilamentChanges()
-    val modelDimensions = (selectedObject ?: projectObjects.firstOrNull())?.geometry()?.let {
-        listOf(it.maxX - it.minX, it.maxY - it.minY, it.maxZ - it.minZ)
+    val dimensionObject = selectedObject ?: projectObjects.singleOrNull()
+    val shapeTransform = dimensionObject?.transform?.copy(offsetXmm = 0f, offsetYmm = 0f, offsetZmm = 0f)
+    val modelDimensions = remember(dimensionObject?.volumes, shapeTransform) {
+        dimensionObject?.printExtents()
+    }
+    val activePlate = projectPlates.first { it.id == selectedPlateId }
+    val plateReview = rememberPlateReview(activePlate, sliceOptions)
+    var openPrinterEditor by remember(selectedTab) { mutableStateOf(false) }
+    val profileShortcut = remember(draftScope, selectedPlateId) { ProfileShortcut() }
+    var showAdvisor by rememberSaveable(draftScope, selectedPlateId) { mutableStateOf(false) }
+    var showSetup by rememberSaveable(draftScope, selectedPlateId) { mutableStateOf(false) }
+    var showChecksFirst by rememberSaveable(draftScope, selectedPlateId) { mutableStateOf(false) }
+    var checkModel by rememberSaveable(draftScope, selectedPlateId, selectedObjectId) { mutableStateOf(false) }
+    var showTimeline by rememberSaveable(draftScope, selectedPlateId) { mutableStateOf(false) }
+    var copyTarget by rememberSaveable(draftScope, selectedPlateId) { mutableStateOf<String?>(null) }
+    var pendingAssistTool by remember { mutableStateOf<Pair<PrintFix, String>?>(null) }
+
+    fun openSetup(checks: Boolean) {
+        showChecksFirst = checks
+        showSetup = true
+    }
+
+    fun duplicateModel(id: String) {
+        if (plateActions == null) onDuplicate(id) else copyTarget = id
     }
     val modelTransform = selectedObject?.transform ?: ModelTransform()
     val editingBusy = workspaceEditingBusy(
@@ -700,15 +728,24 @@ internal fun WorkspaceScreen(
     var dockPanelExpanded by rememberSaveable { mutableStateOf(true) }
     var dockPanelWidthDp by rememberSaveable { mutableFloatStateOf(360f) }
     val panelAlignment = if (dockedLayout) Alignment.TopStart else Alignment.BottomCenter
-    var showModelTools by remember { mutableStateOf(false) }
+    var showModelTools by rememberSaveable(draftScope, selectedPlateId) { mutableStateOf(false) }
+    var placementMode by rememberSaveable { mutableStateOf(PlacementMode.POSITION) }
     var transformGizmoMode by remember(selectedObjectId) {
         mutableStateOf(TransformGizmoMode.MOVE)
+    }
+    fun showPlacement(mode: PlacementMode) {
+        placementMode = mode
+        if (mode == PlacementMode.SIZE) transformGizmoMode = TransformGizmoMode.SCALE
+        if (mode == PlacementMode.POSITION) transformGizmoMode = TransformGizmoMode.MOVE
+        showModelTools = true
+        dockPanelExpanded = true
     }
     var showFilamentPicker by remember { mutableStateOf(false) }
     var showCutTool by remember { mutableStateOf(false) }
     var showSimplifyTool by remember { mutableStateOf(false) }
     var showSplitPartsTool by remember { mutableStateOf(false) }
     var showVariableLayerHeightTool by remember { mutableStateOf(false) }
+    var showBedFaces by rememberSaveable(draftScope, selectedPlateId, selectedObjectId) { mutableStateOf(false) }
     var showObjectProcessSettings by remember { mutableStateOf(false) }
     var showHeightRangeModifiers by rememberSaveable { mutableStateOf(false) }
     val heightRangeDrafts = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
@@ -737,18 +774,97 @@ internal fun WorkspaceScreen(
     var selectedBrimPointIndex by remember { mutableStateOf<Int?>(null) }
     var brimAddMode by remember { mutableStateOf(true) }
     var brimEditMessage by remember { mutableStateOf<String?>(null) }
-    var visibleToolpathRoles by remember { mutableStateOf(ToolpathStyles.indices.toSet()) }
+    val previewFile = importedGcodeState.document?.output ?: previewOutcome?.output
+    val filterKey = previewFile?.absolutePath
+    var visibleToolpathRoles by rememberSaveable(filterKey, stateSaver = previewRoleSaver) { mutableStateOf(allPreviewRoles) }
+    var visibleTool by rememberSaveable(filterKey) { mutableStateOf<Int?>(null) }
+    var fitSection by rememberSaveable(filterKey) { mutableStateOf(false) }
+    val inspectingSection = selectedTab == WorkspaceTab.PREVIEW &&
+        displayedPreview != null && displayedPreview.startLayer == displayedPreview.endLayer
+    val filteredPreview = rememberToolPreview(
+        displayedPreview.takeIf { selectedTab == WorkspaceTab.PREVIEW }, visibleTool, fitSection && inspectingSection,
+    )
+    val filtering = selectedTab == WorkspaceTab.PREVIEW && displayedPreview != null && filteredPreview == null
+    var showEstimate by rememberSaveable(filterKey) { mutableStateOf(false) }
+    var inspectActivity by rememberSaveable(filterKey, selectedTab) { mutableStateOf<Int?>(null) }
+    val estimateInputs = remember(filterKey) { EstimateInputs() }
+    val estimates = plateActions?.results ?: PlateSliceResults()
+    val previousEstimate = rememberPreviousEstimate(draftScope, selectedPlateId, projectPlates.map { it.id }, estimates)
+    if (showEstimate && previewFile != null && selectedTab == WorkspaceTab.PREVIEW &&
+        (importedGcodeState.document != null || canUseProjectOutput)
+    ) {
+        PrintReportSheet(
+            file = previewFile,
+            outcome = previewOutcome.takeIf { importedGcodeState.document == null },
+            imported = importedGcodeState.document,
+            preview = displayedPreview,
+            plateId = selectedPlateId,
+            plates = projectPlates,
+            results = estimates,
+            previous = previousEstimate,
+            options = sliceOptions,
+            colors = displayedFilamentColors,
+            inputs = estimateInputs,
+            onSelect = { id -> showEstimate = false; onPlateSelected(id) },
+            onInspect = { index -> showEstimate = false; inspectActivity = index ?: -1 },
+            onDismiss = { showEstimate = false },
+        )
+    }
     var previewColorModeName by rememberSaveable { mutableStateOf(PreviewColorMode.FEATURE.name) }
     val previewColorMode = PreviewColorMode.entries.firstOrNull {
         it.name == previewColorModeName
     } ?: PreviewColorMode.FEATURE
-    var previewControlsExpanded by rememberSaveable { mutableStateOf(false) }
+    var previewControlsExpanded by rememberSaveable(filterKey) { mutableStateOf(false) }
+    var maximizePreview by rememberSaveable(filterKey, selectedTab) { mutableStateOf(false) }
+    var presentedFrame by remember(filterKey) { mutableStateOf<java.lang.ref.WeakReference<GcodeLayerPreview>?>(null) }
+    val immersive = maximizePreview && selectedTab == WorkspaceTab.PREVIEW && displayedPreview != null &&
+        (externalPreview || (!previewStale && !previewFailed))
     var cameraRequestSequence by rememberSaveable { mutableLongStateOf(0L) }
-    var cameraRequest by remember { mutableStateOf<WorkspaceCameraRequest?>(null) }
+    var modelCameraRequest by remember { mutableStateOf<WorkspaceCameraRequest?>(null) }
+    var previewCameraRequest by remember(filterKey) { mutableStateOf<WorkspaceCameraRequest?>(null) }
+    val cameraScopes = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     var plateRemovalRequested by remember { mutableStateOf(false) }
     val statusHostState = remember { SnackbarHostState() }
     val plateActionsEnabled = !importing && !editingBusy && !projectImporting &&
         !projectExporting && !slicing && !previewLoading && !exportingGcode && !remoteBusy
+    val printableCount = projectPlates.count { it.objects.isNotEmpty() }
+    val pendingCount = projectPlates.count { it.objects.isNotEmpty() && estimates.resultFor(it.id) == null }
+    var pendingSlice by remember(projectPlates, selectedPlateId, plateActions?.plateOptions, selectedTab) {
+        mutableStateOf<Boolean?>(null)
+    }
+    var pendingCheckId by remember(draftScope) { mutableStateOf<String?>(null) }
+    LaunchedEffect(selectedPlateId, selectedTab, pendingCheckId) {
+        if (pendingCheckId == selectedPlateId && selectedTab == WorkspaceTab.SLICE) {
+            pendingCheckId = null
+            openSetup(true)
+        }
+    }
+    LaunchedEffect(pendingSlice, plateActionsEnabled, profileBusy) {
+        val all = pendingSlice ?: return@LaunchedEffect
+        if (!plateActionsEnabled || profileBusy) {
+            pendingSlice = null
+            return@LaunchedEffect
+        }
+        val blocked = if (plateActions == null) null else withContext(Dispatchers.Default) {
+            projectPlates.firstOrNull { candidate ->
+                candidate.objects.isNotEmpty() && (all || candidate.id == selectedPlateId) && (
+                    if (candidate.id == selectedPlateId && plateReview != null) plateReview.blockers
+                    else reviewPlate(candidate, plateActions.plateOptions[candidate.id] ?: sliceOptions) {
+                        ensureActive()
+                    }.blockers
+                ) > 0
+            }
+        }
+        pendingSlice = null
+        if (selectedTab != WorkspaceTab.SLICE) onTabSelected(WorkspaceTab.SLICE)
+        if (blocked != null) {
+            if (blocked.id != selectedPlateId) onPlateSelected(blocked.id)
+            pendingCheckId = blocked.id
+        } else {
+            gcodePreviewImportModel.clearDocument()
+            onSlice(all)
+        }
+    }
     val canDuplicateSelectedPlate = projectPlates.size < MAX_PROJECT_PLATES &&
         projectPlates.sumOf { it.objects.size } + projectObjects.size <=
         ProjectStore.MAX_PROJECT_OBJECTS &&
@@ -782,7 +898,56 @@ internal fun WorkspaceScreen(
 
     fun requestCameraPreset(preset: WorkspaceCameraPreset) {
         cameraRequestSequence += 1L
-        cameraRequest = WorkspaceCameraRequest(cameraRequestSequence, preset)
+        val next = WorkspaceCameraRequest(cameraRequestSequence, preset)
+        if (selectedTab == WorkspaceTab.PREVIEW) previewCameraRequest = next else modelCameraRequest = next
+    }
+
+    fun selectPreviewRange(start: Int, end: Int) {
+        if (start != end) fitSection = false
+        if (displayedPreview != null && (start == end) != inspectingSection) {
+            requestCameraPreset(if (start == end) WorkspaceCameraPreset.TOP else WorkspaceCameraPreset.ISOMETRIC)
+        }
+        if (importedGcodeState.document != null) gcodePreviewImportModel.loadRange(start, end)
+        else onLayerRangeSelected(start, end)
+    }
+
+    if (inspectActivity != null && selectedTab == WorkspaceTab.PREVIEW && displayedPreview != null &&
+        !previewLoading && (externalPreview || (!previewStale && !previewFailed))
+    ) {
+        PreviewLayerJump(
+            displayedPreview,
+            initial = inspectActivity?.takeIf { it in 0 until displayedPreview.layerCount } ?: if (displayedPreview.isWholePrint) {
+                displayedPreview.navigation?.activity?.gaps?.firstOrNull() ?: (displayedPreview.layerCount - 1) / 2
+            } else displayedPreview.endLayer,
+            through = false, visibleRoles = visibleToolpathRoles, visibleTool = visibleTool,
+            onDismiss = { inspectActivity = null },
+            onSelect = { start, end ->
+                inspectActivity = null
+                selectPreviewRange(start, end)
+            },
+        )
+    }
+
+    if (showBedFaces && selectedObject != null && selectedTab == WorkspaceTab.SLICE && plateActionsEnabled) {
+        BedFaceSheet(
+            selectedObject, projectObjects, sliceOptions,
+            onAuto = {
+                showBedFaces = false
+                showModelTools = false
+                onAutoLay()
+            },
+            onApply = { pose ->
+                showBedFaces = false
+                onModelTransformChanged(pose)
+            },
+            onDismiss = { showBedFaces = false },
+        )
+    }
+
+    fun filterPaths(roles: Set<Int>, tool: Int?, mode: PreviewColorMode) {
+        visibleToolpathRoles = roles
+        visibleTool = tool
+        previewColorModeName = mode.name
     }
 
     LaunchedEffect(draftScope, selectedPlateId, selectedObjectId, selectedTab) {
@@ -795,7 +960,10 @@ internal fun WorkspaceScreen(
             showHeightRangeModifiers = false
             heightRangeOwner = currentHeightOwner
         }
-        if (selectedObjectId == null || selectedTab != WorkspaceTab.SLICE) layingOnFace = false
+        if (selectedObjectId == null || selectedTab != WorkspaceTab.SLICE) {
+            layingOnFace = false
+            showModelTools = false
+        }
         if (selectedObjectId == null || selectedTab != WorkspaceTab.SLICE) {
             measuring = false
             measurementPoints = emptyList()
@@ -814,7 +982,26 @@ internal fun WorkspaceScreen(
         }
     }
     LaunchedEffect(selectedTab) {
-        if (selectedTab != WorkspaceTab.SLICE) showPrimitivePicker = false
+        if (selectedTab != WorkspaceTab.SLICE) {
+            showPrimitivePicker = false
+            showAdvisor = false
+            showSetup = false
+            showTimeline = false
+        }
+    }
+    LaunchedEffect(pendingAssistTool, selectedObjectId, selectedTab) {
+        val (tool, target) = pendingAssistTool ?: return@LaunchedEffect
+        if (target != selectedObjectId || selectedTab != WorkspaceTab.SLICE) return@LaunchedEffect
+        pendingAssistTool = null
+        when (tool) {
+            PrintFix.OBJECT -> showObjectProcessSettings = true
+            PrintFix.VARIABLE -> showVariableLayerHeightTool = true
+            PrintFix.HEIGHT_RANGE -> {
+                heightRangeOwner = "$draftScope/$selectedPlateId/$selectedObjectId"
+                showHeightRangeModifiers = true
+            }
+            else -> showPlacement(PlacementMode.POSITION)
+        }
     }
     LaunchedEffect(availableFilaments.size) {
         if (availableFilaments.size < 2) {
@@ -824,6 +1011,180 @@ internal fun WorkspaceScreen(
             multiColorPaintSlot = availableFilaments.indices.lastOrNull()
         }
     }
+    // Isolate the callbacks for each pane. Capturing the entire workspace in
+    // BoxWithConstraints can exceed ART's method argument register budget.
+    val devicePane: @Composable (Modifier) -> Unit = { panel ->
+        DeviceSheet(
+            addRequested = openPrinterEditor,
+            onAddedEditorOpened = { openPrinterEditor = false },
+            profiles = remoteDevices,
+            selectedProfileId = selectedRemoteDeviceId,
+            status = remoteStatus,
+            upload = remoteUpload.takeIf { canUseProjectOutput },
+            gcodeAvailable = canUseProjectOutput,
+            busy = remoteBusy,
+            uploadProgress = remoteUploadProgress,
+            requestActive = remoteRequestActive,
+            uploadActive = remoteUploadActive,
+            requestCancellationRequested = remoteRequestCancellationRequested,
+            message = remoteMessage,
+            isError = remoteMessageIsError,
+            confirmBeforePrint = appSettings.confirmBeforeRemotePrint,
+            onSelect = onRemoteDeviceSelected,
+            onSave = onRemoteDeviceSaved,
+            onDelete = onRemoteDeviceDeleted,
+            onRefresh = onRemoteRefresh,
+            remoteSetup = remoteSetup,
+            onUpload = onRemoteUpload,
+            onCancelRequest = onRemoteCancelRequest,
+            onStart = onRemoteStart,
+            onPause = onRemotePause,
+            onResume = onRemoteResume,
+            onCancel = onRemoteCancel,
+            modifier = panel,
+        )
+    }
+    val projectPane: @Composable (Modifier) -> Unit = { panel ->
+        ProjectSheet(
+            objects = projectObjects,
+            plates = projectPlates,
+            selectedPlateId = selectedPlateId,
+            replacementConfirmationRequired = requiresProjectReplacementConfirmation(
+                plates = projectPlates,
+                linkedDocumentDirty = linkedProjectDirty,
+            ),
+            selectedObjectId = selectedObjectId,
+            outcome = sliceOutcome,
+            busy = importing || editingBusy,
+            importing = projectImporting,
+            exporting = projectExporting,
+            cancellationRequested = projectTransferCancellationRequested,
+            linkedProjectName = linkedProjectName,
+            linkedProjectDirty = linkedProjectDirty,
+            recentProjectDocuments = recentProjectDocuments,
+            onObjectSelected = onObjectSelected,
+            canDuplicateObject = projectPlates.sumOf { it.objects.size } <
+                ProjectStore.MAX_PROJECT_OBJECTS,
+            onDuplicateObject = ::duplicateModel,
+            onRenameObject = onRenameObject,
+            onCopyObjectToPlate = onCopyObjectToPlate,
+            onMoveObjectToPlate = onMoveObjectToPlate,
+            onRemoveObject = onRemoveModel,
+            onNewProject = onNewProject,
+            onOpenProject = onOpenProject,
+            onOpenRecentProject = onOpenRecentProject,
+            onForgetRecentProject = onForgetRecentProject,
+            onSaveProject = onSaveProject,
+            onShareProject = onShareProject,
+            onCancelProjectImport = onCancelProjectImport,
+            onCancelProjectExport = onCancelProjectExport,
+            modifier = panel,
+        )
+    }
+    val settingsPane: @Composable (Modifier) -> Unit = { panel ->
+        AppSettingsSheet(
+            settings = appSettings,
+            saveFailed = appSettingsSaveFailed,
+            supportReportExportState = supportReportExportState,
+            onSettingsChanged = onAppSettingsChanged,
+            onSupportReportExport = onSupportReportExport,
+            onCancelSupportReportExport = onCancelSupportReportExport,
+            modifier = panel,
+        )
+    }
+    val renderBed: @Composable (Boolean, Boolean, Modifier) -> Unit = { focusSelected, emptyPlate, bedModifier ->
+        val inPreview = selectedTab == WorkspaceTab.PREVIEW
+        // Keep an inspection's top view separate from model placement and its gestures.
+        cameraScopes.SaveableStateProvider(if (inPreview) "preview" else "placement") {
+            key(if (inPreview) filterKey else null) {
+                BedScene(
+                    projectObjects = if (selectedTab == WorkspaceTab.PREVIEW) emptyList() else projectObjects,
+                    selectedObjectId = selectedObjectId,
+                    // Keep the GL surface and its camera alive while preparing a filter.
+                    preview = filteredPreview ?: displayedPreview.takeIf { filtering },
+                    onPresented = { presentedFrame = java.lang.ref.WeakReference(it) },
+                    filamentColors = displayedFilamentColors,
+                    bedSizeX = sliceOptions.bedSizeX,
+                    bedSizeY = sliceOptions.bedSizeY,
+                    maxPrintHeight = sliceOptions.maxPrintHeight,
+                    bedOriginX = sliceOptions.bedOriginX,
+                    bedOriginY = sliceOptions.bedOriginY,
+                    bedPolygon = sliceOptions.bedPolygon,
+                    bedExcludeArea = sliceOptions.bedExcludeArea,
+                    toolpathOpacity = appSettings.toolpathOpacity,
+                    toolpathDepthContrast = appSettings.toolpathDepthContrast,
+                    visibleToolpathRoles = visibleToolpathRoles,
+                    previewColorMode = previewColorMode,
+                    previewDetail = appSettings.previewDetail,
+                    previewRenderingMode = appSettings.previewRenderingMode,
+                    cameraRequest = if (selectedTab == WorkspaceTab.PREVIEW) previewCameraRequest else modelCameraRequest,
+                    focusExtents = modelDimensions.takeIf { focusSelected },
+                    objectManipulationEnabled = selectedTab == WorkspaceTab.SLICE &&
+                        !importing && !editingBusy && !slicing && !previewLoading &&
+                        !layingOnFace && !measuring && !supportPainting && !seamPainting &&
+                        !multiColorPainting && !brimEditing,
+                    transformGizmoMode = transformGizmoMode,
+                    layOnFaceObjectId = selectedObjectId.takeIf { layingOnFace },
+                    measureObjectId = selectedObjectId.takeIf { measuring },
+                    measurementPoints = measurementPoints,
+                    supportPaintObjectId = selectedObjectId.takeIf { supportPainting },
+                    supportPaintState = supportPaintTool.state,
+                    seamPaintObjectId = selectedObjectId.takeIf { seamPainting },
+                    seamPaintState = seamPaintTool.state,
+                    multiColorPaintObjectId = selectedObjectId.takeIf { multiColorPainting },
+                    multiColorPaintSlot = multiColorPaintSlot,
+                    facetBrushRadiusDp = facetBrushRadiusDp,
+                    multiColorWholeFacet = multiColorWholeFacet,
+                    multiColorConnectedFill = multiColorConnectedFill,
+                    multiColorFillAngle = multiColorFillAngle,
+                    brimEditObjectId = selectedObjectId.takeIf { brimEditing },
+                    brimPoints = brimDraft,
+                    selectedBrimPointIndex = selectedBrimPointIndex,
+                    brimAddMode = brimAddMode,
+                    onObjectSelected = onObjectSelected,
+                    onModelTransformPreview = onModelTransformPreview,
+                    onModelTransformCommitted = onModelTransformCommitted,
+                    onLayOnFace = { objectId, triangle ->
+                        if (onLayOnFace(objectId, triangle)) layingOnFace = false
+                    },
+                    onMeasurePoint = { point ->
+                        measurementPoints = nextMeasurementPoints(measurementPoints, point)
+                    },
+                    onSupportPaintPreview = onSupportPaintPreview,
+                    onSupportPaintCommitted = onSupportPaintCommitted,
+                    onSeamPaintPreview = onSeamPaintPreview,
+                    onSeamPaintCommitted = onSeamPaintCommitted,
+                    onBrimPointSelected = { selectedBrimPointIndex = it },
+                    onBrimPointAdded = { point ->
+                        if (brimDraft.points.size < BrimPoints.MAX_POINTS) {
+                            brimDraft = BrimPoints(brimDraft.points + point)
+                            selectedBrimPointIndex = brimDraft.points.lastIndex
+                            brimAddMode = false
+                            brimEditMessage = null
+                        }
+                    },
+                    onBrimPointMoved = { index, point ->
+                        if (index in brimDraft.points.indices) {
+                            brimDraft = BrimPoints(
+                                brimDraft.points.toMutableList().apply { this[index] = point },
+                            )
+                            brimEditMessage = null
+                        }
+                    },
+                    onBrimPointInvalid = {
+                        brimEditMessage = stringResourceBrimPlacementHint
+                    },
+                    onMultiColorPaintPreview = onMultiColorPaintPreview,
+                    onConnectedColorFill = onConnectedColorFill,
+                    onMultiColorPaintCommitted = onMultiColorPaintCommitted,
+                    emptyPlate = emptyPlate,
+                    onImport = onChoose,
+                    modifier = bedModifier,
+                )
+            }
+        }
+    }
+
     Scaffold(
         modifier = Modifier.workspaceLight(),
         containerColor = Color.Transparent,
@@ -835,11 +1196,11 @@ internal fun WorkspaceScreen(
             )
         },
         bottomBar = {
-            if (!tabletLayout) WorkspaceNavigation(selectedTab = selectedTab, onSelected = onTabSelected)
+            if (!tabletLayout && !immersive) WorkspaceNavigation(selectedTab = selectedTab, onSelected = onTabSelected)
         },
     ) { padding ->
         Row(Modifier.fillMaxSize().padding(padding)) {
-            if (tabletLayout) WorkspaceNavigation(selectedTab, onTabSelected, vertical = true)
+            if (tabletLayout && !immersive) WorkspaceNavigation(selectedTab, onTabSelected, vertical = true)
             BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxSize().clipToBounds()) {
                 // Measure below Scaffold insets and navigation. This keeps the menu and
                 // export actions reachable when large text makes a bottom sheet fill its height.
@@ -848,7 +1209,7 @@ internal fun WorkspaceScreen(
                 val maximumDockWidth = (maxWidth.value - 320f).coerceIn(280f, 560f)
                 val expandedDockWidth = dockPanelWidthDp.coerceIn(280f, maximumDockWidth).dp
                 val panelDensity = LocalDensity.current.density
-                val dockWidth = if (dockedLayout && dockPanelExpanded) expandedDockWidth else 0.dp
+                val dockWidth = if (dockedLayout && dockPanelExpanded && !immersive) expandedDockWidth else 0.dp
                 val viewportWidth = maxWidth - dockWidth
                 val settingsPanelModifier = if (dockedLayout) {
                     Modifier.align(panelAlignment).width(expandedDockWidth)
@@ -860,9 +1221,16 @@ internal fun WorkspaceScreen(
                 } else if (selectedTab == WorkspaceTab.SETTINGS) {
                     Modifier.align(panelAlignment).padding(top = 66.dp).fillMaxHeight()
                 } else Modifier.align(panelAlignment).heightIn(max = panelMaxHeight)
+                val editingTransform = showModelTools && selectedObject != null &&
+                    selectedTab == WorkspaceTab.SLICE && !editingBusy && !importing && !slicing &&
+                    !layingOnFace && !measuring && !brimEditing && !supportPainting && !seamPainting && !multiColorPainting
+                val detailEditing = (editingTransform && (placementMode == PlacementMode.SIZE || placementMode == PlacementMode.ROTATION)) ||
+                    measuring || layingOnFace || supportPainting || seamPainting || multiColorPainting || brimEditing
+                var focusOverride by remember(selectedObjectId, selectedTab, detailEditing) { mutableStateOf<Boolean?>(null) }
+                val focusSelected = selectedTab == WorkspaceTab.SLICE && selectedObject != null && (focusOverride ?: detailEditing)
                 val emptyPlate = selectedTab == WorkspaceTab.SLICE && projectObjects.isEmpty()
                 val compactProfiles = !dockedLayout || (!emptyPlate && availableHeight < 380.dp)
-                var panelHeight by remember { mutableFloatStateOf(0f) }
+                var panelHeight by remember(selectedTab) { mutableFloatStateOf(0f) }
                 val scene = if (!dockedLayout && Build.VERSION.SDK_INT >= 31 &&
                     selectedTab != WorkspaceTab.PREVIEW
                 ) {
@@ -876,94 +1244,32 @@ internal fun WorkspaceScreen(
                         Modifier.fillMaxSize().sceneSource(scene)
                             .then(if (showBed) Modifier else Modifier.graphicsLayer { alpha = 0f }),
                     ) {
-                        BedScene(
-                            projectObjects = if (selectedTab == WorkspaceTab.PREVIEW) emptyList() else projectObjects,
-                            selectedObjectId = selectedObjectId,
-                            preview = if (selectedTab == WorkspaceTab.PREVIEW) displayedPreview else null,
-                            filamentColors = displayedFilamentColors,
-                            bedSizeX = sliceOptions.bedSizeX,
-                            bedSizeY = sliceOptions.bedSizeY,
-                            maxPrintHeight = sliceOptions.maxPrintHeight,
-                            bedOriginX = sliceOptions.bedOriginX,
-                            bedOriginY = sliceOptions.bedOriginY,
-                            bedPolygon = sliceOptions.bedPolygon,
-                            bedExcludeArea = sliceOptions.bedExcludeArea,
-                            toolpathOpacity = appSettings.toolpathOpacity,
-                            toolpathDepthContrast = appSettings.toolpathDepthContrast,
-                            visibleToolpathRoles = visibleToolpathRoles,
-                            previewColorMode = previewColorMode,
-                            previewDetail = appSettings.previewDetail,
-                            previewRenderingMode = appSettings.previewRenderingMode,
-                            cameraRequest = cameraRequest,
-                            objectManipulationEnabled = selectedTab == WorkspaceTab.SLICE &&
-                                !importing && !editingBusy && !slicing && !previewLoading &&
-                                !layingOnFace && !measuring && !supportPainting && !seamPainting &&
-                                !multiColorPainting && !brimEditing,
-                            transformGizmoMode = transformGizmoMode,
-                            layOnFaceObjectId = selectedObjectId.takeIf { layingOnFace },
-                            measureObjectId = selectedObjectId.takeIf { measuring },
-                            measurementPoints = measurementPoints,
-                            supportPaintObjectId = selectedObjectId.takeIf { supportPainting },
-                            supportPaintState = supportPaintTool.state,
-                            seamPaintObjectId = selectedObjectId.takeIf { seamPainting },
-                            seamPaintState = seamPaintTool.state,
-                            multiColorPaintObjectId = selectedObjectId.takeIf { multiColorPainting },
-                            multiColorPaintSlot = multiColorPaintSlot,
-                            facetBrushRadiusDp = facetBrushRadiusDp,
-                            multiColorWholeFacet = multiColorWholeFacet,
-                            multiColorConnectedFill = multiColorConnectedFill,
-                            multiColorFillAngle = multiColorFillAngle,
-                            brimEditObjectId = selectedObjectId.takeIf { brimEditing },
-                            brimPoints = brimDraft,
-                            selectedBrimPointIndex = selectedBrimPointIndex,
-                            brimAddMode = brimAddMode,
-                            onObjectSelected = onObjectSelected,
-                            onModelTransformPreview = onModelTransformPreview,
-                            onModelTransformCommitted = onModelTransformCommitted,
-                            onLayOnFace = { objectId, triangle ->
-                                if (onLayOnFace(objectId, triangle)) layingOnFace = false
-                            },
-                            onMeasurePoint = { point ->
-                                measurementPoints = nextMeasurementPoints(measurementPoints, point)
-                            },
-                            onSupportPaintPreview = onSupportPaintPreview,
-                            onSupportPaintCommitted = onSupportPaintCommitted,
-                            onSeamPaintPreview = onSeamPaintPreview,
-                            onSeamPaintCommitted = onSeamPaintCommitted,
-                            onBrimPointSelected = { selectedBrimPointIndex = it },
-                            onBrimPointAdded = { point ->
-                                if (brimDraft.points.size < BrimPoints.MAX_POINTS) {
-                                    brimDraft = BrimPoints(brimDraft.points + point)
-                                    selectedBrimPointIndex = brimDraft.points.lastIndex
-                                    brimAddMode = false
-                                    brimEditMessage = null
-                                }
-                            },
-                            onBrimPointMoved = { index, point ->
-                                if (index in brimDraft.points.indices) {
-                                    brimDraft = BrimPoints(
-                                        brimDraft.points.toMutableList().apply { this[index] = point },
-                                    )
-                                    brimEditMessage = null
-                                }
-                            },
-                            onBrimPointInvalid = {
-                                brimEditMessage = stringResourceBrimPlacementHint
-                            },
-                            onMultiColorPaintPreview = onMultiColorPaintPreview,
-                            onConnectedColorFill = onConnectedColorFill,
-                            onMultiColorPaintCommitted = onMultiColorPaintCommitted,
-                            emptyPlate = emptyPlate,
-                            onImport = onChoose,
-                            modifier = when {
+                        renderBed(
+                            focusSelected, emptyPlate,
+                            when {
                                 emptyPlate && !dockedLayout -> Modifier.fillMaxSize().padding(
                                     top = minOf(56.dp, availableHeight * 0.17f),
                                     bottom = minOf(panelHeight.dp, panelMaxHeight),
                                 )
                                 dockedLayout && selectedTab == WorkspaceTab.SLICE ->
                                     Modifier.fillMaxSize().padding(top = 56.dp, bottom = 48.dp)
+                                editingTransform -> Modifier.fillMaxSize().padding(
+                                    top = minOf(
+                                        if (projectPlates.size > 1 || canUndo || canRedo) 112.dp else 66.dp,
+                                        availableHeight * 0.20f,
+                                    ),
+                                    bottom = minOf(panelHeight.dp, availableHeight * 0.53f),
+                                )
                                 selectedTab == WorkspaceTab.SLICE ->
                                     Modifier.fillMaxSize().padding(top = (640.dp - availableHeight).coerceIn(0.dp, 108.dp))
+                                selectedTab == WorkspaceTab.PREVIEW && !dockedLayout -> Modifier.fillMaxSize().padding(
+                                    top = minOf(
+                                        if (!immersive && !externalPreview && projectPlates.size > 1) 116.dp else 62.dp,
+                                        availableHeight * 0.22f,
+                                    ),
+                                    bottom = if (immersive) minOf(118.dp, availableHeight * 0.28f)
+                                        else panelHeight.dp.coerceIn(0.dp, availableHeight * 0.52f),
+                                )
                                 else -> Modifier.fillMaxSize()
                             },
                         )
@@ -971,9 +1277,12 @@ internal fun WorkspaceScreen(
 
                     if (!dockedLayout && selectedTab == WorkspaceTab.DEVICE && remoteDevices.isEmpty()) {
                         Icon(
-                            WorkspaceIcons.printer, null,
+                            WorkspaceIcons.printer, stringResource(R.string.lan_add_title),
                             modifier = Modifier.align(Alignment.Center).offset(y = (-52).dp)
-                                .size(112.dp).glassSurface(34.dp, DuckyPalette.glassControl).padding(25.dp),
+                                .size(112.dp).glassSurface(34.dp, DuckyPalette.glassControl)
+                                .clip(RoundedCornerShape(34.dp))
+                                .clickable(enabled = !remoteBusy, role = Role.Button) { openPrinterEditor = true }
+                                .padding(25.dp),
                             tint = WorkspaceAccent,
                         )
                     }
@@ -992,6 +1301,8 @@ internal fun WorkspaceScreen(
                         PlateSwitcher(
                             plates = projectPlates,
                             selectedPlateId = selectedPlateId,
+                            actions = plateActions,
+                            activeOptions = sliceOptions,
                             enabled = plateActionsEnabled,
                             canDuplicate = canDuplicateSelectedPlate,
                             onSelected = onPlateSelected,
@@ -1009,7 +1320,7 @@ internal fun WorkspaceScreen(
                         !layingOnFace && !measuring && !supportPainting && !seamPainting &&
                         !multiColorPainting && !brimEditing &&
                         (selectedObject != null || canUndo || canRedo)
-                    val historyInTools = plateInTitle && selectedObject != null && viewportWidth >= 368.dp
+                    val historyInTools = !editingTransform && plateInTitle && selectedObject != null && viewportWidth >= 368.dp
                     val history: @Composable () -> Unit = {
                         if (canUndo) {
                             IconButton(onClick = onUndo, enabled = !editingBusy) {
@@ -1022,7 +1333,27 @@ internal fun WorkspaceScreen(
                             }
                         }
                     }
-                    Column(
+                    if (immersive) {
+                        LayerReplay(
+                            displayedPreview,
+                            loading = displayedPreviewLoading || filtering,
+                            frameReady = presentedFrame?.get() === filteredPreview,
+                            hasVisiblePaths = filteredPreview?.hasVisiblePaths(visibleToolpathRoles) == true,
+                            importedColors = importedGcodeState.document?.filamentColors?.size,
+                            roles = visibleToolpathRoles, tool = visibleTool, colors = displayedFilamentColors,
+                            mode = previewColorMode, onApply = ::filterPaths, onRange = ::selectPreviewRange,
+                            onClose = { maximizePreview = false },
+                        ) {
+                            CameraPresetButton(
+                                onPresetSelected = ::requestCameraPreset,
+                                focused = fitSection, section = inspectingSection,
+                                onFocus = if (inspectingSection) ({
+                                    fitSection = !fitSection
+                                    requestCameraPreset(WorkspaceCameraPreset.TOP)
+                                }) else null,
+                            )
+                        }
+                    } else Column(
                         modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1033,6 +1364,82 @@ internal fun WorkspaceScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             WorkspaceMenu(
+                                contextualActions = {
+                                    buildList {
+                                        if (selectedTab == WorkspaceTab.SLICE && projectObjects.isNotEmpty() &&
+                                            plateActionsEnabled && !profileBusy && !layingOnFace && !measuring &&
+                                            !brimEditing && !supportPainting && !seamPainting && !multiColorPainting
+                                        ) {
+                                            if (plateActions != null) {
+                                                add(WorkspaceCommand(R.string.advisor_title, Icons.Default.AutoAwesome,
+                                                    "AI advisor print defect symptom stringing warp 3D 출력 불량 증상 문제 해결 추천 거미줄") {
+                                                    showAdvisor = true
+                                                })
+                                                add(WorkspaceCommand(R.string.prep_changes, Icons.Default.Tune,
+                                                    "quick quality speed strength wall infill brim support 품질 속도 벽 채우기 브림 서포트") { openSetup(false) })
+                                                add(WorkspaceCommand(R.string.prep_checks, Icons.Default.GridView,
+                                                    "check preflight overlap error boundary 충돌 간격 범위 확인 오류") { openSetup(true) })
+                                            }
+                                            if (selectedObject != null) {
+                                                if (plateActions != null) add(WorkspaceCommand(
+                                                    R.string.mesh_open, Icons.Default.GridView,
+                                                    "mesh repair stl topology hole fix surface 오류 수리 복구 구멍 중복 모서리",
+                                                ) { checkModel = true })
+                                                add(WorkspaceCommand(R.string.face_title, Icons.Default.AutoFixHigh,
+                                                    "orient auto lay overhang support bottom 눕히기 받침 접촉 돌출 자동") {
+                                                    showBedFaces = true
+                                                })
+                                                add(WorkspaceCommand(R.string.variable_layer_height, Icons.Default.Layers,
+                                                    "nonplanar adaptive variable height z curve 가변 곡면 높이 윗면 보정") {
+                                                    showVariableLayerHeightTool = true
+                                                })
+                                                add(WorkspaceCommand(R.string.prep_layout, Icons.Default.ContentCopy,
+                                                    "duplicate quantity fill copies multiply 자동 복사 채우기 여러 개",
+                                                    enabled = projectPlates.availableCopies(selectedObject) > 0) {
+                                                    duplicateModel(selectedObject.id)
+                                                })
+                                                add(WorkspaceCommand(R.string.commands_size, Icons.Default.Straighten,
+                                                    "scale size dimensions fit mm 축소 확대 치수 배율 비율") { showPlacement(PlacementMode.SIZE) })
+                                                add(WorkspaceCommand(R.string.commands_position, Icons.Default.Tune,
+                                                    "move center align drop x y z 이동 중앙 바닥 좌표") { showPlacement(PlacementMode.POSITION) })
+                                                add(WorkspaceCommand(R.string.commands_rotate, Icons.AutoMirrored.Filled.RotateRight,
+                                                    "rotate mirror angle 각도 미러") { showPlacement(PlacementMode.ROTATION) })
+                                                add(WorkspaceCommand(R.string.commands_tools_model, Icons.Default.Tune,
+                                                    "tools cut split simplify support paint face 자르기 단순화 분리 채색") { showPlacement(PlacementMode.TOOLS) })
+                                                if (selectedSingleVolume != null) {
+                                                    add(WorkspaceCommand(R.string.cut_model, Icons.Default.ContentCut,
+                                                        "cut split 부분 절단") { showCutTool = true })
+                                                    add(WorkspaceCommand(R.string.simplify_model, Icons.Default.Layers,
+                                                        "simplify decimate 감량 삼각형 최적화 용량") { showSimplifyTool = true })
+                                                }
+                                            }
+                                            if (activePlate.layerEventCount > 0) add(WorkspaceCommand(R.string.timeline_title,
+                                                Icons.Default.Schedule, "events pause layer change 정지 교체 타임라인") { showTimeline = true })
+                                        }
+                                        if (selectedTab == WorkspaceTab.PREVIEW && displayedPreview != null &&
+                                            (externalPreview || canUseProjectOutput) && !displayedPreviewLoading
+                                        ) {
+                                            add(WorkspaceCommand(R.string.replay_full, Icons.Default.Fullscreen,
+                                                "full preview layer playback 단면 재생 확대") { maximizePreview = true })
+                                            add(WorkspaceCommand(R.string.report_title, Icons.Default.Schedule,
+                                                "cost material price weight estimate compare 비용 비교 단가 남은 무게") { showEstimate = true })
+                                            add(WorkspaceCommand(R.string.commands_appearance, Icons.Default.Tune,
+                                                "range opacity layer pause depth 높이 대비 불투명도 일시 정지") {
+                                                previewControlsExpanded = true
+                                                dockPanelExpanded = true
+                                            })
+                                        }
+                                        if (selectedTab != WorkspaceTab.DEVICE) {
+                                            add(WorkspaceCommand(R.string.tab_device, WorkspaceIcons.printer,
+                                                "printer klipper moonraker octoprint 클리퍼 옥토프린트 연결 자동 설정") {
+                                                onTabSelected(WorkspaceTab.DEVICE)
+                                            })
+                                        } else if (!remoteBusy) {
+                                            add(WorkspaceCommand(R.string.lan_add_title, WorkspaceIcons.printer,
+                                                "printer klipper octoprint moonraker 검색 찾기 연결 추가") { openPrinterEditor = true })
+                                        }
+                                    }
+                                },
                                 importing = importing,
                                 gcodeImporting = importedGcodeState.importing,
                                 gcodeImportCancellationRequested = importedGcodeState.cancellationRequested,
@@ -1050,8 +1457,9 @@ internal fun WorkspaceScreen(
                                 previewLoading = displayedPreviewLoading,
                                 canExportModel = projectObjects.isNotEmpty(),
                                 canExportSelectedStl = selectedObjectId != null,
-                                canExport = sliceOutcome != null && !exportingGcode,
-                                canExportAll = canExportAllGcode && !exportingGcode,
+                                canExport = canUseProjectOutput && !exportingGcode && !displayedPreviewLoading,
+                                canExportAll = canUseProjectOutput && canExportAllGcode &&
+                                    !exportingGcode && !displayedPreviewLoading,
                                 exportingGcode = exportingGcode,
                                 gcodeExportCancellationRequested = gcodeExportCancellationRequested,
                                 exportCurrentFile = gcodeExportState.currentFile,
@@ -1081,9 +1489,11 @@ internal fun WorkspaceScreen(
                                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                                     plates(Modifier, true)
                                 }
+                            } else if (selectedTab == WorkspaceTab.PREVIEW && dockedLayout && availableHeight <= 420.dp) {
+                                Spacer(Modifier.weight(1f))
                             } else {
                                 WorkspaceTitle(
-                                    title = if (showExport) {
+                                    title = if (showExport || selectedTab == WorkspaceTab.PREVIEW) {
                                         gcodeExportState.currentFile?.let {
                                             stringResource(R.string.exporting_gcode_files, it, gcodeExportState.totalFiles)
                                         } ?: stringResource(R.string.tab_preview)
@@ -1093,7 +1503,20 @@ internal fun WorkspaceScreen(
                                 )
                             }
                             if (showCamera) {
-                                CameraPresetButton(onPresetSelected = ::requestCameraPreset)
+                                CameraPresetButton(
+                                    onPresetSelected = ::requestCameraPreset,
+                                    focused = if (inspectingSection) fitSection else focusSelected,
+                                    section = inspectingSection,
+                                    onFocus = when {
+                                        selectedTab == WorkspaceTab.SLICE && selectedObject != null ->
+                                            ({ focusOverride = !focusSelected })
+                                        inspectingSection -> ({
+                                            fitSection = !fitSection
+                                            requestCameraPreset(WorkspaceCameraPreset.TOP)
+                                        })
+                                        else -> null
+                                    },
+                                )
                             } else {
                                 Spacer(Modifier.width(48.dp))
                             }
@@ -1105,7 +1528,9 @@ internal fun WorkspaceScreen(
                                     cancellationRequested = gcodeExportCancellationRequested,
                                     exportCurrentFile = gcodeExportState.currentFile,
                                     exportTotalFiles = gcodeExportState.totalFiles,
-                                    canSend = canUseProjectOutput && selectedRemoteDeviceId != null && !remoteBusy,
+                                    canSend = canUseProjectOutput && selectedRemoteDeviceId != null &&
+                                        !remoteBusy && !exportingGcode && !displayedPreviewLoading,
+                                    printerName = remoteDevices.firstOrNull { it.id == selectedRemoteDeviceId }?.name,
                                     onExport = { onSave(false) },
                                     onExportAll = { onSave(true) },
                                     onShare = onShareGcode,
@@ -1132,18 +1557,21 @@ internal fun WorkspaceScreen(
                             }
                         }
 
-                        if (selectedObject != null && showHistory) {
+                        if (selectedObject != null && showHistory && !editingTransform) {
                             // Keep the center of a short landscape viewport free for the transform handles.
                             if (dockedLayout) Spacer(Modifier.weight(1f))
                             ObjectToolRail(
                                 modifier = if (dockedLayout) Modifier.padding(bottom = 8.dp) else Modifier,
                                 history = if (historyInTools && (canUndo || canRedo)) history else null,
-                                canDuplicate = projectPlates.sumOf { it.objects.size } <
-                                    ProjectStore.MAX_PROJECT_OBJECTS,
-                                onDuplicate = { onDuplicate(selectedObject.id) },
+                                canDuplicate = projectPlates.availableCopies(selectedObject) > 0 && plateActionsEnabled,
+                                onDuplicate = { duplicateModel(selectedObject.id) },
                                 transformGizmoMode = transformGizmoMode,
-                                onTransformGizmoModeChanged = { transformGizmoMode = it },
-                                onAutoLay = onAutoLay,
+                                onTransformGizmoModeChanged = { next ->
+                                    val mode = if (next == TransformGizmoMode.SCALE) PlacementMode.SIZE else PlacementMode.POSITION
+                                    if (editingTransform && placementMode == mode) showModelTools = false
+                                    else showPlacement(mode)
+                                },
+                                onCompareFaces = { showBedFaces = true },
                                 canAutoLay = true,
                                 onLayOnFace = {
                                     measuring = false
@@ -1183,7 +1611,7 @@ internal fun WorkspaceScreen(
                                     supportPainting = true
                                 },
                                 onVariableLayerHeight = { showVariableLayerHeightTool = true },
-                                onMore = { showModelTools = true },
+                                onMore = { showPlacement(PlacementMode.TOOLS) },
                                 onRemove = {
                                     onRemoveModel(selectedObject.id)
                                 },
@@ -1280,15 +1708,127 @@ internal fun WorkspaceScreen(
                         }
                     }
                 }
-                androidx.compose.runtime.CompositionLocalProvider(
+                if (!immersive) androidx.compose.runtime.CompositionLocalProvider(
                     LocalDockedProfileEditor provides dockedLayout,
                     LocalGlassScene provides scene,
                 ) {
                     when (selectedTab) {
-                        WorkspaceTab.SLICE -> SliceSheet(
+                        WorkspaceTab.SLICE -> if (editingTransform) {
+                            val filamentSlots = sliceOptions.resolvedFilamentSlots()
+                            val selectedFilamentSlot = selectedObject.primaryModelPart.filamentSlot
+                            ModelTransformSheet(
+                                transform = modelTransform,
+                                filamentSlot = selectedFilamentSlot,
+                                filamentColor = filamentColors.getOrElse(selectedFilamentSlot) { filamentColors.first() },
+                                filamentProfile = filamentSlots.getOrElse(selectedFilamentSlot) {
+                                    filamentSlots.first()
+                                },
+                                obj = selectedObject, options = sliceOptions, single = projectObjects.size == 1,
+                                mode = placementMode,
+                                onMode = ::showPlacement,
+                                canDuplicate = projectPlates.availableCopies(selectedObject) > 0 && plateActionsEnabled,
+                                onDuplicate = { showModelTools = false; duplicateModel(selectedObject.id) },
+                                modifier = settingsPanelModifier.then(
+                                    if (dockedLayout) Modifier.fillMaxHeight()
+                                    else Modifier.heightIn(max = (availableHeight * 0.53f).coerceAtMost(432.dp)),
+                                ).onSizeChanged { panelHeight = it.height / panelDensity },
+                                autoLaying = autoLaying,
+                                splitting = splitting,
+                                cutting = cutting,
+                                simplifying = simplifying,
+                                triangleCount = selectedObject.modelPartVolumes.sumOf { it.model.triangles },
+                                canAutoLay = true,
+                                canEditSingleVolumeModel = selectedSingleVolume != null,
+                                onAutoLay = { showModelTools = false; onAutoLay() },
+                                onLayOnFace = {
+                                    showModelTools = false
+                                    measuring = false
+                                    measurementPoints = emptyList()
+                                    supportPainting = false
+                                    seamPainting = false
+                                    multiColorPainting = false
+                                    layingOnFace = true
+                                },
+                                onMeasure = {
+                                    showModelTools = false
+                                    layingOnFace = false
+                                    supportPainting = false
+                                    seamPainting = false
+                                    multiColorPainting = false
+                                    measurementPoints = emptyList()
+                                    measuring = true
+                                },
+                                onSplit = {
+                                    showModelTools = false
+                                    onSplit()
+                                },
+                                onSplitParts = {
+                                    showModelTools = false
+                                    showSplitPartsTool = true
+                                },
+                                onCut = {
+                                    showModelTools = false
+                                    showCutTool = true
+                                },
+                                onSimplify = {
+                                    showModelTools = false
+                                    showSimplifyTool = true
+                                },
+                                onSeamPaint = {
+                                    showModelTools = false
+                                    supportPainting = false
+                                    multiColorPainting = false
+                                    seamPainting = true
+                                },
+                                onBrimEars = {
+                                    beginBrimEditing(selectedObject)
+                                },
+                                onVariableLayerHeight = {
+                                    showModelTools = false
+                                    showVariableLayerHeightTool = true
+                                },
+                                onHeightRangeModifiers = {
+                                    showModelTools = false
+                                    showHeightRangeModifiers = true
+                                },
+                                onObjectSettings = {
+                                    showModelTools = false
+                                    showObjectProcessSettings = true
+                                },
+                                auxiliaryVolumeCount = selectedObject.volumes.count {
+                                    it.role != ProjectVolumeRole.MODEL_PART
+                                },
+                                canAddAuxiliaryVolume = selectedObject.volumes.size < MAX_PROJECT_VOLUMES_PER_OBJECT &&
+                                    projectObjects.sumOf { it.volumes.size } < ProjectStore.MAX_PROJECT_VOLUMES,
+                                onManageAuxiliaryVolumes = {
+                                    showModelTools = false
+                                    showAuxiliaryVolumes = true
+                                },
+                                onChooseFilament = {
+                                    showModelTools = false
+                                    showFilamentPicker = true
+                                },
+                                onTransformChanged = onModelTransformChanged,
+                                onTransformPreview = onModelTransformPreview,
+                                onTransformCommitted = onModelTransformCommitted,
+                                onRemoveModel = {
+                                    showModelTools = false
+                                    onRemoveModel(selectedObject.id)
+                                },
+                                onDismiss = { showModelTools = false },
+                            )
+                        } else SliceSheet(
                             draftScope = "$draftScope/$selectedPlateId",
                             hasModel = projectObjects.isNotEmpty(),
+                            review = plateReview,
+                            prepareEnabled = plateActionsEnabled && !profileBusy,
+                            onSetup = ::openSetup,
+                            onAdvisor = { showAdvisor = true },
+                            onViewResult = if (canUseProjectOutput && !displayedPreviewLoading) {
+                                { onTabSelected(WorkspaceTab.PREVIEW) }
+                            } else null,
                             compactProfiles = compactProfiles,
+                            profileShortcut = profileShortcut,
                             onImport = onChoose,
                             onAddShape = { showPrimitivePicker = true },
                             options = sliceOptions,
@@ -1304,16 +1844,12 @@ internal fun WorkspaceScreen(
                             cancellationRequested = sliceCancellationRequested,
                             progress = sliceProgress.percent,
                             batchProgress = sliceProgress.batch,
-                            sliceAllAvailable = projectPlates.count { it.objects.isNotEmpty() } >= 2,
+                            printableCount = printableCount,
+                            pendingCount = pendingCount,
+                            checking = pendingSlice != null,
                             error = error,
-                            onSlice = {
-                                gcodePreviewImportModel.clearDocument()
-                                onSlice(false)
-                            },
-                            onSliceAll = {
-                                gcodePreviewImportModel.clearDocument()
-                                onSlice(true)
-                            },
+                            onSlice = { pendingSlice = false },
+                            onSliceAll = { pendingSlice = true },
                             onCancelSlice = onCancelSlice,
                             onCancelProjectEdit = onCancelProjectEdit,
                             onOptionsChanged = onSliceOptionsChanged,
@@ -1338,12 +1874,30 @@ internal fun WorkspaceScreen(
                             importedSummary = importedGcodeState.document?.summary,
                             importedDisplayName = importedGcodeState.document?.displayName,
                             imported = importedGcodeState.document != null,
+                            importedColors = importedGcodeState.document?.filamentColors?.size,
                             preview = displayedPreview,
+                            filteredPreview = filteredPreview,
+                            visibleTool = visibleTool,
+                            sequential = !externalPreview && sliceOptions.printSequence == "by object",
+                            onSetFilter = ::filterPaths,
+                            onMaximize = { maximizePreview = true },
+                            onEstimate = { showEstimate = true },
+                            exceededLayer = if (externalPreview) null else displayedPreview?.navigation
+                                ?.activity?.exceeds(sliceOptions)?.layer,
+                            onInspectCorrection = { target ->
+                                fitSection = true
+                                visibleToolpathRoles = allPreviewRoles
+                                visibleTool = null
+                                previewControlsExpanded = false
+                                requestCameraPreset(WorkspaceCameraPreset.TOP)
+                                onLayerRangeSelected(target, target)
+                            },
+                            onReslice = { pendingSlice = false },
                             stale = !externalPreview && previewStale,
-                            loading = displayedPreviewLoading,
+                            loading = displayedPreviewLoading || filtering,
                             failed = !externalPreview && previewFailed,
                             onCloseGcode = gcodePreviewImportModel::clearDocument,
-                            onShowAllRoles = { visibleToolpathRoles = ToolpathStyles.indices.toSet() },
+                            onShowAllRoles = { visibleToolpathRoles = allPreviewRoles; visibleTool = null },
                             expanded = previewControlsExpanded,
                             onExpandedChanged = { previewControlsExpanded = it },
                             toolpathOpacity = appSettings.toolpathOpacity,
@@ -1371,21 +1925,7 @@ internal fun WorkspaceScreen(
                                     visibleToolpathRoles - role
                                 }
                             },
-                            onLayerRangeSelected = { startLayer, endLayer ->
-                                if (displayedPreview != null &&
-                                    (startLayer == endLayer) != (displayedPreview.startLayer == displayedPreview.endLayer)
-                                ) {
-                                    requestCameraPreset(
-                                        if (startLayer == endLayer) WorkspaceCameraPreset.TOP
-                                        else WorkspaceCameraPreset.ISOMETRIC,
-                                    )
-                                }
-                                if (importedGcodeState.document != null) {
-                                    gcodePreviewImportModel.loadRange(startLayer, endLayer)
-                                } else {
-                                    onLayerRangeSelected(startLayer, endLayer)
-                                }
-                            },
+                            onLayerRangeSelected = ::selectPreviewRange,
                             onAddLayerPause = onAddLayerPause,
                             onRemoveLayerPause = onRemoveLayerPause,
                             onPutLayerFilamentChange = onPutLayerFilamentChange,
@@ -1394,85 +1934,21 @@ internal fun WorkspaceScreen(
                             onRemoveLayerCustomGCode = onRemoveLayerCustomGCode,
                             onGoToSlice = { onTabSelected(WorkspaceTab.SLICE) },
                             onOpenGcode = importedGcode.openPicker,
-                            modifier = settingsPanelModifier,
+                            modifier = settingsPanelModifier.then(
+                                if (!dockedLayout && previewControlsExpanded)
+                                    Modifier.heightIn(max = maxOf(260.dp, availableHeight * 0.50f))
+                                else Modifier,
+                            ).onSizeChanged { panelHeight = it.height / panelDensity },
                         )
 
-                        WorkspaceTab.DEVICE -> DeviceSheet(
-                            profiles = remoteDevices,
-                            selectedProfileId = selectedRemoteDeviceId,
-                            status = remoteStatus,
-                            upload = remoteUpload.takeIf { canUseProjectOutput },
-                            gcodeAvailable = canUseProjectOutput,
-                            busy = remoteBusy,
-                            uploadProgress = remoteUploadProgress,
-                            requestActive = remoteRequestActive,
-                            uploadActive = remoteUploadActive,
-                            requestCancellationRequested = remoteRequestCancellationRequested,
-                            message = remoteMessage,
-                            isError = remoteMessageIsError,
-                            confirmBeforePrint = appSettings.confirmBeforeRemotePrint,
-                            onSelect = onRemoteDeviceSelected,
-                            onSave = onRemoteDeviceSaved,
-                            onDelete = onRemoteDeviceDeleted,
-                            onRefresh = onRemoteRefresh,
-                            remoteSetup = remoteSetup,
-                            onUpload = onRemoteUpload,
-                            onCancelRequest = onRemoteCancelRequest,
-                            onStart = onRemoteStart,
-                            onPause = onRemotePause,
-                            onResume = onRemoteResume,
-                            onCancel = onRemoteCancel,
-                            modifier = settingsPanelModifier,
-                        )
+                        WorkspaceTab.DEVICE -> devicePane(settingsPanelModifier)
 
-                        WorkspaceTab.PROJECT -> ProjectSheet(
-                            objects = projectObjects,
-                            plates = projectPlates,
-                            selectedPlateId = selectedPlateId,
-                            replacementConfirmationRequired = requiresProjectReplacementConfirmation(
-                                plates = projectPlates,
-                                linkedDocumentDirty = linkedProjectDirty,
-                            ),
-                            selectedObjectId = selectedObjectId,
-                            outcome = sliceOutcome,
-                            busy = importing || editingBusy,
-                            importing = projectImporting,
-                            exporting = projectExporting,
-                            cancellationRequested = projectTransferCancellationRequested,
-                            linkedProjectName = linkedProjectName,
-                            linkedProjectDirty = linkedProjectDirty,
-                            recentProjectDocuments = recentProjectDocuments,
-                            onObjectSelected = onObjectSelected,
-                            canDuplicateObject = projectPlates.sumOf { it.objects.size } <
-                                ProjectStore.MAX_PROJECT_OBJECTS,
-                            onDuplicateObject = onDuplicate,
-                            onRenameObject = onRenameObject,
-                            onCopyObjectToPlate = onCopyObjectToPlate,
-                            onMoveObjectToPlate = onMoveObjectToPlate,
-                            onRemoveObject = onRemoveModel,
-                            onNewProject = onNewProject,
-                            onOpenProject = onOpenProject,
-                            onOpenRecentProject = onOpenRecentProject,
-                            onForgetRecentProject = onForgetRecentProject,
-                            onSaveProject = onSaveProject,
-                            onShareProject = onShareProject,
-                            onCancelProjectImport = onCancelProjectImport,
-                            onCancelProjectExport = onCancelProjectExport,
-                            modifier = settingsPanelModifier,
-                        )
+                        WorkspaceTab.PROJECT -> projectPane(settingsPanelModifier)
 
-                        WorkspaceTab.SETTINGS -> AppSettingsSheet(
-                            settings = appSettings,
-                            saveFailed = appSettingsSaveFailed,
-                            supportReportExportState = supportReportExportState,
-                            onSettingsChanged = onAppSettingsChanged,
-                            onSupportReportExport = onSupportReportExport,
-                            onCancelSupportReportExport = onCancelSupportReportExport,
-                            modifier = settingsPanelModifier,
-                        )
+                        WorkspaceTab.SETTINGS -> settingsPane(settingsPanelModifier)
                     }
                 }
-                if (dockedLayout) {
+                if (dockedLayout && !immersive) {
                     if (dockPanelExpanded) {
                         val resizeLabel = stringResource(R.string.resize_settings_panel)
                         Box(
@@ -1549,106 +2025,75 @@ internal fun WorkspaceScreen(
             )
         }
     }
-    if (showModelTools && selectedObject != null) {
-        val filamentSlots = sliceOptions.resolvedFilamentSlots()
-        val selectedFilamentSlot = selectedObject.primaryModelPart.filamentSlot
-        ModelTransformSheet(
-            transform = modelTransform,
-            filamentSlot = selectedFilamentSlot,
-            filamentColor = filamentColors[selectedFilamentSlot],
-            filamentProfile = filamentSlots.getOrElse(selectedFilamentSlot) {
-                filamentSlots.first()
+    if (checkModel && selectedObject != null && plateActions != null &&
+        selectedTab == WorkspaceTab.SLICE && plateActionsEnabled
+    ) {
+        MeshSheet(selectedObject, canDuplicateSelectedPlate, plateActions.cleanOnCopy) { checkModel = false }
+    }
+    if (showAdvisor && selectedTab == WorkspaceTab.SLICE && plateActionsEnabled && !profileBusy) {
+        AdvisorSheet(
+            plate = activePlate, options = sliceOptions,
+            canCopy = projectObjects.isNotEmpty() && canDuplicateSelectedPlate && plateActions != null,
+            onCopy = { candidate -> plateActions?.tryOnCopy?.invoke(candidate) == true },
+            onApply = onSliceOptionsChanged,
+            onDetails = { kind, field ->
+                showAdvisor = false
+                profileShortcut.setting = field
+                profileShortcut.requested = kind
             },
-            bedSizeX = sliceOptions.bedSizeX,
-            bedSizeY = sliceOptions.bedSizeY,
-            maxPrintHeight = sliceOptions.maxPrintHeight,
-            bedPolygon = sliceOptions.bedPolygon,
-            autoLaying = autoLaying,
-            splitting = splitting,
-            cutting = cutting,
-            simplifying = simplifying,
-            triangleCount = selectedObject.modelPartVolumes.sumOf { it.model.triangles },
-            canAutoLay = true,
-            canEditSingleVolumeModel = selectedSingleVolume != null,
-            onAutoLay = onAutoLay,
-            onLayOnFace = {
-                showModelTools = false
-                measuring = false
-                measurementPoints = emptyList()
-                supportPainting = false
-                seamPainting = false
-                multiColorPainting = false
-                layingOnFace = true
-            },
-            onMeasure = {
-                showModelTools = false
-                layingOnFace = false
-                supportPainting = false
-                seamPainting = false
-                multiColorPainting = false
-                measurementPoints = emptyList()
-                measuring = true
-            },
-            onSplit = {
-                showModelTools = false
-                onSplit()
-            },
-            onSplitParts = {
-                showModelTools = false
-                showSplitPartsTool = true
-            },
-            onCut = {
-                showModelTools = false
-                showCutTool = true
-            },
-            onSimplify = {
-                showModelTools = false
-                showSimplifyTool = true
-            },
-            onSeamPaint = {
-                showModelTools = false
-                supportPainting = false
-                multiColorPainting = false
-                seamPainting = true
-            },
-            onBrimEars = {
-                beginBrimEditing(selectedObject)
-            },
-            onVariableLayerHeight = {
-                showModelTools = false
-                showVariableLayerHeightTool = true
-            },
-            onHeightRangeModifiers = {
-                showModelTools = false
-                showHeightRangeModifiers = true
-            },
-            onObjectSettings = {
-                showModelTools = false
-                showObjectProcessSettings = true
-            },
-            auxiliaryVolumeCount = selectedObject.volumes.count {
-                it.role != ProjectVolumeRole.MODEL_PART
-            },
-            canAddAuxiliaryVolume = selectedObject.volumes.size < MAX_PROJECT_VOLUMES_PER_OBJECT &&
-                projectObjects.sumOf { it.volumes.size } < ProjectStore.MAX_PROJECT_VOLUMES,
-            onManageAuxiliaryVolumes = {
-                showModelTools = false
-                showAuxiliaryVolumes = true
-            },
-            onChooseFilament = {
-                showModelTools = false
-                showFilamentPicker = true
-            },
-            onTransformChanged = onModelTransformChanged,
-            onTransformPreview = onModelTransformPreview,
-            onTransformCommitted = onModelTransformCommitted,
-            onRemoveModel = {
-                showModelTools = false
-                onRemoveModel(selectedObject.id)
-            },
-            onDismiss = { showModelTools = false },
+            onDismiss = { showAdvisor = false },
         )
     }
+    if (showSetup && plateActions != null && projectObjects.isNotEmpty() &&
+        selectedTab == WorkspaceTab.SLICE && plateActionsEnabled
+    ) {
+        PlateSetupSheet(
+            plate = activePlate, options = sliceOptions, liveReview = plateReview,
+            onEvents = { showSetup = false; showTimeline = true },
+            onDetails = { kind ->
+                showSetup = false
+                profileShortcut.requested = kind
+            },
+            actions = plateActions, canCopy = canDuplicateSelectedPlate,
+            startOnChecks = showChecksFirst,
+            onApply = onSliceOptionsChanged,
+            onSelect = onObjectSelected,
+            onArrange = onArrange,
+            onTool = { tool, target ->
+                showSetup = false
+                pendingAssistTool = tool to target.id
+                onObjectSelected(target.id)
+            },
+            onCopies = { id -> showSetup = false; duplicateModel(id) },
+            onDismiss = { showSetup = false },
+        )
+    }
+    if (showTimeline && selectedTab == WorkspaceTab.SLICE) {
+        PlateTimeline(
+            activePlate, sliceOptions,
+            preview = layerPreview?.takeIf { canUseProjectOutput && !previewLoading && sliceOptions.printSequence != "by object" },
+            onInspect = { layer ->
+                showTimeline = false
+                onTabSelected(WorkspaceTab.PREVIEW)
+                previewCameraRequest = WorkspaceCameraRequest(++cameraRequestSequence, WorkspaceCameraPreset.TOP)
+                onLayerRangeSelected(layer, layer)
+            },
+            onRemovePause = onRemoveLayerPause,
+            onRemoveTool = onRemoveLayerFilamentChange,
+            onRemoveCode = onRemoveLayerCustomGCode,
+            onDismiss = { showTimeline = false },
+        )
+    }
+    if (plateActions != null && plateActionsEnabled) {
+        projectObjects.firstOrNull { it.id == copyTarget }?.let { target ->
+            PlateCopySheet(
+                source = target, items = projectObjects, options = sliceOptions,
+                capacity = projectPlates.availableCopies(target), onApply = plateActions.applyCopies,
+                onDismiss = { copyTarget = null },
+            )
+        }
+    }
+
     if (showFilamentPicker && selectedObject != null) {
         FilamentAssignmentSheet(
             selectedSlot = selectedObject.primaryModelPart.filamentSlot,
@@ -1805,14 +2250,26 @@ internal fun BasicShapeSheet(
     onAdd: (OrcaPrimitive, Float) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var selected by remember { mutableStateOf(OrcaPrimitive.CUBE) }
+    var selected by rememberSaveable { mutableStateOf(OrcaPrimitive.CUBE) }
     val initialSize = (minOf(bedSizeX, bedSizeY) * 0.1f).coerceIn(10f, 40f)
     var sizeMm by rememberSaveable(bedSizeX, bedSizeY) { mutableFloatStateOf(initialSize) }
+    var editingSize by rememberSaveable { mutableStateOf(false) }
     val shapeSizeLabel = stringResource(R.string.shape_size)
-    val shapeSizeValue = stringResource(R.string.millimeters_value, sizeMm)
+    val shapeSizeValue = exactSettingDisplay(
+        stringResource(R.string.millimeters_value, sizeMm), sizeMm, 1f, LocalConfiguration.current.locales[0],
+    )
+    if (editingSize) {
+        NumberEditor(
+            label = shapeSizeLabel, value = sizeMm, unit = "mm",
+            range = MIN_PRIMITIVE_SIZE_MM..MAX_PRIMITIVE_SIZE_MM,
+            suggestions = listOf(20f, initialSize, 50f),
+            onDismiss = { editingSize = false },
+        ) { sizeMm = it }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = DuckyPalette.glassSheet,
         contentColor = DuckyPalette.text,
         dragHandle = { GlassSheetHandle() },
@@ -1872,9 +2329,11 @@ internal fun BasicShapeSheet(
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(shapeSizeLabel, fontWeight = FontWeight.SemiBold)
-                Text(shapeSizeValue, color = WorkspaceAccent)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(shapeSizeLabel, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                EditableNumber(shapeSizeLabel, shapeSizeValue, true, Modifier.widthIn(max = 155.dp)) {
+                    editingSize = true
+                }
             }
             DuckySlider(
                 value = sizeMm,
@@ -2574,501 +3033,6 @@ internal fun SplitPartsSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ModelTransformSheet(
-    transform: ModelTransform,
-    filamentSlot: Int,
-    filamentColor: Int,
-    filamentProfile: FilamentProfile,
-    bedSizeX: Float,
-    bedSizeY: Float,
-    maxPrintHeight: Float,
-    bedPolygon: List<Float>,
-    autoLaying: Boolean,
-    splitting: Boolean,
-    cutting: Boolean,
-    simplifying: Boolean,
-    triangleCount: Int,
-    canAutoLay: Boolean,
-    canEditSingleVolumeModel: Boolean,
-    onAutoLay: () -> Unit,
-    onLayOnFace: () -> Unit,
-    onMeasure: () -> Unit,
-    onSplit: () -> Unit,
-    onSplitParts: () -> Unit,
-    onCut: () -> Unit,
-    onSimplify: () -> Unit,
-    onSeamPaint: () -> Unit,
-    onBrimEars: () -> Unit,
-    onVariableLayerHeight: () -> Unit,
-    onHeightRangeModifiers: () -> Unit,
-    onObjectSettings: () -> Unit,
-    auxiliaryVolumeCount: Int,
-    canAddAuxiliaryVolume: Boolean,
-    onManageAuxiliaryVolumes: () -> Unit,
-    onChooseFilament: () -> Unit,
-    onTransformChanged: (ModelTransform) -> Unit,
-    onTransformPreview: (ModelTransform) -> Unit,
-    onTransformCommitted: (ModelTransform) -> Unit,
-    onRemoveModel: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val modelEditBusy = autoLaying || splitting || cutting || simplifying
-    val effectiveBedPolygon = bedPolygon.takeIf { bedPolygonIsValid(it, bedSizeX, bedSizeY) }
-        ?: rectangularBedPolygon(bedSizeX, bedSizeY)
-    val scaleRange = ProjectStore.MIN_SCALE..ProjectStore.MAX_SCALE
-    var keepProportions by rememberSaveable { mutableStateOf(transform.hasUniformScale()) }
-    var transformGestureStart by remember { mutableStateOf<ModelTransform?>(null) }
-
-    fun previewTransform(next: ModelTransform) {
-        if (transformGestureStart == null) transformGestureStart = transform
-        onTransformPreview(next)
-    }
-
-    fun commitTransformGesture() {
-        transformGestureStart?.let(onTransformCommitted)
-        transformGestureStart = null
-    }
-
-    fun constrainedTransform(offsetX: Float, offsetY: Float): ModelTransform {
-        val center = coercePointToBedPolygon(
-            bedSizeX / 2f + offsetX,
-            bedSizeY / 2f + offsetY,
-            effectiveBedPolygon,
-        )
-        return transform.copy(
-            offsetXmm = center.first - bedSizeX / 2f,
-            offsetYmm = center.second - bedSizeY / 2f,
-        )
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = {
-            commitTransformGesture()
-            onDismiss()
-        },
-        containerColor = DuckyPalette.glassSheet,
-        contentColor = DuckyPalette.text,
-        dragHandle = { GlassSheetHandle() },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                stringResource(R.string.model_placement),
-                modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleLarge,
-            )
-            TransformSlider(
-                label = stringResource(R.string.move_x),
-                valueText = stringResource(R.string.millimeters_value, transform.offsetXmm),
-                value = transform.offsetXmm,
-                range = -bedSizeX / 2f..bedSizeX / 2f,
-                enabled = !autoLaying,
-                onValueChange = { previewTransform(constrainedTransform(it, transform.offsetYmm)) },
-                onValueChangeFinished = ::commitTransformGesture,
-            )
-            TransformSlider(
-                label = stringResource(R.string.move_y),
-                valueText = stringResource(R.string.millimeters_value, transform.offsetYmm),
-                value = transform.offsetYmm,
-                range = -bedSizeY / 2f..bedSizeY / 2f,
-                enabled = !autoLaying,
-                onValueChange = { previewTransform(constrainedTransform(transform.offsetXmm, it)) },
-                onValueChangeFinished = ::commitTransformGesture,
-            )
-            TransformSlider(
-                label = stringResource(R.string.move_z),
-                valueText = stringResource(R.string.millimeters_value, transform.offsetZmm),
-                value = transform.offsetZmm,
-                range = -maxPrintHeight..maxPrintHeight,
-                enabled = !autoLaying,
-                onValueChange = { previewTransform(transform.copy(offsetZmm = it)) },
-                onValueChangeFinished = ::commitTransformGesture,
-            )
-            TransformSlider(
-                label = stringResource(R.string.rotate_x),
-                valueText = stringResource(R.string.degrees_value, transform.rotationXdeg),
-                value = transform.rotationXdeg,
-                range = -180f..180f,
-                enabled = !autoLaying,
-                onValueChange = { previewTransform(transform.copy(rotationXdeg = it)) },
-                onValueChangeFinished = ::commitTransformGesture,
-            )
-            TransformSlider(
-                label = stringResource(R.string.rotate_y),
-                valueText = stringResource(R.string.degrees_value, transform.rotationYdeg),
-                value = transform.rotationYdeg,
-                range = -180f..180f,
-                enabled = !autoLaying,
-                onValueChange = { previewTransform(transform.copy(rotationYdeg = it)) },
-                onValueChangeFinished = ::commitTransformGesture,
-            )
-            TransformSlider(
-                label = stringResource(R.string.rotate_z),
-                valueText = stringResource(R.string.degrees_value, transform.rotationZdeg),
-                value = transform.rotationZdeg,
-                range = -180f..180f,
-                enabled = !autoLaying,
-                onValueChange = { previewTransform(transform.copy(rotationZdeg = it)) },
-                onValueChangeFinished = ::commitTransformGesture,
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .toggleable(
-                        value = keepProportions,
-                        enabled = !autoLaying,
-                        role = Role.Switch,
-                        onValueChange = { keepProportions = it },
-                    )
-                    .padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(stringResource(R.string.keep_proportions), fontWeight = FontWeight.SemiBold)
-                Switch(
-                    checked = keepProportions,
-                    enabled = !autoLaying,
-                    onCheckedChange = null,
-                )
-            }
-            TransformSlider(
-                label = stringResource(R.string.scale_x),
-                valueText = stringResource(R.string.percent_value, (transform.scale * 100).roundToInt()),
-                value = transform.scale,
-                range = scaleRange,
-                steps = 198,
-                enabled = !autoLaying,
-                onValueChange = {
-                    previewTransform(
-                        transform.withAxisScale(
-                            ModelScaleAxis.X,
-                            it,
-                            keepProportions,
-                            scaleRange,
-                        ),
-                    )
-                },
-                onValueChangeFinished = ::commitTransformGesture,
-            )
-            TransformSlider(
-                label = stringResource(R.string.scale_y),
-                valueText = stringResource(R.string.percent_value, (transform.scaleY * 100).roundToInt()),
-                value = transform.scaleY,
-                range = scaleRange,
-                steps = 198,
-                enabled = !autoLaying,
-                onValueChange = {
-                    previewTransform(
-                        transform.withAxisScale(
-                            ModelScaleAxis.Y,
-                            it,
-                            keepProportions,
-                            scaleRange,
-                        ),
-                    )
-                },
-                onValueChangeFinished = ::commitTransformGesture,
-            )
-            TransformSlider(
-                label = stringResource(R.string.scale_z),
-                valueText = stringResource(R.string.percent_value, (transform.scaleZ * 100).roundToInt()),
-                value = transform.scaleZ,
-                range = scaleRange,
-                steps = 198,
-                enabled = !autoLaying,
-                onValueChange = {
-                    previewTransform(
-                        transform.withAxisScale(
-                            ModelScaleAxis.Z,
-                            it,
-                            keepProportions,
-                            scaleRange,
-                        ),
-                    )
-                },
-                onValueChangeFinished = ::commitTransformGesture,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                MirrorAxisButton(
-                    label = stringResource(R.string.mirror_x),
-                    mirrored = transform.mirrorX,
-                    enabled = !autoLaying,
-                    onClick = { onTransformChanged(transform.copy(mirrorX = !transform.mirrorX)) },
-                    modifier = Modifier.weight(1f),
-                )
-                MirrorAxisButton(
-                    label = stringResource(R.string.mirror_y),
-                    mirrored = transform.mirrorY,
-                    enabled = !autoLaying,
-                    onClick = { onTransformChanged(transform.copy(mirrorY = !transform.mirrorY)) },
-                    modifier = Modifier.weight(1f),
-                )
-                MirrorAxisButton(
-                    label = stringResource(R.string.mirror_z),
-                    mirrored = transform.mirrorZ,
-                    enabled = !autoLaying,
-                    onClick = { onTransformChanged(transform.copy(mirrorZ = !transform.mirrorZ)) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Button(
-                onClick = onObjectSettings,
-                enabled = !modelEditBusy,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = DuckyPalette.raised,
-                    contentColor = DuckyPalette.text,
-                ),
-            ) {
-                Icon(WorkspaceIcons.adjust, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.object_process_settings))
-            }
-            Button(
-                onClick = onManageAuxiliaryVolumes,
-                enabled = !modelEditBusy && (canAddAuxiliaryVolume || auxiliaryVolumeCount > 0),
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = DuckyPalette.raised,
-                    contentColor = DuckyPalette.text,
-                ),
-            ) {
-                Icon(Icons.Default.Layers, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.parts_and_regions_count, auxiliaryVolumeCount))
-            }
-            Button(
-                onClick = onChooseFilament,
-                enabled = !modelEditBusy,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = DuckyPalette.raised,
-                    contentColor = DuckyPalette.text,
-                ),
-            ) {
-                Surface(
-                    modifier = Modifier.size(18.dp),
-                    shape = RoundedCornerShape(50),
-                    color = filamentSlotColor(0, listOf(filamentColor)),
-                ) {}
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    stringResource(
-                        R.string.filament_tool_summary,
-                        filamentSlot + 1,
-                        profileLabel(filamentProfile),
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Button(
-                onClick = onAutoLay,
-                enabled = canAutoLay && !modelEditBusy,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = WorkspaceAccent,
-                    contentColor = OnWorkspaceAccent,
-                ),
-            ) {
-                if (autoLaying) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = OnWorkspaceAccent,
-                        strokeWidth = 2.dp,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.auto_lay_working))
-                } else {
-                    Icon(Icons.Default.AutoFixHigh, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.auto_lay))
-                }
-            }
-            Button(
-                onClick = onLayOnFace,
-                enabled = !modelEditBusy,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = DuckyPalette.raised,
-                    contentColor = DuckyPalette.text,
-                ),
-            ) {
-                Icon(Icons.Default.VerticalAlignBottom, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.lay_on_face))
-            }
-            Button(
-                onClick = onMeasure,
-                enabled = !modelEditBusy,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = DuckyPalette.raised,
-                    contentColor = DuckyPalette.text,
-                ),
-            ) {
-                Icon(Icons.Default.Straighten, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.measure_model))
-            }
-            Button(
-                onClick = onBrimEars,
-                enabled = !modelEditBusy,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = DuckyPalette.raised,
-                    contentColor = DuckyPalette.text,
-                ),
-            ) {
-                Icon(Icons.Default.AddBox, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.manual_brim_ears))
-            }
-            Button(
-                onClick = onSimplify,
-                enabled = canEditSingleVolumeModel && !modelEditBusy &&
-                    triangleCount >= MINIMUM_SIMPLIFIABLE_TRIANGLES,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = DuckyPalette.raised,
-                    contentColor = DuckyPalette.text,
-                ),
-            ) {
-                Icon(Icons.Default.GridView, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.simplify_model))
-            }
-            Button(
-                onClick = onSplit,
-                enabled = canEditSingleVolumeModel && !modelEditBusy,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = DuckyPalette.raised,
-                    contentColor = DuckyPalette.text,
-                ),
-            ) {
-                Icon(Icons.Default.Layers, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.split_to_objects))
-            }
-            Button(
-                onClick = onSplitParts,
-                enabled = !modelEditBusy,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = DuckyPalette.raised,
-                    contentColor = DuckyPalette.text,
-                ),
-            ) {
-                Icon(Icons.Default.Layers, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.split_to_parts))
-            }
-            Button(
-                onClick = onCut,
-                enabled = canEditSingleVolumeModel && !modelEditBusy,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = DuckyPalette.raised,
-                    contentColor = DuckyPalette.text,
-                ),
-            ) {
-                Icon(Icons.Default.ContentCut, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.cut_model))
-            }
-            Button(
-                onClick = onSeamPaint,
-                enabled = !modelEditBusy,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = DuckyPalette.raised,
-                    contentColor = DuckyPalette.text,
-                ),
-            ) {
-                Icon(Icons.Default.Brush, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.paint_seam))
-            }
-            Button(
-                onClick = onVariableLayerHeight,
-                enabled = !modelEditBusy,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = DuckyPalette.raised,
-                    contentColor = DuckyPalette.text,
-                ),
-            ) {
-                Icon(Icons.Default.Layers, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.variable_layer_height))
-            }
-            Button(
-                onClick = onHeightRangeModifiers,
-                enabled = !modelEditBusy,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = DuckyPalette.raised,
-                    contentColor = DuckyPalette.text,
-                ),
-            ) {
-                Icon(Icons.Default.Layers, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.height_range_modifiers))
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                TextButton(
-                    onClick = {
-                        onTransformChanged(transform.copy(offsetXmm = 0f, offsetYmm = 0f))
-                    },
-                    modifier = Modifier.weight(1f),
-                    enabled = !autoLaying,
-                ) {
-                    Text(stringResource(R.string.center_model))
-                }
-                TextButton(
-                    onClick = {
-                        val nextRotation = ((transform.rotationZdeg + 90f + 180f) % 360f) - 180f
-                        onTransformChanged(transform.copy(rotationZdeg = nextRotation))
-                    },
-                    modifier = Modifier.weight(1f),
-                    enabled = !autoLaying,
-                ) {
-                    Text(stringResource(R.string.rotate_90))
-                }
-                TextButton(
-                    onClick = { onTransformChanged(ModelTransform()) },
-                    modifier = Modifier.weight(1f),
-                    enabled = !autoLaying,
-                ) {
-                    Text(stringResource(R.string.reset))
-                }
-            }
-            TextButton(
-                onClick = onRemoveModel,
-                enabled = !autoLaying,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.remove_model), color = DuckyPalette.error)
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 private fun CutObjectSheet(
     modelHeightMm: Float,
     onCut: (Float, Boolean) -> Unit,
@@ -3537,28 +3501,6 @@ private fun FilamentAssignmentSheet(
 }
 
 @Composable
-private fun MirrorAxisButton(
-    label: String,
-    mirrored: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.semantics { selected = mirrored },
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (mirrored) WorkspaceAccent else DuckyPalette.raised,
-            contentColor = if (mirrored) OnWorkspaceAccent else DuckyPalette.text,
-        ),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
-    ) {
-        Text(label, maxLines = 1)
-    }
-}
-
-@Composable
 private fun TransformSlider(
     label: String,
     valueText: String,
@@ -3590,7 +3532,7 @@ private fun TransformSlider(
 @Composable
 private fun WorkspaceTitle(
     title: String?,
-    dimensions: List<Float>?,
+    dimensions: PrintExtents?,
     modifier: Modifier,
 ) {
     if (title == null) {
@@ -3627,9 +3569,10 @@ private fun WorkspaceTitle(
 }
 
 @Composable
-private fun ModelDimensions(dimensions: List<Float>) {
+private fun ModelDimensions(dimensions: PrintExtents) {
     Text(
-        dimensions.joinToString(" × ") { String.format(Locale.getDefault(), "%.1f", it) } + " mm",
+        (if (dimensions.conservative) "≈ " else "") +
+            dimensions.dimensions.joinToString(" × ") { String.format(Locale.getDefault(), "%.1f", it) } + " mm",
         color = DuckyPalette.textMuted,
         style = MaterialTheme.typography.bodySmall,
         maxLines = 1,
@@ -3641,6 +3584,8 @@ private fun ModelDimensions(dimensions: List<Float>) {
 private fun PlateSwitcher(
     plates: List<ProjectPlate>,
     selectedPlateId: String,
+    actions: PlateActions?,
+    activeOptions: SliceOptions,
     enabled: Boolean,
     canDuplicate: Boolean,
     onSelected: (String) -> Unit,
@@ -3651,7 +3596,7 @@ private fun PlateSwitcher(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
     modelName: String? = null,
-    dimensions: List<Float>? = null,
+    dimensions: PrintExtents? = null,
 ) {
     val selectedIndex = plates.indexOfFirst { it.id == selectedPlateId }.coerceAtLeast(0)
     val selectedPlate = plates.getOrNull(selectedIndex)
@@ -3659,7 +3604,7 @@ private fun PlateSwitcher(
     val selectedPlateLabel = selectedPlate?.name ?: stringResource(R.string.plate_number, selectedIndex + 1)
     val positionLabel = "${selectedIndex + 1}/${plates.size}"
     var renameRequested by rememberSaveable(selectedPlateId) { mutableStateOf(false) }
-    var actionsExpanded by remember { mutableStateOf(false) }
+    var actionsExpanded by rememberSaveable(selectedPlateId) { mutableStateOf(false) }
     var renameValue by rememberSaveable(selectedPlateId) {
         mutableStateOf(selectedPlate?.name.orEmpty())
     }
@@ -3675,57 +3620,19 @@ private fun PlateSwitcher(
         shape = RoundedCornerShape(DuckyRadius.control),
     ) {
         Row(
-            modifier = Modifier
-                .then(if (plates.size > 1) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
-                .padding(horizontal = 4.dp),
+            modifier = Modifier.padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (plates.size > 1) {
-                plates.forEachIndexed { index, plate ->
-                    key(plate.id) {
-                        val selected = plate.id == selectedPlateId
-                        val bringIntoViewRequester = remember { BringIntoViewRequester() }
-                        LaunchedEffect(selected) {
-                            if (selected) bringIntoViewRequester.bringIntoView()
-                        }
-                        TextButton(
-                            onClick = { onSelected(plate.id) },
-                            enabled = enabled,
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .bringIntoViewRequester(bringIntoViewRequester)
-                                .semantics {
-                                    this.selected = selected
-                                    stateDescription = if (selected) {
-                                        "${index + 1}/${plates.size}"
-                                    } else {
-                                        "${index + 1}"
-                                    }
-                                },
-                            colors = ButtonDefaults.textButtonColors(
-                                containerColor = if (selected) WorkspaceAccent.copy(alpha = 0.15f) else Color.Transparent,
-                                contentColor = if (selected) WorkspaceAccent else DuckyPalette.text,
-                            ),
-                        ) {
-                            Text(
-                                plate.name ?: stringResource(R.string.plate_number, index + 1),
-                                maxLines = 1,
-                            )
-                        }
-                    }
+                PlateTabs(plates, selectedPlateId, actions?.results ?: PlateSliceResults(), enabled, onSelected) {
+                    actionsExpanded = true
                 }
                 IconButton(
                     onClick = onAdd,
                     enabled = enabled && plates.size < MAX_PROJECT_PLATES,
                 ) {
                     Icon(Icons.Default.AddBox, stringResource(R.string.add_plate))
-                }
-                IconButton(
-                    onClick = onDuplicate,
-                    enabled = enabled && canDuplicate,
-                ) {
-                    Icon(Icons.Default.ContentCopy, stringResource(R.string.duplicate_plate))
                 }
             }
             Box {
@@ -3769,11 +3676,11 @@ private fun PlateSwitcher(
                         Icon(Icons.Default.MoreVert, stringResource(R.string.plate_actions))
                     }
                 }
-                DropdownMenu(
-                    expanded = actionsExpanded,
-                    onDismissRequest = { actionsExpanded = false },
-                ) {
-                    if (plates.size == 1) {
+                if (plates.size == 1) {
+                    DropdownMenu(
+                        expanded = actionsExpanded,
+                        onDismissRequest = { actionsExpanded = false },
+                    ) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.add_plate)) },
                             leadingIcon = { Icon(Icons.Default.AddBox, null) },
@@ -3786,57 +3693,28 @@ private fun PlateSwitcher(
                             enabled = enabled && canDuplicate,
                             onClick = { actionsExpanded = false; onDuplicate() },
                         )
-                    }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.rename_plate)) },
-                        leadingIcon = { Icon(Icons.Default.Edit, null) },
-                        onClick = {
-                            actionsExpanded = false
-                            renameValue = selectedPlateLabel
-                            renameRequested = true
-                        },
-                    )
-                    if (plates.size > 1) {
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.move_plate_previous)) },
-                            leadingIcon = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null)
-                            },
-                            enabled = selectedIndex > 0,
+                            text = { Text(stringResource(R.string.rename_plate)) },
+                            leadingIcon = { Icon(Icons.Default.Edit, null) },
                             onClick = {
                                 actionsExpanded = false
-                                onMove(selectedIndex - 1)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.move_plate_next)) },
-                            leadingIcon = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
-                            },
-                            enabled = selectedIndex < plates.lastIndex,
-                            onClick = {
-                                actionsExpanded = false
-                                onMove(selectedIndex + 1)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    stringResource(R.string.remove_plate),
-                                    color = if (plates.size > 1) DuckyPalette.error else Color.Unspecified,
-                                )
-                            },
-                            leadingIcon = { Icon(Icons.Default.DeleteOutline, null) },
-                            enabled = plates.size > 1,
-                            onClick = {
-                                actionsExpanded = false
-                                onRemove()
+                                renameValue = selectedPlateLabel
+                                renameRequested = true
                             },
                         )
                     }
                 }
             }
         }
+    }
+    if (plates.size > 1 && actionsExpanded && enabled) {
+        PlateBrowser(
+            plates, selectedIndex, actions, activeOptions, canDuplicate, onSelected, onDuplicate,
+            onRename = { renameValue = selectedPlateLabel; renameRequested = true },
+            onMove = onMove,
+            onRemove = onRemove,
+            onDismiss = { actionsExpanded = false },
+        )
     }
     if (renameRequested && selectedPlate != null) {
         val normalizedName = normalizedProjectPlateName(renameValue)
@@ -3873,6 +3751,7 @@ private fun PlateSwitcher(
 
 @Composable
 private fun WorkspaceMenu(
+    contextualActions: () -> List<WorkspaceCommand>,
     importing: Boolean,
     gcodeImporting: Boolean,
     gcodeImportCancellationRequested: Boolean,
@@ -3917,7 +3796,7 @@ private fun WorkspaceMenu(
     onCancelProjectExport: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     val menuDescription = stringResource(R.string.menu)
     val exportProgressDescription = exportCurrentFile?.let { current ->
         stringResource(R.string.exporting_gcode_files, current, exportTotalFiles)
@@ -3946,242 +3825,72 @@ private fun WorkspaceMenu(
                 }
             }
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            if (gcodeImporting) {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            stringResource(
-                                if (gcodeImportCancellationRequested) {
-                                    R.string.canceling_gcode_import
-                                } else {
-                                    R.string.cancel_gcode_import
-                                },
-                            ),
-                        )
+        if (expanded) {
+            val createEnabled = !importing && !editingBusy && !slicing && !previewLoading
+            val saveModel = createEnabled && !projectImporting && !projectExporting
+            val profileEnabled = !profileBusy && createEnabled
+            val actions = buildList {
+                add(WorkspaceCommand(R.string.import_model, Icons.Default.FileOpen,
+                    "open import file model stl step obj 3mf 파일 불러오기", CommandGroup.OPEN, createEnabled, onImport))
+                add(WorkspaceCommand(R.string.open_gcode, Icons.Default.Layers,
+                    "open gcode preview 지코드 미리보기", CommandGroup.OPEN, !gcodeImporting && !slicing && !previewLoading, onOpenGcode))
+                add(WorkspaceCommand(R.string.add_shape, Icons.Default.AddBox,
+                    "primitive shape cube cylinder cone box torus 원기둥 정육면체 구 원뿔 도넛", CommandGroup.OPEN, createEnabled, onAddShape))
+                add(WorkspaceCommand(R.string.import_profiles, Icons.Default.Tune,
+                    "import profiles orca json ini 설정 프리셋 불러오기", CommandGroup.OPEN, profileEnabled, onImportProfiles))
+                if (canArrange) add(WorkspaceCommand(R.string.arrange_objects, Icons.Default.GridView,
+                    "auto arrange pack align 자동 정리 간격", enabled = !editingBusy && !slicing && !previewLoading, run = onArrange))
+                addAll(contextualActions())
+                if (canExport && !exportingGcode) add(WorkspaceCommand(R.string.export_gcode, Icons.Default.SaveAlt,
+                    "save gcode export 저장 지코드", CommandGroup.EXPORT, true, onExport))
+                if (canExportAll) add(WorkspaceCommand(R.string.export_all_gcode, Icons.Default.Folder,
+                    "all export save gcode batch 전체 저장 일괄", CommandGroup.EXPORT, true, onExportAll))
+                if (canExportModel) add(WorkspaceCommand(R.string.export_model, Icons.Default.SaveAlt,
+                    "save model export 3mf 저장", CommandGroup.EXPORT, saveModel, onExportModel))
+                if (canExportSelectedStl) add(WorkspaceCommand(R.string.export_selected_stl, Icons.Default.SaveAlt,
+                    "save stl selected export 저장", CommandGroup.EXPORT, saveModel, onExportSelectedStl))
+                add(WorkspaceCommand(R.string.export_profiles, Icons.Default.Tune,
+                    "export profiles settings save json 백업 프리셋 저장", CommandGroup.EXPORT, profileEnabled, onExportProfiles))
+                add(WorkspaceCommand(R.string.share_profiles, Icons.Default.Share,
+                    "share profile send 전송 프리셋 보내기", CommandGroup.EXPORT, profileEnabled, onShareProfiles))
+            }
+            val ongoing = buildList {
+                fun item(title: Int, canRun: Boolean, run: () -> Unit) {
+                    add(WorkspaceCommand(title, Icons.Default.Close, "", enabled = canRun, run = run))
+                }
+                if (gcodeImporting) item(
+                    if (gcodeImportCancellationRequested) R.string.canceling_gcode_import else R.string.cancel_gcode_import,
+                    !gcodeImportCancellationRequested, onCancelGcodeImport,
+                )
+                if (gcodeImported && !previewLoading) item(R.string.close_gcode, true, onCloseGcode)
+                if (projectEditActive) item(
+                    if (cancellationRequested) R.string.canceling_model_edit else R.string.cancel_model_edit,
+                    !cancellationRequested, onCancelProjectEdit,
+                )
+                if (projectImporting || projectExporting) item(
+                    when {
+                        projectTransferCancellationRequested && projectImporting -> R.string.canceling_project_import
+                        projectTransferCancellationRequested -> R.string.canceling_project_export
+                        projectImporting -> R.string.cancel_project_import
+                        else -> R.string.cancel_project_export
                     },
-                    leadingIcon = { Icon(Icons.Default.Close, null) },
-                    enabled = !gcodeImportCancellationRequested,
-                    onClick = {
-                        expanded = false
-                        onCancelGcodeImport()
+                    !projectTransferCancellationRequested,
+                    if (projectImporting) onCancelProjectImport else onCancelProjectExport,
+                )
+                if (profileTransferDirection != null) item(
+                    when {
+                        profileTransferCancellationRequested -> R.string.canceling_profile_transfer
+                        profileTransferDirection == ProfileTransferDirection.IMPORT -> R.string.cancel_profile_import
+                        else -> R.string.cancel_profile_export
                     },
+                    !profileTransferCancellationRequested, onCancelProfileTransfer,
+                )
+                if (exportingGcode) item(
+                    if (gcodeExportCancellationRequested) R.string.canceling_gcode_export else R.string.cancel_gcode_export,
+                    !gcodeExportCancellationRequested, onCancelGcodeExport,
                 )
             }
-            if (gcodeImported && !previewLoading) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.close_gcode)) },
-                    leadingIcon = { Icon(Icons.Default.Close, null) },
-                    onClick = {
-                        expanded = false
-                        onCloseGcode()
-                    },
-                )
-            }
-            if (projectEditActive) {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            stringResource(
-                                if (cancellationRequested) {
-                                    R.string.canceling_model_edit
-                                } else {
-                                    R.string.cancel_model_edit
-                                },
-                            ),
-                        )
-                    },
-                    leadingIcon = { Icon(Icons.Default.Close, null) },
-                    enabled = !cancellationRequested,
-                    onClick = {
-                        expanded = false
-                        onCancelProjectEdit()
-                    },
-                )
-            }
-            if (projectImporting || projectExporting) {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            stringResource(
-                                when {
-                                    projectTransferCancellationRequested && projectImporting ->
-                                        R.string.canceling_project_import
-                                    projectTransferCancellationRequested ->
-                                        R.string.canceling_project_export
-                                    projectImporting -> R.string.cancel_project_import
-                                    else -> R.string.cancel_project_export
-                                },
-                            ),
-                        )
-                    },
-                    leadingIcon = { Icon(Icons.Default.Close, null) },
-                    enabled = !projectTransferCancellationRequested,
-                    onClick = {
-                        expanded = false
-                        if (projectImporting) onCancelProjectImport() else onCancelProjectExport()
-                    },
-                )
-            }
-            if (profileTransferDirection != null) {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            stringResource(
-                                when {
-                                    profileTransferCancellationRequested ->
-                                        R.string.canceling_profile_transfer
-                                    profileTransferDirection == ProfileTransferDirection.IMPORT ->
-                                        R.string.cancel_profile_import
-                                    else -> R.string.cancel_profile_export
-                                },
-                            ),
-                        )
-                    },
-                    leadingIcon = { Icon(Icons.Default.Close, null) },
-                    enabled = !profileTransferCancellationRequested,
-                    onClick = {
-                        expanded = false
-                        onCancelProfileTransfer()
-                    },
-                )
-            }
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.import_model)) },
-                leadingIcon = { Icon(Icons.Default.FileOpen, null) },
-                enabled = !importing && !editingBusy && !slicing && !previewLoading,
-                onClick = {
-                    expanded = false
-                    onImport()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.open_gcode)) },
-                leadingIcon = { Icon(Icons.Default.FileOpen, null) },
-                enabled = !gcodeImporting && !slicing && !previewLoading,
-                onClick = {
-                    expanded = false
-                    onOpenGcode()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.add_shape)) },
-                leadingIcon = { Icon(Icons.Default.AddBox, null) },
-                enabled = !importing && !editingBusy && !slicing && !previewLoading,
-                onClick = {
-                    expanded = false
-                    onAddShape()
-                },
-            )
-            if (canArrange) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.arrange_objects)) },
-                    leadingIcon = { Icon(Icons.Default.GridView, null) },
-                    enabled = !editingBusy && !slicing && !previewLoading,
-                    onClick = {
-                        expanded = false
-                        onArrange()
-                    },
-                )
-            }
-            if (canExportModel) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.export_model)) },
-                    leadingIcon = { Icon(Icons.Default.SaveAlt, null) },
-                    enabled = !importing && !editingBusy &&
-                        !projectImporting && !projectExporting &&
-                        !slicing && !previewLoading,
-                    onClick = {
-                        expanded = false
-                        onExportModel()
-                    },
-                )
-            }
-            if (canExportSelectedStl) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.export_selected_stl)) },
-                    leadingIcon = { Icon(Icons.Default.SaveAlt, null) },
-                    enabled = !importing && !editingBusy &&
-                        !projectImporting && !projectExporting && !slicing && !previewLoading,
-                    onClick = {
-                        expanded = false
-                        onExportSelectedStl()
-                    },
-                )
-            }
-            if (canExport || exportingGcode) {
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            if (exportCurrentFile != null) {
-                                stringResource(
-                                    R.string.exporting_gcode_files,
-                                    exportCurrentFile,
-                                    exportTotalFiles,
-                                )
-                            } else {
-                                stringResource(
-                                    when {
-                                        gcodeExportCancellationRequested -> R.string.canceling_gcode_export
-                                        exportingGcode -> R.string.cancel_gcode_export
-                                        else -> R.string.export_gcode
-                                    },
-                                )
-                            },
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(if (exportingGcode) Icons.Default.Close else Icons.Default.SaveAlt, null)
-                    },
-                    enabled = if (exportingGcode) {
-                        !gcodeExportCancellationRequested
-                    } else {
-                        canExport
-                    },
-                    onClick = {
-                        expanded = false
-                        if (exportingGcode) onCancelGcodeExport() else onExport()
-                    },
-                )
-            }
-            if (canExportAll) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.export_all_gcode)) },
-                    leadingIcon = { Icon(Icons.Default.Folder, null) },
-                    onClick = {
-                        expanded = false
-                        onExportAll()
-                    },
-                )
-            }
-            HorizontalDivider(color = DuckyPalette.hairline)
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.import_profiles)) },
-                leadingIcon = { Icon(Icons.Default.FileOpen, null) },
-                enabled = !profileBusy && !importing && !editingBusy && !slicing && !previewLoading,
-                onClick = {
-                    expanded = false
-                    onImportProfiles()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.export_profiles)) },
-                leadingIcon = { Icon(Icons.Default.SaveAlt, null) },
-                enabled = !profileBusy && !importing && !editingBusy && !slicing && !previewLoading,
-                onClick = {
-                    expanded = false
-                    onExportProfiles()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.share_profiles)) },
-                leadingIcon = { Icon(Icons.Default.Share, null) },
-                enabled = !profileBusy && !importing && !editingBusy && !slicing && !previewLoading,
-                onClick = {
-                    expanded = false
-                    onShareProfiles()
-                },
-            )
+            WorkspaceCommands(actions, ongoing) { expanded = false }
         }
     }
 }
@@ -4195,6 +3904,7 @@ private fun PreviewExportSplitButton(
     exportCurrentFile: Int?,
     exportTotalFiles: Int,
     canSend: Boolean,
+    printerName: String?,
     onExport: () -> Unit,
     onExportAll: () -> Unit,
     onShare: () -> Unit,
@@ -4317,7 +4027,13 @@ private fun PreviewExportSplitButton(
                 },
             )
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.send_gcode)) },
+                text = {
+                    Text(
+                        if (printerName == null) stringResource(R.string.send_gcode)
+                        else stringResource(R.string.prep_send_target, printerName),
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 leadingIcon = { Icon(Icons.Default.UploadFile, null) },
                 enabled = canSend,
                 onClick = {
@@ -4332,6 +4048,9 @@ private fun PreviewExportSplitButton(
 @Composable
 private fun CameraPresetButton(
     onPresetSelected: (WorkspaceCameraPreset) -> Unit,
+    focused: Boolean,
+    section: Boolean,
+    onFocus: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -4351,6 +4070,19 @@ private fun CameraPresetButton(
             }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            if (onFocus != null) {
+                DropdownMenuItem(
+                    text = {
+                        Text(stringResource(when {
+                            section && focused -> R.string.trace_full_width
+                            section -> R.string.trace_fit_section
+                            focused -> R.string.place_show_bed
+                            else -> R.string.place_focus
+                        }))
+                    },
+                    onClick = { expanded = false; onFocus() },
+                )
+            }
             listOf(
                 WorkspaceCameraPreset.ISOMETRIC to R.string.view_isometric,
                 WorkspaceCameraPreset.TOP to R.string.view_top,
@@ -4451,6 +4183,7 @@ private fun workspaceNavigationItems() = listOf(
 @Composable
 private fun BedScene(
     projectObjects: List<ProjectObject>,
+    onPresented: (GcodeLayerPreview) -> Unit,
     selectedObjectId: String?,
     preview: GcodeLayerPreview?,
     filamentColors: List<Int>,
@@ -4468,6 +4201,7 @@ private fun BedScene(
     previewDetail: PreviewDetail,
     previewRenderingMode: PreviewRenderingMode,
     cameraRequest: WorkspaceCameraRequest?,
+    focusExtents: PrintExtents?,
     objectManipulationEnabled: Boolean,
     transformGizmoMode: TransformGizmoMode,
     layOnFaceObjectId: String?,
@@ -4540,8 +4274,15 @@ private fun BedScene(
             cameraRequest = cameraRequest,
             onUnavailable = { depthPreviewRuntimeAvailable = false },
             modifier = modifier,
+            onPresented = onPresented,
         )
         return
+    }
+    if (preview != null) {
+        LaunchedEffect(preview) {
+            androidx.compose.runtime.withFrameNanos { }
+            onPresented(preview)
+        }
     }
     var yaw by rememberSaveable { mutableFloatStateOf(-45f) }
     var pitch by rememberSaveable { mutableFloatStateOf(55f) }
@@ -4550,6 +4291,11 @@ private fun BedScene(
         save = { listOf(it.x, it.y) },
         restore = { Offset(it[0], it[1]) },
     )) { mutableStateOf(Offset.Zero) }
+    var modelViewport by remember { mutableStateOf(IntSize.Zero) }
+    val focusObject = if (focusExtents == null) null else projectObjects.firstOrNull { it.id == selectedObjectId }
+    var unfocusedCamera by remember { mutableStateOf<WorkspaceCameraGesture?>(null) }
+    var followModel by remember(focusObject?.id, cameraRequest?.id) { mutableStateOf(true) }
+    var fitZoom by remember(focusObject?.id, modelViewport, cameraRequest?.id) { mutableStateOf<Float?>(null) }
     var appliedCameraRequest by rememberSaveable { mutableStateOf<Long?>(null) }
     var interactionActive by remember { mutableStateOf(false) }
     var refinedPreview by remember { mutableStateOf(true) }
@@ -4563,6 +4309,21 @@ private fun BedScene(
         zoom = pose.zoom
         pan = Offset(pose.panX, pose.panY)
         appliedCameraRequest = request.id
+    }
+    LaunchedEffect(focusObject?.id, focusExtents, modelViewport, yaw, pitch, followModel, appliedCameraRequest) {
+        if (focusObject == null || focusExtents == null) {
+            unfocusedCamera?.let { saved -> zoom = saved.zoom; pan = saved.pan }
+            unfocusedCamera = null
+        } else if (followModel) {
+            val pose = focusedModelPose(
+                focusObject.transform, focusExtents, modelViewport.width.toFloat(), modelViewport.height.toFloat(),
+                bedSizeX, bedSizeY, yaw, pitch, fitZoom,
+            ) ?: return@LaunchedEffect
+            if (unfocusedCamera == null) unfocusedCamera = WorkspaceCameraGesture(pan, zoom)
+            if (fitZoom == null) fitZoom = pose.zoom
+            zoom = pose.zoom
+            pan = Offset(pose.panX, pose.panY)
+        }
     }
     val useDepthTestedPrepare = preview == null && projectObjects.isNotEmpty() &&
         depthPreviewSupported && prepareRendererRuntimeAvailable
@@ -4834,12 +4595,14 @@ private fun BedScene(
             previousCentroid = event.calculateCentroid(useCurrent = false),
             currentCentroid = event.calculateCentroid(useCurrent = true),
             zoomChange = event.calculateZoom(),
+            zoomRange = 0.45f..12f,
         )
+        followModel = false
         pan = gesture.pan
         zoom = gesture.zoom
     }
 
-    Box(modifier) {
+    Box(modifier.onSizeChanged { modelViewport = it }) {
         if (useDepthTestedPrepare) {
             DepthTestedPrepareModelScene(
                 projectObjects = projectObjects,
@@ -7286,7 +7049,7 @@ private fun ObjectToolRail(
     onDuplicate: () -> Unit,
     transformGizmoMode: TransformGizmoMode,
     onTransformGizmoModeChanged: (TransformGizmoMode) -> Unit,
-    onAutoLay: () -> Unit,
+    onCompareFaces: () -> Unit,
     canAutoLay: Boolean,
     onLayOnFace: () -> Unit,
     onMeasure: () -> Unit,
@@ -7334,11 +7097,11 @@ private fun ObjectToolRail(
         )
         ModelTool(
             icon = Icons.Default.AutoFixHigh,
-            label = R.string.auto_lay,
+            label = R.string.face_title,
             enabled = canAutoLay && !editingBusy,
             busy = autoLaying,
             modifier = Modifier.weight(1f),
-            onClick = onAutoLay,
+            onClick = onCompareFaces,
         )
         ModelTool(
             icon = WorkspaceIcons.adjust,
@@ -7435,7 +7198,13 @@ private fun ModelTool(
 private fun SliceSheet(
     draftScope: String,
     hasModel: Boolean,
+    review: PlateReview?,
+    prepareEnabled: Boolean,
+    onSetup: (Boolean) -> Unit,
+    onAdvisor: () -> Unit,
+    onViewResult: (() -> Unit)?,
     compactProfiles: Boolean,
+    profileShortcut: ProfileShortcut,
     onImport: () -> Unit,
     onAddShape: () -> Unit,
     options: SliceOptions,
@@ -7451,7 +7220,9 @@ private fun SliceSheet(
     cancellationRequested: Boolean,
     progress: Int,
     batchProgress: PlateSliceBatchProgress?,
-    sliceAllAvailable: Boolean,
+    printableCount: Int,
+    pendingCount: Int,
+    checking: Boolean,
     error: String?,
     onSlice: () -> Unit,
     onSliceAll: () -> Unit,
@@ -7482,6 +7253,9 @@ private fun SliceSheet(
             draftScope = draftScope,
             compact = compactProfiles,
             floating = floating,
+            shortcut = profileShortcut,
+            onAdvisor = onAdvisor,
+            advisorEnabled = prepareEnabled && !projectEditActive,
             options = options,
             catalog = catalog,
             bundledCatalogUnavailable = bundledCatalogUnavailable,
@@ -7528,7 +7302,19 @@ private fun SliceSheet(
             }
         }
         if (slicing) {
-            Text(
+            if (batchProgress?.workingPlate != null) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        batchProgress.workingPlate, Modifier.weight(1f), maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        stringResource(R.string.slicing_progress, batchProgress.workingPercent),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                AssistNote(stringResource(R.string.prep_queue_overall, batchProgress.current, batchProgress.total, progress))
+            } else Text(
                 if (batchProgress == null) {
                     stringResource(R.string.slicing_progress, progress)
                 } else {
@@ -7565,24 +7351,76 @@ private fun SliceSheet(
             contentColor = OnWorkspaceAccent,
         )
         if (hasModel) {
-            Button(
-                onClick = onSlice,
-                enabled = enabled,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).primaryGlass(enabled),
-                shape = CircleShape,
-                colors = actionColors,
+            val canSlice = enabled && !profileBusy && !checking && prepareEnabled
+            val count = review?.issues?.size ?: 0
+            val blocked = (review?.blockers ?: 0) > 0
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.35f) 1 else 2,
             ) {
-                Text(stringResource(R.string.slice_model), fontWeight = FontWeight.Bold)
+                Button(
+                    onClick = { onSetup(count > 0) },
+                    enabled = prepareEnabled,
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (floating) DuckyPalette.glassControl else DuckyPalette.raised,
+                        contentColor = when {
+                            blocked -> DuckyPalette.error
+                            count > 0 -> DuckyPalette.warning
+                            else -> DuckyPalette.text
+                        },
+                    ),
+                ) {
+                    Icon(
+                        if (count > 0) Icons.Default.WarningAmber else Icons.Default.Tune,
+                        null, Modifier.size(19.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        if (count > 0) stringResource(R.string.prep_checks_count, count)
+                        else stringResource(R.string.prep_short),
+                        fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                    )
+                }
+                Button(
+                    onClick = onViewResult ?: onSlice, enabled = canSlice,
+                    modifier = Modifier.weight(1.35f).heightIn(min = 52.dp).primaryGlass(canSlice),
+                    shape = CircleShape, colors = actionColors,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        stringResource(when {
+                            onViewResult != null -> R.string.prep_audit_completed
+                            blocked -> R.string.prep_hard_stop
+                            else -> R.string.slice_model
+                        }), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                    )
+                }
             }
-            if (sliceAllAvailable) {
+            if (onViewResult != null) {
+                TextButton(onClick = onSlice, enabled = canSlice, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.prep_slice_again))
+                }
+            }
+            if (printableCount >= 2) {
                 OutlinedButton(
-                    onClick = onSliceAll,
-                    enabled = !slicing && !importing && !previewLoading,
+                    onClick = onSliceAll, enabled = canSlice,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Default.GridView, null)
                     Spacer(Modifier.width(7.dp))
-                    Text(stringResource(R.string.slice_all_plates), fontWeight = FontWeight.Bold)
+                    Text(
+                        when {
+                            checking -> stringResource(R.string.prep_check_batch, printableCount)
+                            pendingCount == 0 -> stringResource(R.string.prep_refresh_all)
+                            pendingCount < printableCount -> stringResource(R.string.prep_resume_count, pendingCount)
+                            else -> stringResource(R.string.slice_all_plates)
+                        },
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
             }
         } else {
@@ -7631,7 +7469,17 @@ private fun PreviewSheet(
     importedSummary: PreviewSummary?,
     importedDisplayName: String?,
     imported: Boolean,
+    importedColors: Int?,
     preview: GcodeLayerPreview?,
+    filteredPreview: GcodeLayerPreview?,
+    visibleTool: Int?,
+    sequential: Boolean,
+    onSetFilter: (Set<Int>, Int?, PreviewColorMode) -> Unit,
+    onEstimate: () -> Unit,
+    exceededLayer: Int?,
+    onInspectCorrection: (Int) -> Unit,
+    onMaximize: () -> Unit,
+    onReslice: () -> Unit,
     stale: Boolean,
     loading: Boolean,
     failed: Boolean,
@@ -7711,61 +7559,80 @@ private fun PreviewSheet(
             }
             PreviewSummaryHeader(
                 summary = summary,
+                activity = preview?.navigation?.activity,
                 expanded = expanded,
                 loading = loading,
                 onToggle = { onExpandedChanged(!expanded) },
+                onEstimate = onEstimate.takeUnless { stale },
+                onMaximize = onMaximize.takeIf { preview != null && !stale && !failed },
+                filters = {
+                    if (preview != null && !stale) {
+                        PreviewIsolationButton(
+                            preview, visibleToolpathRoles, visibleTool, filamentColors, previewColorMode, importedColors,
+                            onRange = onLayerRangeSelected,
+                        ) { roles, tool, color ->
+                            onSetFilter(roles, tool, color)
+                            onExpandedChanged(false)
+                        }
+                    }
+                },
             )
             if (!expanded && !stale) {
                 if (preview == null && loading) {
                     Text(stringResource(R.string.loading_preview), color = DuckyPalette.textMuted)
                 } else if (preview != null) {
-                    PreviewLayerPicker(preview, loading, imported, onLayerRangeSelected)
+                    PreviewLayerPicker(
+                        preview, loading, imported, onLayerRangeSelected, visibleToolpathRoles, visibleTool,
+                    )
                 }
             }
             if (stale) {
-                Text(
-                    stringResource(R.string.preview_changes_pending),
-                    color = DuckyPalette.warning,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.preview_changes_pending), modifier = Modifier.weight(1f),
+                        color = DuckyPalette.warning, style = MaterialTheme.typography.bodyMedium,
+                    )
+                    TextButton(onClick = onReslice, enabled = !loading) {
+                        Text(stringResource(R.string.inspect_reslice))
+                    }
+                }
             }
             if (preview != null && !stale && !loading && !failed) {
-                val hidden = visibleToolpathRoles.none { preview.roleSegmentCounts.getOrNull(it)?.let { n -> n > 0 } == true }
+                val gaps = preview.navigation?.activity?.gaps?.size ?: 0
+                if (exceededLayer != null || (gaps > 0 && preview.isWholePrint)) {
+                    TextButton(onClick = onEstimate, contentPadding = PaddingValues(horizontal = 3.dp)) {
+                        Text(if (exceededLayer != null) stringResource(R.string.activity_bounds_mini, exceededLayer + 1)
+                            else stringResource(R.string.activity_gap, gaps), color = DuckyPalette.warning)
+                    }
+                }
                 if (preview.segments.isEmpty() && preview.surface == null) {
                     Text(stringResource(R.string.preview_empty_layer), color = DuckyPalette.warning)
-                } else if (visibleToolpathRoles.isEmpty() || (hidden && preview.surface == null)) {
-                    TextButton(onClick = onShowAllRoles) {
-                        Text(stringResource(R.string.preview_restore_paths))
+                } else if (filteredPreview?.hasVisiblePaths(
+                        visibleToolpathRoles, includeSurface = toolpathOpacity >= ToolpathMeshBuilder.EARLY_Z_OPACITY_THRESHOLD,
+                    ) != true
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.inspect_filter_empty), modifier = Modifier.weight(1f),
+                            color = DuckyPalette.warning, style = MaterialTheme.typography.bodySmall,
+                        )
+                        TextButton(onClick = onShowAllRoles) { Text(stringResource(R.string.inspect_filter_reset)) }
                     }
                 }
             }
             val warnings = if (stale) emptySet() else outcome?.warnings.orEmpty()
             val correction = outcome?.topCorrection?.takeIf { !stale && it.layerIndex in 1 until outcome.layers }
-            if (correction != null) {
-                val target = correction.layerIndex
-                val inspecting = preview?.startLayer == target && preview.endLayer == target
-                TextButton(
-                    onClick = {
-                        if (inspecting) onLayerRangeSelected(0, Int.MAX_VALUE)
-                        else onLayerRangeSelected(target, target)
-                    },
+            if (correction != null && !expanded) {
+                CorrectionSummary(
+                    outcome.output, correction,
+                    preview?.startLayer?.takeIf { it == preview.endLayer },
                     enabled = !loading,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        stringResource(
-                            if (inspecting) R.string.top_correction_back else R.string.top_correction_show,
-                            target + 1, correction.maxDropMicrons, correction.strokes,
-                        ),
-                    )
-                }
+                    onInspect = onInspectCorrection,
+                    onOverview = { onLayerRangeSelected(0, Int.MAX_VALUE) },
+                )
             }
-            val nonPlanarMessage = when {
-                SliceWarningCode.NONPLANAR_APPLIED in warnings -> R.string.nonplanar_applied
-                SliceWarningCode.NONPLANAR_SKIPPED in warnings -> R.string.nonplanar_skipped
-                else -> null
-            }
-            if (nonPlanarMessage != null) {
+            val nonPlanarMessage = warnings.topFinishingMessage()
+            if (nonPlanarMessage != null && correction == null) {
                 Text(
                     stringResource(nonPlanarMessage),
                     color = DuckyPalette.warning,
@@ -7791,7 +7658,7 @@ private fun PreviewSheet(
                     }
                 }
             }
-            if (expanded) {
+            if (expanded && !stale && !failed) {
                 Column(
                     modifier = Modifier
                         .weight(1f, fill = false)
@@ -7819,7 +7686,10 @@ private fun PreviewSheet(
                             layerCustomGCodeEvents = layerCustomGCodeEvents,
                             layerFilamentChangesAvailable = layerFilamentChangesAvailable,
                             printerTemplateAvailable = printerTemplateGcode.isNotBlank(),
-                            layerEventsEditable = !imported,
+                            literalToolNumbers = imported,
+                            inlineFilters = false,
+                            layerEventsEditable = !imported && !sequential && !preview.sequentialOrder,
+                            sequentialOrder = sequential || preview.sequentialOrder,
                             toolpathOpacity = toolpathOpacity,
                             onToolpathOpacityChanged = onToolpathOpacityChanged,
                             toolpathDepthContrast = toolpathDepthContrast,
@@ -7846,12 +7716,16 @@ private fun PreviewSheet(
 @Composable
 private fun PreviewSummaryHeader(
     summary: PreviewSummary,
+    activity: LayerActivity?,
     expanded: Boolean,
     loading: Boolean,
     onToggle: () -> Unit,
+    onEstimate: (() -> Unit)?,
+    onMaximize: (() -> Unit)?,
+    filters: @Composable () -> Unit,
 ) {
     val durationText = when {
-        summary.duration == null -> stringResource(R.string.not_available_short)
+        summary.duration == null -> stringResource(R.string.activity_summary)
         summary.duration.underOneMinute -> stringResource(R.string.duration_under_one_minute)
         summary.duration.hours > 0 -> stringResource(
             R.string.duration_hours_minutes,
@@ -7860,68 +7734,62 @@ private fun PreviewSummaryHeader(
         )
         else -> stringResource(R.string.duration_minutes, summary.duration.minutes)
     }
-    val filamentText = if (summary.filamentGrams != null && summary.filamentMeters != null) {
-        stringResource(
-            R.string.filament_usage_compact,
-            summary.filamentGrams,
-            summary.filamentMeters,
+    val filamentText = when {
+        summary.filamentGrams != null && summary.filamentMeters != null -> stringResource(
+            R.string.filament_usage_compact, summary.filamentGrams, summary.filamentMeters,
         )
-    } else {
-        stringResource(R.string.not_available_short)
+        summary.filamentGrams != null -> summary.filamentGrams.shortMm() + " g"
+        summary.filamentMeters != null -> summary.filamentMeters.shortMm() + " m"
+        activity != null -> stringResource(R.string.activity_movements,
+            java.text.NumberFormat.getIntegerInstance(LocalConfiguration.current.locales[0]).format(activity.total))
+        else -> null
     }
     val toggleDescription = stringResource(
         if (expanded) R.string.collapse_preview_controls else R.string.expand_preview_controls,
     )
-    Surface(
-        onClick = onToggle,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = Color.Transparent,
-        contentColor = DuckyPalette.text,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Surface(
+            modifier = Modifier.weight(1f),
+            onClick = { onEstimate?.invoke() },
+            enabled = onEstimate != null,
+            shape = RoundedCornerShape(16.dp),
+            color = Color.Transparent,
+            contentColor = DuckyPalette.text,
         ) {
-            Icon(
-                Icons.Default.Schedule,
-                contentDescription = stringResource(R.string.estimated_print_time),
-                modifier = Modifier.size(18.dp),
-                tint = WorkspaceAccent,
-            )
-            Text(
-                durationText,
-                maxLines = 1,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.width(4.dp))
-            Icon(
-                Icons.Default.Straighten,
-                contentDescription = stringResource(R.string.filament_usage),
-                modifier = Modifier.size(18.dp),
-                tint = WorkspaceAccent,
-            )
-            Text(
-                filamentText,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = DuckyPalette.text,
-                style = MaterialTheme.typography.labelLarge,
-            )
-            if (loading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    color = WorkspaceAccent,
-                    strokeWidth = 2.dp,
-                )
+            Row(
+                Modifier.heightIn(min = 46.dp).padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Icon(if (summary.duration == null) Icons.Default.Layers else Icons.Default.Schedule,
+                            stringResource(R.string.inspect_show_estimate),
+                            modifier = Modifier.size(16.dp), tint = WorkspaceAccent)
+                        Text(
+                            durationText, maxLines = 1, style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold, overflow = TextOverflow.Ellipsis,
+                        )
+                        if (onEstimate != null) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(16.dp), tint = WorkspaceAccent)
+                        }
+                    }
+                    if (filamentText != null) Text(filamentText, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = DuckyPalette.textMuted, style = MaterialTheme.typography.labelMedium)
+                }
             }
+        }
+        if (loading) {
+            CircularProgressIndicator(Modifier.size(18.dp), color = WorkspaceAccent, strokeWidth = 2.dp)
+        }
+        filters()
+        if (onMaximize != null) IconButton(onClick = onMaximize, modifier = Modifier.size(44.dp)) {
+            Icon(Icons.Default.Fullscreen, stringResource(R.string.replay_full))
+        }
+        IconButton(onClick = onToggle, modifier = Modifier.size(44.dp)) {
             Icon(
-                imageVector = if (expanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
-                contentDescription = toggleDescription,
-                tint = DuckyPalette.text,
+                if (expanded) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+                contentDescription = toggleDescription, tint = DuckyPalette.text,
             )
         }
     }
@@ -7939,6 +7807,9 @@ internal fun PreviewControls(
     layerFilamentChangesAvailable: Boolean = false,
     printerTemplateAvailable: Boolean = false,
     layerEventsEditable: Boolean = true,
+    literalToolNumbers: Boolean = false,
+    inlineFilters: Boolean = true,
+    sequentialOrder: Boolean = false,
     toolpathOpacity: Float,
     onToolpathOpacityChanged: (Float) -> Unit,
     toolpathDepthContrast: Float,
@@ -7980,7 +7851,7 @@ internal fun PreviewControls(
         (toolpathDepthContrast * 100).roundToInt(),
     )
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (inlineFilters) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 stringResource(R.string.preview_color_mode),
                 fontWeight = FontWeight.SemiBold,
@@ -8015,17 +7886,28 @@ internal fun PreviewControls(
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
-                stringResource(
-                    R.string.layer_range,
-                    safeStartLayer + 1,
-                    safeEndLayer + 1,
-                    preview.layerCount,
-                ),
-                fontWeight = FontWeight.Bold,
+                when {
+                    selectedRange.start.roundToInt() == selectedRange.endInclusive.roundToInt() ->
+                        stringResource(R.string.preview_layer_number, selectedRange.start.roundToInt() + 1, preview.layerCount)
+                    selectedRange.start.roundToInt() == 0 && selectedRange.endInclusive.roundToInt() == preview.layerCount - 1 ->
+                        stringResource(R.string.preview_layer_count, preview.layerCount)
+                    else -> stringResource(
+                        R.string.inspect_range, selectedRange.start.roundToInt() + 1,
+                        selectedRange.endInclusive.roundToInt() + 1, preview.layerCount,
+                    )
+                },
+                modifier = Modifier.weight(1f),
+                fontWeight = FontWeight.SemiBold,
             )
+            val firstHeight = preview.navigationHeight(selectedRange.start.roundToInt())
+            val lastHeight = preview.navigationHeight(selectedRange.endInclusive.roundToInt())
             Text(
-                stringResource(R.string.z_range, preview.minZMm, preview.maxZMm),
-                color = DuckyPalette.textMuted,
+                when {
+                    firstHeight == null || lastHeight == null -> stringResource(R.string.z_range, preview.minZMm, preview.maxZMm)
+                    firstHeight == lastHeight -> stringResource(R.string.inspect_z, firstHeight.shortMm())
+                    else -> stringResource(R.string.inspect_z_span, firstHeight.shortMm(), lastHeight.shortMm())
+                },
+                color = DuckyPalette.textMuted, style = MaterialTheme.typography.labelLarge,
             )
         }
         if (preview.layerCount > 1) {
@@ -8117,6 +7999,7 @@ internal fun PreviewControls(
                 )
             }
         }
+        if (sequentialOrder) AssistNote(stringResource(R.string.inspect_by_object))
         if (layerEventsEditable) {
         val selectedLayerIndex = selectedRange.endInclusive.roundToInt()
         val selectedLayerZ = preview.printZForLayer(selectedLayerIndex)
@@ -8413,7 +8296,7 @@ internal fun PreviewControls(
                                 ) {}
                                 Spacer(Modifier.width(7.dp))
                                 Text(
-                                    stringResource(R.string.preview_filament_number, tool + 1),
+                                    if (literalToolNumbers) "T$tool" else stringResource(R.string.preview_filament_number, tool + 1),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = DuckyPalette.text,
                                 )
@@ -8423,12 +8306,12 @@ internal fun PreviewControls(
                     }
                 }
         }
-        Text(
+        if (inlineFilters) Text(
             stringResource(R.string.preview_visible_features),
             fontWeight = FontWeight.SemiBold,
             style = MaterialTheme.typography.labelLarge,
         )
-        ToolpathStyles.chunked(2).forEach { rowStyles ->
+        if (inlineFilters) ToolpathStyles.chunked(2).forEach { rowStyles ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),

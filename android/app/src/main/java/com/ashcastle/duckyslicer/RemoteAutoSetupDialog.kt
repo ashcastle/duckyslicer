@@ -33,7 +33,22 @@ internal data class RemoteSetupBinding(
     val onRead: (String) -> Unit,
     val onDismiss: (RemoteAutoSetup) -> Unit,
     val onApply: (RemoteAutoSetup, SliceOptions) -> Unit,
+    val slice: SliceOutcome? = null,
+    val onPrepare: (() -> Unit)? = null,
 )
+
+internal fun RemoteSetupBinding.printWarnings(profile: RemoteDeviceProfile): List<Int> = buildList {
+    val printer = current.printerProfile
+    if (printer.id.startsWith("remote-") && printer.id != profile.remotePrinterId(current.nozzleDiameter)) {
+        add(R.string.printer_other_target)
+    }
+    if (profile.kind == RemoteDeviceKind.KLIPPER && current.gcodeFlavor != "klipper") {
+        add(R.string.printer_wrong_firmware)
+    }
+    val warnings = slice?.warnings.orEmpty()
+    if (SliceWarningCode.NOZZLE_HARDNESS in warnings) add(R.string.nozzle_hardness_warning)
+    warnings.topFinishingMessage()?.let { add(it) }
+}
 
 @Composable
 internal fun RemoteAutoSetupDialog(
@@ -52,6 +67,11 @@ internal fun RemoteAutoSetupDialog(
     val proposed = remember(setup, current, width, depth, height, firmware) {
         setup.proposal(current, width.millimeters(), depth.millimeters(), height.millimeters(), firmware)
     }
+    val canReuse = current.bedOriginX == 0f && current.bedOriginY == 0f &&
+        current.bedPolygon == rectangularBedPolygon(current.bedSizeX, current.bedSizeY) &&
+        current.bedExcludeArea.isEmpty() &&
+        current.bedSizeX in 50f..machine.bedSizeX && current.bedSizeY in 50f..machine.bedSizeY &&
+        current.maxPrintHeight in 50f..machine.maxPrintHeight
     val dismiss = { binding.onDismiss(setup) }
     AlertDialog(
         onDismissRequest = dismiss,
@@ -86,6 +106,23 @@ internal fun RemoteAutoSetupDialog(
                     SetupDimension(R.string.bed_width, width, machine.bedSizeX) { width = it }
                     SetupDimension(R.string.bed_depth, depth, machine.bedSizeY) { depth = it }
                     SetupDimension(R.string.max_print_height, height, machine.maxPrintHeight) { height = it }
+                    val differsFromProject = width.millimeters() != current.bedSizeX ||
+                        depth.millimeters() != current.bedSizeY || height.millimeters() != current.maxPrintHeight
+                    if (canReuse && differsFromProject) {
+                        TextButton(onClick = {
+                            width = editableDecimal(current.bedSizeX)
+                            depth = editableDecimal(current.bedSizeY)
+                            height = editableDecimal(current.maxPrintHeight)
+                        }) { Text(stringResource(R.string.printer_reuse_dimensions)) }
+                    } else if (width.millimeters() != machine.bedSizeX || depth.millimeters() != machine.bedSizeY ||
+                        height.millimeters() != machine.maxPrintHeight
+                    ) {
+                        TextButton(onClick = {
+                            width = editableDecimal(machine.bedSizeX)
+                            depth = editableDecimal(machine.bedSizeY)
+                            height = editableDecimal(machine.maxPrintHeight)
+                        }) { Text(stringResource(R.string.printer_restore_limits)) }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth().toggleable(
                             value = confirmed,
@@ -122,6 +159,9 @@ internal fun RemoteAutoSetupDialog(
                         },
                         onSelected = { firmware = it },
                     )
+                    if (firmware.isBlank()) {
+                        Text(stringResource(R.string.printer_choose_firmware), color = DuckyPalette.textMuted)
+                    }
                 }
                 if (proposed != null) {
                     Text(
@@ -148,7 +188,17 @@ internal fun RemoteAutoSetupDialog(
                     depth.millimeters() in 50f..machine.bedSizeY &&
                     height.millimeters() in 50f..machine.maxPrintHeight
                 ) {
-                    Text(stringResource(R.string.remote_setup_material), color = DuckyPalette.error)
+                    val slots = current.resolvedFilamentSlots()
+                    val reason = when {
+                        slots.size != 1 -> R.string.printer_single_material
+                        setup.filamentDiameter != null &&
+                            kotlin.math.abs(current.filamentDiameter - setup.filamentDiameter) > 0.001f ->
+                            R.string.printer_material_diameter
+                        slots.first().filamentStartGcode.isNotBlank() || slots.first().filamentEndGcode.isNotBlank() ->
+                            R.string.printer_material_scripts
+                        else -> R.string.remote_setup_material
+                    }
+                    Text(stringResource(reason), color = DuckyPalette.error)
                 }
                 Text(stringResource(R.string.remote_setup_note), style = MaterialTheme.typography.bodySmall)
             }
@@ -169,14 +219,22 @@ private fun String.millimeters(): Float = replace(',', '.').toFloatOrNull() ?: F
 
 @Composable
 private fun SetupDimension(label: Int, value: String, maximum: Float, onChange: (String) -> Unit) {
+    val invalid = value.millimeters() !in 50f..maximum
     OutlinedTextField(
         value = value,
         onValueChange = { if (it.matches(DECIMAL_INPUT)) onChange(it) },
         label = { Text(stringResource(label)) },
         suffix = { Text("mm") },
-        isError = value.millimeters() !in 50f..maximum,
+        isError = invalid,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = Modifier.fillMaxWidth(),
     )
+    if (invalid) {
+        Text(
+            stringResource(R.string.printer_dimension_range, editableDecimal(maximum)),
+            color = DuckyPalette.error,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
 }

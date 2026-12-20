@@ -1,0 +1,11 @@
+<|im_start|>system
+Choose the main 3D printing issue. Use one JSON key from these labels:
+bed first layer not sticking; string hairs between parts; foot first layer flares; weak part breaks; ghost ripples after corners; over rough overhang; bridge sag across a gap; top holes on top; support support hard to remove; step visible layers; time print faster; material save plastic; flow extrusion missing; shift entire layers offset; other unclear, irrelevant or unsafe; extra too much plastic; join vertical seam; scratch nozzle hitting print; size dimensional error; thin tiny features missing; blob random bumps; curl corners lift while printing; heat tiny features not cooling; floor rough surface over supports<|im_end|>
+<|im_start|>user
+{{symptom}}<|im_end|>
+<|im_start|>assistant
+<think>
+
+</think>
+
+{"issue":"

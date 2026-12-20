@@ -1,0 +1,34 @@
+<resources>
+    <string name="activity_title">층별 압출 이동</string>
+    <string name="activity_moves">%1$d회</string>
+    <string name="activity_count">%1$d층 · 압출 이동 %2$d회</string>
+    <string name="activity_legend">전체 재료를 기준으로 원본의 압출 이동을 셉니다. 한 막대에 여러 층이 들어가면 가장 큰 값을 표시합니다.</string>
+    <string name="activity_peak">이동 최다</string>
+    <string name="activity_gap">압출 없는 층 %1$d개</string>
+    <string name="activity_gap_hint">출력 구간 중 XY 압출 이동이 없는 층입니다. 앞뒤 층과 사용자 명령을 확인하세요.</string>
+    <string name="activity_next_gap">다음 빈 층</string>
+    <string name="activity_switch">첫 재료 전환</string>
+    <string name="activity_switched">재료 전환</string>
+    <string name="activity_inspect">층별 보기</string>
+    <string name="activity_all">%1$d층 · 압출 이동 %2$s회</string>
+    <string name="activity_unmarked">이 파일에서 XY 압출 이동을 찾지 못했습니다.</string>
+    <string name="activity_first">처음 나오는 층</string>
+    <string name="activity_milestones">확인할 곳</string>
+    <string name="activity_hidden">현재 필터로는 선택한 층의 경로가 보이지 않습니다.</string>
+    <string name="activity_open">%1$d층 보기</string>
+    <string name="activity_open_until">%1$d층까지 보기</string>
+    <string name="activity_elsewhere">현재 구간에 없는 경로입니다. 처음 나오는 %1$d층에서 볼 수 있습니다.</string>
+    <string name="activity_missing_combination">이 조합으로 표시할 경로가 없습니다. 다른 재료나 경로를 선택하세요.</string>
+    <string name="activity_limits">압출 경로 범위</string>
+    <string name="activity_detail">상세</string>
+    <string name="activity_peak_speed">최대 지시 속도</string>
+    <string name="activity_speed">%1$s mm/s · %2$d층</string>
+    <string name="activity_range">%1$s ~ %2$s mm</string>
+    <string name="activity_bounds_warning">%1$d층에 프린터 범위를 벗어나는 압출 경로가 있습니다. 출력 전에 좌표를 확인하세요.</string>
+    <string name="activity_bounds_mini">%1$d층 좌표 확인</string>
+    <string name="activity_explain">각 층에서 읽은 압출 이동의 중심선과 지시 속도입니다. 매크로, 장비 오프셋, 노즐 폭, 가속도는 반영하지 않습니다.</string>
+    <string name="activity_change_layers">재료가 바뀌는 층 %1$d개</string>
+    <string name="activity_change_first">%1$d층부터</string>
+    <string name="activity_summary">경로 분석</string>
+    <string name="activity_movements">압출 이동 %1$s회</string>
+</resources>

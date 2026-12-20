@@ -15,6 +15,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CORPUS_ROOT = ROOT / "qualification/corpus"
 MANIFEST = CORPUS_ROOT / "manifest.json"
+REFERENCE_WIDTHS_MM = {
+    "initial_layer_line_width": 0.50,
+    "outer_wall_line_width": 0.42,
+    "inner_wall_line_width": 0.45,
+    "top_surface_line_width": 0.42,
+    "sparse_infill_line_width": 0.45,
+    "internal_solid_infill_line_width": 0.45,
+    "support_line_width": 0.42,
+}
 REQUIRED_CASES = {
     "simple-part",
     "hollow-topology",
@@ -205,6 +214,10 @@ def validate(manifest: dict[str, object], *, check_files: bool = True) -> None:
     }
     if not isinstance(profile, dict) or any(profile.get(key) != value for key, value in required_profile.items()):
         raise CorpusError("Qualification manifest profile identity is incomplete")
+    keys = manifest.get("profileFingerprintKeys")
+    if (profile.get("lineWidthsMm") != REFERENCE_WIDTHS_MM or not isinstance(keys, list)
+            or any(name not in keys for name in REFERENCE_WIDTHS_MM)):
+        raise CorpusError("Reference line widths must be fixed and included in profile fingerprints")
 
     models = manifest.get("models")
     generated = generated_bytes()

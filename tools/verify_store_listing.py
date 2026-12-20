@@ -371,8 +371,12 @@ def _verify_foreground_service_sources(repository_root: Path) -> None:
         if marker not in sources["slice composition"]
     ]
     ui_markers = (
-        "onSlice(false)",
-        "onSlice(true)",
+        "onSlice = { pendingSlice = false }",
+        "onSliceAll = { pendingSlice = true }",
+        "val all = pendingSlice ?: return@LaunchedEffect",
+        "if (!plateActionsEnabled || profileBusy)",
+        "if (blocked != null)",
+        "onSlice(all)",
         "gcodePreviewImportModel.clearDocument()",
         "onClick = onSlice",
         "onClick = onSliceAll",

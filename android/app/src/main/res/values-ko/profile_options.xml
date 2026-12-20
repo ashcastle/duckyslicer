@@ -1,0 +1,29 @@
+<resources>
+    <string name="choice_aligned">솔기 정렬</string>
+    <string name="choice_nearest">가까운 지점</string>
+    <string name="choice_back">뒤쪽</string>
+    <string name="choice_random">무작위</string>
+    <string name="choice_no_ironing">다림질 끄기</string>
+    <string name="choice_top">모든 윗면</string>
+    <string name="choice_topmost">가장 높은 윗면</string>
+    <string name="choice_solid">모든 솔리드 면</string>
+    <string name="choice_auto">자동</string>
+    <string name="choice_default">기본값</string>
+    <string name="choice_organic">유기형</string>
+    <string name="choice_tree_slim">가는 나무형</string>
+    <string name="choice_tree_strong">튼튼한 나무형</string>
+    <string name="choice_tree_hybrid">혼합 나무형</string>
+    <string name="choice_snug">밀착형</string>
+    <string name="choice_hollow">속 비우기</string>
+    <string name="choice_rect_grid">직선 격자</string>
+    <string name="choice_interlaced">교차 직선</string>
+    <string name="choice_displacement">경로 이동</string>
+    <string name="choice_extrusion">압출량 조절</string>
+    <string name="choice_combined">혼합</string>
+    <string name="choice_classic">기본형</string>
+    <string name="choice_perlin">펄린</string>
+    <string name="choice_billow">물결형</string>
+    <string name="choice_ridged">능선형</string>
+    <string name="choice_voronoi">보로노이</string>
+    <string name="profile_show_matches">전체 결과</string>
+</resources>

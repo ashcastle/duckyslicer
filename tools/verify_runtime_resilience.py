@@ -332,7 +332,10 @@ def verify_resilience(sources: dict[str, str]) -> None:
         "val plateIds: List<String>",
         "val completedCount: Int",
         "val currentPlateId: String?",
-        "fun start(plateIds: List<String>)",
+        "fun start(plateIds: List<String>, completed: Set<String> = emptySet())",
+        "val (available, pending) = plateIds.partition { it in completed }",
+        "if (pending.isEmpty()) return false",
+        "plateIds = available + pending, completedCount = available.size",
         "fun claimNext()",
         "fun complete(plateId: String)",
         "fun requestCancellation()",
@@ -363,7 +366,9 @@ def verify_resilience(sources: dict[str, str]) -> None:
     for marker in (
         "R.string.slice_all_plates",
         "R.string.slicing_all_plates_progress",
-        "projectPlates.count { it.objects.isNotEmpty() } >= 2",
+        "val printableCount = projectPlates.count { it.objects.isNotEmpty() }",
+        "if (printableCount >= 2)",
+        "pendingCount < printableCount -> stringResource(R.string.prep_resume_count, pendingCount)",
     ):
         if marker not in workspace:
             raise VerificationError(f"plate batch UI contract is missing: {marker}")
@@ -548,7 +553,12 @@ def verify_resilience(sources: dict[str, str]) -> None:
     ):
         if marker not in main:
             raise VerificationError(f"profile share Activity contract is missing: {marker}")
-    for marker in ("onShareProfiles: () -> Unit", "R.string.share_profiles", "onShareProfiles()"):
+    for marker in (
+        "onShareProfiles: () -> Unit",
+        "R.string.share_profiles",
+        "onShareProfiles = onShareProfiles",
+        "CommandGroup.EXPORT, profileEnabled, onShareProfiles",
+    ):
         if marker not in workspace:
             raise VerificationError(f"profile share UI is missing: {marker}")
 

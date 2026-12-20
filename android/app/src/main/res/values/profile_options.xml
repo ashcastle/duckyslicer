@@ -1,0 +1,29 @@
+<resources>
+    <string name="choice_aligned">Aligned</string>
+    <string name="choice_nearest">Nearest</string>
+    <string name="choice_back">Back</string>
+    <string name="choice_random">Random</string>
+    <string name="choice_no_ironing">No ironing</string>
+    <string name="choice_top">All top surfaces</string>
+    <string name="choice_topmost">Topmost surface</string>
+    <string name="choice_solid">All solid surfaces</string>
+    <string name="choice_auto">Automatic</string>
+    <string name="choice_default">Default</string>
+    <string name="choice_organic">Organic</string>
+    <string name="choice_tree_slim">Slim tree</string>
+    <string name="choice_tree_strong">Strong tree</string>
+    <string name="choice_tree_hybrid">Hybrid tree</string>
+    <string name="choice_snug">Snug</string>
+    <string name="choice_hollow">Hollow</string>
+    <string name="choice_rect_grid">Rectilinear grid</string>
+    <string name="choice_interlaced">Interlaced rectilinear</string>
+    <string name="choice_displacement">Displacement</string>
+    <string name="choice_extrusion">Extrusion</string>
+    <string name="choice_combined">Combined</string>
+    <string name="choice_classic">Classic</string>
+    <string name="choice_perlin">Perlin</string>
+    <string name="choice_billow">Billow</string>
+    <string name="choice_ridged">Ridged multifractal</string>
+    <string name="choice_voronoi">Voronoi</string>
+    <string name="profile_show_matches">All matches</string>
+</resources>

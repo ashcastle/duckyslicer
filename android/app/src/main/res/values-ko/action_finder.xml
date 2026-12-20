@@ -1,0 +1,21 @@
+<resources>
+    <string name="commands_title">빠른 작업</string>
+    <string name="commands_search">작업 찾기</string>
+    <string name="commands_open">열기</string>
+    <string name="commands_tools">도구</string>
+    <string name="commands_export">내보내기</string>
+    <string name="commands_favorites">고정한 작업</string>
+    <string name="commands_edit">고정</string>
+    <string name="commands_done">완료</string>
+    <string name="commands_pin_note">자주 쓰는 작업을 최대 4개까지 메뉴 위에 고정할 수 있습니다.</string>
+    <string name="commands_pinned">%1$s 고정 해제</string>
+    <string name="commands_pin">%1$s 고정</string>
+    <string name="commands_clear">검색어 지우기</string>
+    <string name="commands_nothing">현재 화면에 맞는 작업이 없습니다. 모델이나 미리보기를 선택하고 다시 찾아보세요.</string>
+    <string name="commands_size">크기 조절과 베드 맞춤</string>
+    <string name="commands_position">위치와 정렬</string>
+    <string name="commands_rotate">회전과 반전</string>
+    <string name="commands_tools_model">모델 도구</string>
+    <string name="commands_appearance">미리보기 설정</string>
+    <string name="commands_clear_pins">모두 해제</string>
+</resources>

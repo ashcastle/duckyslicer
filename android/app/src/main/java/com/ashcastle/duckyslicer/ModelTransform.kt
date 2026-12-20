@@ -110,9 +110,9 @@ internal fun ModelTransform.withAxisScale(
     val maximumFactor = scales.minOf { range.endInclusive / it }
     val factor = (bounded / current).coerceIn(minimumFactor, maximumFactor)
     return copy(
-        scale = scale * factor,
-        scaleY = scaleY * factor,
-        scaleZ = scaleZ * factor,
+        scale = (scale * factor).coerceIn(range),
+        scaleY = (scaleY * factor).coerceIn(range),
+        scaleZ = (scaleZ * factor).coerceIn(range),
     )
 }
 
@@ -476,8 +476,10 @@ internal fun ProjectObject.placedModelFootprint(
     bedSizeX: Float,
     bedSizeY: Float,
 ): PlacedModelFootprint {
-    val geometry = geometry()
-    val minimumRotatedZ = transform.minimumRotatedZ(this)
+    val center = geometry().center
+    val basis = PlacementBasis(transform)
+    val tx = bedSizeX / 2f + transform.offsetXmm
+    val ty = bedSizeY / 2f + transform.offsetYmm
     val triangleCount = modelPartVolumes.sumOf { it.model.previewTriangles.size / 9 }
     val footprint = FloatArray(triangleCount * 6)
     var output = 0
@@ -485,25 +487,13 @@ internal fun ProjectObject.placedModelFootprint(
         val triangles = volume.model.previewTriangles
         var index = 0
         while (index + 8 < triangles.size) {
-            val a = transform.placeVertex(
-                triangles[index], triangles[index + 1], triangles[index + 2],
-                geometry, bedSizeX, bedSizeY, minimumRotatedZ,
-            )
-            val b = transform.placeVertex(
-                triangles[index + 3], triangles[index + 4], triangles[index + 5],
-                geometry, bedSizeX, bedSizeY, minimumRotatedZ,
-            )
-            val c = transform.placeVertex(
-                triangles[index + 6], triangles[index + 7], triangles[index + 8],
-                geometry, bedSizeX, bedSizeY, minimumRotatedZ,
-            )
-            footprint[output++] = a[0]
-            footprint[output++] = a[1]
-            footprint[output++] = b[0]
-            footprint[output++] = b[1]
-            footprint[output++] = c[0]
-            footprint[output++] = c[1]
-            index += 9
+            repeat(3) {
+                val x = triangles[index++] - center[0]
+                val y = triangles[index++] - center[1]
+                val z = triangles[index++] - center[2]
+                footprint[output++] = basis.x(x, y, z) + tx
+                footprint[output++] = basis.y(x, y, z) + ty
+            }
         }
     }
     return PlacedModelFootprint(if (output == footprint.size) footprint else footprint.copyOf(output))
@@ -627,26 +617,21 @@ internal fun ModelTransform.minimumRotatedZ(projectObject: ProjectObject): Float
 
 internal fun ModelTransform.placedHeight(projectObject: ProjectObject): Float {
     val geometry = projectObject.geometry()
-    val minimumRotatedZ = minimumRotatedZ(projectObject)
+    val center = geometry.center
+    val basis = PlacementBasis(this)
+    var minimum = Float.POSITIVE_INFINITY
     var maximum = Float.NEGATIVE_INFINITY
     projectObject.modelPartVolumes.forEach { volume ->
         val vertices = volume.model.placementVertices
         var index = 0
         while (index + 2 < vertices.size) {
-            val placed = placeVertex(
-                vertices[index],
-                vertices[index + 1],
-                vertices[index + 2],
-                geometry,
-                bedSizeX = 0f,
-                bedSizeY = 0f,
-                minimumRotatedZ = minimumRotatedZ,
-            )
-            maximum = maxOf(maximum, placed[2])
+            val z = basis.z(vertices[index] - center[0], vertices[index + 1] - center[1], vertices[index + 2] - center[2])
+            minimum = minOf(minimum, z)
+            maximum = maxOf(maximum, z)
             index += 3
         }
     }
-    return (maximum - offsetZmm).takeIf { it.isFinite() && it > 0f }
+    return (maximum - minimum).takeIf { it.isFinite() && it > 0f }
         ?: ((geometry.maxZ - geometry.minZ) * scaleZ).coerceAtLeast(HeightRangeModifiers.MIN_RANGE_MM)
 }
 

@@ -1,0 +1,37 @@
+<resources>
+    <string name="mesh_open">Check model</string>
+    <string name="mesh_title">Mesh inspection</string>
+    <string name="mesh_part">Part %1$d</string>
+    <string name="mesh_use_source">Checking the original STL…</string>
+    <string name="mesh_limit">Detailed checks are available up to %1$d triangles per part. This limit does not affect slicing.</string>
+    <string name="mesh_failed">Could not read the original mesh. Reopen the model and try again.</string>
+    <string name="mesh_errors">Check the marked areas</string>
+    <string name="mesh_simple">No edge or face errors found</string>
+    <string name="mesh_shape">Source geometry</string>
+    <string name="mesh_faces">Triangles</string>
+    <string name="mesh_shells">Connected shells</string>
+    <string name="mesh_area">Surface area</string>
+    <string name="mesh_volume">Enclosed volume</string>
+    <string name="mesh_boundary">Boundary edges</string>
+    <string name="mesh_shared">Edges shared by 3+ faces</string>
+    <string name="mesh_orientation">Edges with inconsistent winding</string>
+    <string name="mesh_copies">Duplicate faces</string>
+    <string name="mesh_flat">Zero-area faces</string>
+    <string name="mesh_opposed">Opposing duplicates</string>
+    <string name="mesh_changes">Faces to turn over</string>
+    <string name="mesh_bounds">Source coordinates in mm. The gray outline is a sample. Red marks show the first %1$d detected locations in this group.</string>
+    <string name="mesh_canvas">Source triangles and problem locations</string>
+    <string name="mesh_single">Location %1$d of %2$d</string>
+    <string name="mesh_conflict">These faces cannot be oriented consistently.</string>
+    <string name="mesh_open_note">An edge with only one face can leave a hole. Check the cross sections near the opening.</string>
+    <string name="mesh_shared_note">Some faces overlap or meet along an ambiguous edge. Check the original design before printing.</string>
+    <string name="mesh_scope">Checks exact matching edges before scaling. Counts use distinct, nonzero faces. Self-intersections, near misses and wall thickness are not evaluated.</string>
+    <string name="mesh_fix">Clean up a copy</string>
+    <string name="mesh_fix_title">Clean up on a new plate?</string>
+    <string name="mesh_fix_note">Remove %1$d redundant faces and turn over %2$d faces on a duplicate plate. The current plate stays intact. No vertices will be moved and no holes filled.</string>
+    <string name="mesh_fix_block">To preserve face assignments, cleanup requires a single unpainted part and space for a duplicate plate.</string>
+    <string name="mesh_fix_work">Rechecking the cleaned model…</string>
+    <string name="mesh_fix_failed">Could not verify the cleaned copy or the project changed. The original is unchanged.</string>
+    <string name="mesh_multiple">Checks run per part. No automatic cleanup for open, ambiguous or multiple shells.</string>
+    <string name="mesh_empty_volume">No measurable enclosed volume. Check the shape at layer height.</string>
+</resources>

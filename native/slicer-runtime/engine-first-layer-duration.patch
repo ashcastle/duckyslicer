@@ -1,0 +1,13 @@
+diff --git a/src/libslic3r/GCode/GCodeProcessor.cpp b/src/libslic3r/GCode/GCodeProcessor.cpp
+--- a/src/libslic3r/GCode/GCodeProcessor.cpp
++++ b/src/libslic3r/GCode/GCodeProcessor.cpp
+@@ -4456,7 +4456,8 @@
+                         char buf[256];
+                         sprintf(buf, "; estimated first layer printing time (%s mode) = %s\n",
+                                 (mode == PrintEstimatedStatistics::ETimeMode::Normal) ? "normal" : "silent",
+-                                get_time_dhms(machine.prepare_time).c_str());
++                                get_time_dhms(machine.layers_time.empty() ? 0.0f :
++                                    std::max(0.0f, machine.layers_time.front() - machine.prepare_time)).c_str());
+                         export_lines.append_line(buf);
+                         processed = true;
+                     }

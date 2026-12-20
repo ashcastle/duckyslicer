@@ -12,6 +12,8 @@ plugins {
 val repositoryRoot = rootDir.parentFile
 val nativeNdkDirectory = androidComponents.sdkComponents.ndkDirectory
 val generatedNativeOutput = layout.buildDirectory.dir("generated/native-libs")
+val generatedAssistantOutput = layout.buildDirectory.dir("generated/assistant-libs")
+val assistantRuntime = repositoryRoot.resolve("native/assistant")
 val generatedSharedRuntime = layout.buildDirectory.dir("generated/shared-runtime")
 val generatedDebugEngine = layout.buildDirectory.dir("generated/slicer-runtime/debug")
 val generatedReleaseEngine = layout.buildDirectory.dir("generated/slicer-runtime/release")
@@ -169,6 +171,32 @@ val generateOrcaImportParents = tasks.register<Exec>("generateOrcaImportParents"
 }
 generateOrcaProfileCatalog.configure { dependsOn(generateOrcaImportParents) }
 
+val verifyAdvisorAssets = tasks.register<Exec>("verifyAdvisorAssets") {
+    group = "verification"
+    description = "Check the adapter, prompt, sources and native label order offline."
+    workingDir(repositoryRoot)
+    commandLine("python3", "tools/advisor/verify_package.py")
+}
+
+val buildAssistantNative = tasks.register<Exec>("buildAssistantNative") {
+    group = "build"
+    description = "Builds the opt-in on-device advisor for arm64-v8a. No model download."
+    val output = generatedAssistantOutput.map { it.file("arm64-v8a/libduck_assist.so") }
+    val preparer = repositoryRoot.resolve("tools/prepare_assistant.py")
+    workingDir(repositoryRoot)
+    inputs.dir(assistantRuntime)
+    inputs.file(preparer)
+    inputs.property("androidNdkVersion", "28.2.13676358")
+    outputs.file(output)
+    doFirst {
+        commandLine(
+            "python3", preparer.absolutePath,
+            "--ndk", nativeNdkDirectory.get().asFile.absolutePath,
+            "--out", output.get().asFile.absolutePath,
+        )
+    }
+}
+
 val buildRustNative = tasks.register<Exec>("buildRustNative") {
     group = "build"
     description = "Builds the Rust JNI library for arm64-v8a."
@@ -249,6 +277,8 @@ fun registerOfflineLicenseBundle(variant: String, dependencyInventory: TaskProvi
         )
         inputs.file(offlineLicenseGenerator)
         inputs.file(nativeLicensePolicy)
+        inputs.file(assistantRuntime.resolve("sources.env"))
+        inputs.file(assistantRuntime.resolve("LLAMA-LICENSE.txt"))
         inputs.file(slicerRuntimePreparer)
         inputs.file(repositoryRoot.resolve("build/native-slicer/cache/runtime-arm64-v8a.json"))
         inputs.file(repositoryRoot.resolve("THIRD_PARTY_NOTICES.md"))
@@ -299,7 +329,7 @@ val prepareOpenSourceNotices = tasks.register<Sync>("prepareOpenSourceNotices") 
 }
 
 tasks.named("preBuild").configure {
-    dependsOn(buildRustNative, generateAndroidTranslations, prepareOpenSourceNotices)
+    dependsOn(buildRustNative, buildAssistantNative, verifyAdvisorAssets, generateAndroidTranslations, prepareOpenSourceNotices)
 }
 
 android {
@@ -395,6 +425,7 @@ android {
     sourceSets.getByName("main").jniLibs.directories.apply {
         clear()
         add(generatedNativeOutput.get().asFile.absolutePath)
+        add(generatedAssistantOutput.get().asFile.absolutePath)
     }
     sourceSets.getByName("main").jniLibs.directories.add(
         generatedSharedRuntime.get().asFile.absolutePath,

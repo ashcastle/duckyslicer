@@ -42,6 +42,16 @@ from tools.run_desktop_orca_qualification import (
 
 
 class QualificationCorpusTest(unittest.TestCase):
+    def test_reference_widths_may_not_revert_to_automatic_or_escape_comparison(self) -> None:
+        profile = load_manifest()
+        profile["effectiveProfile"]["lineWidthsMm"]["support_line_width"] = 0
+        with self.assertRaisesRegex(CorpusError, "line widths"):
+            validate(profile)
+        profile = load_manifest()
+        profile["profileFingerprintKeys"].remove("outer_wall_line_width")
+        with self.assertRaisesRegex(CorpusError, "line widths"):
+            validate(profile)
+
     def test_desktop_build_cache_requires_the_exact_binary_digest(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             build = Path(directory)

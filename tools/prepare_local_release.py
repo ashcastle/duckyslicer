@@ -33,6 +33,7 @@ RELEASE_NATIVE_SYMBOLS = (
 EXPECTED_NATIVE_SYMBOL_ENTRIES = frozenset(
     {
         "arm64-v8a/libc++_shared.so.dbg",
+        "arm64-v8a/libduck_assist.so.dbg",
         "arm64-v8a/libduckyslicer.so.dbg",
         "arm64-v8a/libprusaslicer-jni.so.dbg",
     }

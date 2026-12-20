@@ -1,0 +1,13 @@
+<resources>
+    <string name="plates_nav">All plates</string>
+    <string name="plates_pending">To slice</string>
+    <string name="plates_sliced">Sliced</string>
+    <string name="plates_empty">Empty plate</string>
+    <string name="plates_active_actions">Manage %1$s</string>
+    <string name="plates_details">%1$d objects · %2$s mm · %3$s%% infill</string>
+    <string name="plates_filters">No plates in this view.</string>
+    <string name="plates_all_short">All %1$d</string>
+    <string name="plates_done_short">Ready %1$d</string>
+    <string name="plates_pending_short">To slice %1$d</string>
+    <string name="plates_not_current">Unchanged results are reused when slicing all plates.</string>
+</resources>

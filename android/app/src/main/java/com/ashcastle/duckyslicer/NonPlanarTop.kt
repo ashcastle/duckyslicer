@@ -19,14 +19,42 @@ internal fun SliceOptions.topFinishingConflict(
     pauses: LayerPauseEvents,
     changes: LayerFilamentChanges,
     custom: LayerCustomGCodeEvents,
-): Int? = when {
-    volumeCount != 1 || resolvedFilamentSlots().size != 1 -> R.string.nonplanar_single
-    !printerProfile.useRelativeEDistances -> R.string.nonplanar_relative
-    spiralMode || raftLayers > 0 || ironing.type != "no ironing" -> R.string.nonplanar_process
+): Int? = topFinishingConflictCode(volumeCount, pauses, changes, custom)?.topMessage()
+
+internal fun SliceOptions.topFinishingConflictCode(
+    volumeCount: Int,
+    pauses: LayerPauseEvents,
+    changes: LayerFilamentChanges,
+    custom: LayerCustomGCodeEvents,
+): SliceWarningCode? = when {
+    volumeCount != 1 || resolvedFilamentSlots().size != 1 -> SliceWarningCode.TOP_SINGLE
+    !printerProfile.useRelativeEDistances -> SliceWarningCode.TOP_RELATIVE
+    spiralMode || raftLayers > 0 || ironing.type != "no ironing" -> SliceWarningCode.TOP_PROCESS
     pauses.values.isNotEmpty() || changes.values.isNotEmpty() || custom.values.isNotEmpty() ->
-        R.string.nonplanar_events
+        SliceWarningCode.TOP_EVENTS
     else -> null
 }
+
+private fun SliceWarningCode.topMessage(): Int? = when (this) {
+    SliceWarningCode.NONPLANAR_APPLIED -> R.string.nonplanar_applied
+    SliceWarningCode.TOP_SINGLE -> R.string.nonplanar_single
+    SliceWarningCode.TOP_RELATIVE -> R.string.nonplanar_relative
+    SliceWarningCode.TOP_PROCESS -> R.string.nonplanar_process
+    SliceWarningCode.TOP_EVENTS -> R.string.nonplanar_events
+    SliceWarningCode.TOP_LIMIT -> R.string.top_limit
+    SliceWarningCode.TOP_SURFACE -> R.string.top_flat
+    SliceWarningCode.TOP_CLEARANCE -> R.string.top_clearance
+    SliceWarningCode.TOP_MOTION -> R.string.top_unsupported
+    SliceWarningCode.TOP_MIN_HEIGHT -> R.string.top_minimum
+    SliceWarningCode.TOP_NO_SKIN -> R.string.top_no_skin
+    SliceWarningCode.TOP_WRITE -> R.string.top_write
+    else -> null
+}
+
+internal fun Set<SliceWarningCode>.topFinishingMessage(): Int? =
+    firstNotNullOfOrNull { it.topMessage() } ?: R.string.nonplanar_skipped.takeIf {
+        SliceWarningCode.NONPLANAR_SKIPPED in this
+    }
 
 /**
  * Z anti-aliasing for Orca's top-surface strokes, never for imported G-code.
@@ -57,8 +85,18 @@ internal class NonPlanarTop(
     private var maxDrop = 0.0
     private var deepestLayer = 0
     private var strokes = 0
+    private var sawTop = false
+    private var sawHeightReserve = false
+    private var completed = false
+    var skipReason = SliceWarningCode.TOP_MOTION
+        private set
+
+    private fun exceededLimit(): Boolean {
+        skipReason = SliceWarningCode.TOP_LIMIT
+        return false
+    }
     val correction: TopCorrection?
-        get() = if (strokes == 0) null else
+        get() = if (!completed || strokes == 0) null else
             TopCorrection(deepestLayer, (maxDrop * 1000).roundToInt(), strokes)
 
     /** False discards the entire candidate, including any earlier changes. */
@@ -69,6 +107,14 @@ internal class NonPlanarTop(
         checkCanceled: () -> Unit,
         onProgress: (Int) -> Unit = {},
     ): Boolean {
+        checkCanceled()
+        if (!minimumHeight.isFinite() || minimumHeight < 0 || !nozzle.isFinite() ||
+            nozzle !in 0.05..2.0 || !maxSpeedZ.isFinite() || maxSpeedZ <= 0
+        ) return false
+        if (!surface.hasGentleSurface()) {
+            skipReason = SliceWarningCode.TOP_SURFACE
+            return false
+        }
         val length = source.length().coerceAtLeast(1)
         var progress = 0
         var processed = 0L
@@ -83,22 +129,32 @@ internal class NonPlanarTop(
                             onProgress(step)
                             progress = step
                         }
-                        if (destination.length() > byteLimit) return false
+                        if (destination.length() > byteLimit) return exceededLimit()
                     }
                     val line = input.readLine() ?: break
-                    if (line.length > 65_536) return false
+                    if (line.length > 65_536) return exceededLimit()
                     try {
                         if (!process(line, out)) return false
                     } catch (_: NumberFormatException) {
                         return false
                     }
                     processed += line.length + 1
-                    if (samples > 500_000) return false
+                    if (samples > 500_000) return exceededLimit()
                 }
             }
         }
         checkCanceled()
-        return changed && destination.length() in 1..byteLimit
+        if (!changed) {
+            skipReason = when {
+                !sawTop -> SliceWarningCode.TOP_NO_SKIN
+                !sawHeightReserve -> SliceWarningCode.TOP_MIN_HEIGHT
+                else -> SliceWarningCode.TOP_CLEARANCE
+            }
+            return false
+        }
+        if (destination.length() !in 1..byteLimit) return exceededLimit()
+        completed = true
+        return true
     }
 
     private fun process(line: String, out: BufferedWriter): Boolean {
@@ -112,12 +168,16 @@ internal class NonPlanarTop(
                 height = Double.NaN
             }
             line.startsWith(";Z:") || line.startsWith("; Z_HEIGHT:") ->
-                layerZ = line.substringAfter(':').trim().toDoubleOrNull() ?: return false
+                layerZ = line.substringAfter(':').trim().toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } ?: return false
             line.startsWith(";HEIGHT:") || line.startsWith("; LAYER_HEIGHT:") ->
-                height = line.substringAfter(':').trim().toDoubleOrNull() ?: return false
+                height = line.substringAfter(':').trim().toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } ?: return false
             line.startsWith(";TYPE:") || line.startsWith("; FEATURE:") -> {
                 val role = line.substringAfter(':').trim()
                 top = role == "Top surface"
+                if (top && layer > 1) {
+                    sawTop = true
+                    if (height - minimumHeight >= 0.005) sawHeightReserve = true
+                }
                 if (layer > 0 && role == "Custom") finished = true
                 if (finished && role != "Custom") return false
             }
@@ -229,7 +289,10 @@ internal class NonPlanarTop(
         val dx = x - startX
         val dy = y - startY
         val length = hypot(dx, dy)
-        val limit = minOf(0.08, 0.35 * height, height - minimumHeight, nozzle * 0.18)
+        // A rounded layer marker may differ slightly from the physical motion. Respect
+        // the smaller of the declared layer and the actual nominal gap.
+        val gap = min(height, z - previousZ)
+        val limit = minOf(0.08, 0.35 * gap, gap - minimumHeight, nozzle * 0.18)
         if (length !in 0.8..500.0 || limit < 0.005) return false
         val count = ceil(length / 0.25).toInt()
         if (extrusion / count < 0.00001) return false
@@ -239,13 +302,20 @@ internal class NonPlanarTop(
         val maxStep = step * 0.12
         for (i in 1 until count) {
             val t = i.toDouble() / count
-            val actual = surface.surfaceAt(startX + dx * t, startY + dy * t) ?: continue
+            val actual = surface.surfaceForTip(startX + dx * t, startY + dy * t, nozzle) ?: continue
             val error = z - actual
             if (error > 0 && error <= 0.5 * height + 0.001) {
                 drop[i] = minOf(limit, error, drop[i - 1] + maxStep)
             }
         }
         for (i in count - 1 downTo 1) drop[i] = min(drop[i], drop[i + 1] + maxStep)
+        // Restrict isolated dips at triangle seams without increasing the local correction.
+        var prior = 0.0
+        for (i in 1 until count) {
+            val here = drop[i]
+            drop[i] = min(here, (prior + 2 * here + drop[i + 1]) * 0.25)
+            prior = here
+        }
         val strokeDrop = drop.maxOrNull() ?: return false
         if (strokeDrop < 0.005) return false
 
@@ -258,13 +328,20 @@ internal class NonPlanarTop(
             deepestLayer = layer - 1
         }
         out.appendLine(";DUCKY_NONPLANAR_BEGIN")
+        var desiredExtrusion = 0.0
+        var emittedMicrons = 0L
         for (i in 1..count) {
             val t = i.toDouble() / count
-            val gapRatio = 1.0 - (drop[i - 1] + drop[i]) / (2 * height)
+            val gapRatio = 1.0 - (drop[i - 1] + drop[i]) / (2 * gap)
+            // Carry sub-micron E rounding into the next segment, not the next stroke.
+            desiredExtrusion += extrusion / count * gapRatio
+            val targetMicrons = kotlin.math.round(desiredExtrusion * 1_000_000).toLong()
+            val delta = (targetMicrons - emittedMicrons) / 1_000_000.0
+            emittedMicrons = targetMicrons
             out.append("G1 X").append(decimal.format(if (i == count) x else startX + dx * t))
                 .append(" Y").append(decimal.format(if (i == count) y else startY + dy * t))
                 .append(" Z").append(decimal.format(z - drop[i]))
-                .append(" E").append(decimal.format(extrusion / count * gapRatio))
+                .append(" E").append(decimal.format(delta))
             if (i == 1 && (hasFeed || adjustedFeed < feed)) out.append(" F").append(decimal.format(adjustedFeed))
             out.newLine()
         }

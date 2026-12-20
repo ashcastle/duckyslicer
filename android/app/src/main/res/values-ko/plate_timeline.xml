@@ -1,0 +1,20 @@
+<resources>
+    <string name="timeline_title">레이어 이벤트</string>
+    <string name="timeline_pause">일시정지</string>
+    <string name="timeline_color">T%1$d로 변경</string>
+    <string name="timeline_script">사용자 G-code</string>
+    <string name="timeline_template">프린터 템플릿</string>
+    <string name="timeline_explain">이벤트는 Z 높이에 저장됩니다. 레이어 설정을 바꾼 뒤에는 위치를 확인하세요.</string>
+    <string name="timeline_empty">이 플레이트에 저장된 이벤트가 없습니다.</string>
+    <string name="timeline_show">%1$d층 보기</string>
+    <string name="timeline_missing">현재 결과에 일치하는 층이 없습니다</string>
+    <string name="timeline_remove">이벤트 삭제</string>
+    <string name="timeline_delete">Z %2$s mm에서 ‘%1$s’ 이벤트를 삭제할까요?</string>
+    <string name="timeline_confirm">삭제</string>
+    <string name="timeline_deleted">이벤트를 바꾸면 다시 슬라이스해야 출력 파일에 반영됩니다.</string>
+    <string name="timeline_section">%2$d쪽 중 %1$d쪽</string>
+    <string name="timeline_previous">이전</string>
+    <string name="timeline_next">다음</string>
+    <string name="timeline_invalid_tool">사용할 수 없는 필라멘트 슬롯입니다</string>
+    <string name="timeline_item">Z %1$s mm</string>
+</resources>

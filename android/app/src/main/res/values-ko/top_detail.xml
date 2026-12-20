@@ -1,0 +1,26 @@
+<resources>
+    <string name="top_limit">모델이나 G-code가 기기에서 보정할 수 있는 범위를 넘어 평면 경로를 유지했습니다.</string>
+    <string name="top_flat">완만한 경사가 있는 윗면이 없어 평면 경로를 유지했습니다.</string>
+    <string name="top_clearance">노즐 주변의 여유와 높이 조건을 함께 만족하는 윗면 경로가 없어 평면 경로를 유지했습니다.</string>
+    <string name="top_unsupported">이동 명령이나 좌표 모드를 해석할 수 없어 평면 경로를 유지했습니다.</string>
+    <string name="top_minimum">프린터의 최소 층 높이 때문에 더 낮출 수 없어 평면 경로를 유지했습니다.</string>
+    <string name="top_no_skin">첫 층 위에 보정할 윗면 경로가 없어 평면 경로를 유지했습니다. 윗면 설정을 확인하세요.</string>
+    <string name="top_write">보정 파일을 저장할 수 없어 평면 경로를 유지했습니다. 기기의 저장 공간을 확인하세요.</string>
+    <string name="trace_full_width">전체 모델 너비로 보기</string>
+    <string name="trace_fit_section">이 층에 맞춰 확대</string>
+    <string name="trace_name">비평면 보정</string>
+    <string name="trace_card">%1$d개 경로 · 최대 %2$d µm</string>
+    <string name="trace_title">비평면 보정 내역</string>
+    <string name="trace_summary">%1$d개 층 · 총 %2$d개 경로</string>
+    <string name="trace_current">%1$d층</string>
+    <string name="trace_strokes">%1$d개 경로 · %2$s mm</string>
+    <string name="trace_detail">이 층에서 가장 많이 낮춘 경로</string>
+    <string name="trace_measure">최대 %1$s µm 낮춤</string>
+    <string name="trace_length">경로 길이 %1$s mm</string>
+    <string name="trace_caption">높이 차이를 확대해 표시합니다. 경로의 시작과 끝은 원래 층 높이로 유지됩니다.</string>
+    <string name="trace_show_layer">%1$d층 확대</string>
+    <string name="trace_overview">전체 보기</string>
+    <string name="trace_in_progress">저장된 G-code를 읽고 있습니다…</string>
+    <string name="trace_unavailable">상세 그래프를 불러올 수 없습니다. 단면에서 보정층을 확인하세요.</string>
+    <string name="trace_warning">출력 전 노즐 간섭을 확인하세요.</string>
+</resources>

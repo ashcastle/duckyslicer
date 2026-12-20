@@ -924,6 +924,17 @@ internal class ProjectStore(
         require(model.length() in 1..MAX_MODEL_IMPORT_BYTES)
     }
 
+    /** Everything that reaches the slicer. Selection and a plate's display name are UI-only. */
+    internal fun sliceMetadata(input: PlateSliceInput): JSONObject = JSONObject()
+        .put("plate", input.plateId)
+        .put("options", input.options.toProjectJson())
+        .put("pauses", input.layerPauseEvents.toProjectJson())
+        .put("changes", input.layerFilamentChanges.toProjectJson())
+        .put("custom", input.layerCustomGCodeEvents.toProjectJson())
+        .put("objects", JSONArray().also { array ->
+            input.objects.forEach { array.put(it.toStoredJson()) }
+        })
+
     private fun ProjectObject.toStoredJson(): JSONObject {
         return JSONObject()
             .put("id", id.takeIf { it.length in 1..MAX_ID_LENGTH } ?: error("Invalid object id"))

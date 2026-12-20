@@ -1,0 +1,20 @@
+<resources>
+    <string name="timeline_title">Layer events</string>
+    <string name="timeline_pause">Pause</string>
+    <string name="timeline_color">Switch to T%1$d</string>
+    <string name="timeline_script">Custom G-code</string>
+    <string name="timeline_template">Printer template</string>
+    <string name="timeline_explain">These events use the Z height. Check their positions after changing layer settings.</string>
+    <string name="timeline_empty">No saved events on this plate.</string>
+    <string name="timeline_show">Inspect layer %1$d</string>
+    <string name="timeline_missing">No matching layer in this slice</string>
+    <string name="timeline_remove">Remove this event</string>
+    <string name="timeline_delete">Remove %1$s at Z %2$s mm?</string>
+    <string name="timeline_confirm">Remove</string>
+    <string name="timeline_deleted">Re-slice after editing events to update the print file.</string>
+    <string name="timeline_section">%1$d of %2$d</string>
+    <string name="timeline_previous">Previous</string>
+    <string name="timeline_next">Next</string>
+    <string name="timeline_invalid_tool">Filament slot unavailable</string>
+    <string name="timeline_item">Z %1$s mm</string>
+</resources>

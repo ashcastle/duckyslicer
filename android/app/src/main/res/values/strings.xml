@@ -971,6 +971,8 @@
     <string name="background_slicing_body">Android keeps a slice running when you leave the app. When alerts are on, the progress alert can reopen DuckySlicer or cancel the slice. Models and G-code stay on this device.</string>
     <string name="printer_connection_data_title">Printer connections</string>
     <string name="printer_connection_data_body">Optional OctoPrint and Klipper access keys are protected by Android. Status checks and G-code are sent only to the printer address you add. Uploading a file does not start a print.</string>
+    <string name="advisor_data_title">Optional AI print advisor</string>
+    <string name="advisor_data_body">Downloading a model connects to Hugging Face and its delivery network, which receive your IP address and file request. You can also choose an existing file. Analysis is local. Symptom text is not sent or saved. Remove downloaded files in AI management.</string>
     <string name="no_tracking_title">No tracking</string>
     <string name="no_tracking_body">DuckySlicer has no developer-run accounts, analytics, ads, or cloud service. The source code page opens only when you choose to view it.</string>
     <string name="removing_data_title">Removing data</string>

@@ -51,11 +51,12 @@ internal data class RemoteAutoSetup(
             selected.quality.compatiblePrinters.matchesPrinter(printer) &&
             selected.quality.nozzleDiameter == nozzle &&
             selected.layerHeight in printer.minLayerHeight..printer.maxLayerHeight &&
-            selected.firstLayerHeight in printer.minLayerHeight..printer.maxLayerHeight
+            selected.firstLayerHeight in printer.minLayerHeight..printer.maxLayerHeight &&
+            selected.printSpeed <= minOf(printer.maxSpeedX, printer.maxSpeedY)
         ) {
             selected
         } else {
-            val layer = minOf(nozzle * 0.5f, 0.4f)
+            val layer = minOf(nozzle * 0.5f, 0.4f).coerceIn(printer.minLayerHeight, printer.maxLayerHeight)
             val process = QualityProfile(
                 id = "remote-standard-$nozzle",
                 name = "$layer mm · $nozzle mm",
@@ -104,7 +105,7 @@ internal fun parseRemoteAutoSetup(profile: RemoteDeviceProfile, response: JSONOb
             RemoteAutoSetup(profile.id, profile.kind, machine)
         }
         RemoteDeviceKind.KLIPPER -> {
-            val status = response.optJSONObject("result")?.optJSONObject("status") ?: return null
+            val status = (response.optJSONObject("result") ?: response).optJSONObject("status") ?: return null
             val settings = status.optJSONObject("configfile")?.optJSONObject("settings") ?: return null
             val printer = settings.optJSONObject("printer") ?: return null
             val tool = settings.optJSONObject("extruder") ?: return null
@@ -174,6 +175,12 @@ private fun PrinterProfile.limitKlipperMotion(settings: JSONObject): PrinterProf
     )
 }
 
+/** Editing an existing connection can point it at a different machine. Keep its URL out of the project. */
+internal fun RemoteDeviceProfile.remotePrinterId(nozzle: Float): String {
+    val source = "$id:$kind:$nozzle:${normalizeRemoteBaseUrl(baseUrl)}"
+    return "remote-" + UUID.nameUUIDFromBytes(source.toByteArray())
+}
+
 private fun RemoteDeviceProfile.genericPrinter(
     width: Float,
     depth: Float,
@@ -182,7 +189,7 @@ private fun RemoteDeviceProfile.genericPrinter(
 ): PrinterProfile {
     val source = if (kind == RemoteDeviceKind.KLIPPER) "Klipper" else "OctoPrint"
     return PrinterProfile.CUSTOM_CARTESIAN.copy(
-        id = "remote-" + UUID.nameUUIDFromBytes("$id:$kind:$nozzle".toByteArray()),
+        id = remotePrinterId(nozzle),
         name = "$source · $nozzle mm",
         builtIn = false,
         bedSizeX = width,

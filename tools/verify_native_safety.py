@@ -28,12 +28,15 @@ FORBIDDEN_PRODUCTION_PANIC = re.compile(
 EXPECTED_ENTRYPOINTS = {
     "Java_com_ashcastle_duckyslicer_NativeEngine_version",
     "Java_com_ashcastle_duckyslicer_NativeEngine_vulkanCapabilities",
+    "Java_com_ashcastle_duckyslicer_NativeEngine_checkMesh",
     "Java_com_ashcastle_duckyslicer_NativeEngine_inspectStlPayload",
     "Java_com_ashcastle_duckyslicer_NativeEngine_transformStl",
     "Java_com_ashcastle_duckyslicer_NativeEngine_transformStlGroup",
     "Java_com_ashcastle_duckyslicer_NativeEngine_layOnFace",
     "Java_com_ashcastle_duckyslicer_NativeEngine_selectConnectedFacets",
     "Java_com_ashcastle_duckyslicer_NativeEngine_previewGcodeRangeInto",
+    "Java_com_ashcastle_duckyslicer_NativeEngine_previewLayerActivity",
+    "Java_com_ashcastle_duckyslicer_NativeEngine_previewLayerMoves",
     "Java_com_ashcastle_duckyslicer_NativeEngine_packToolpathGeometry",
 }
 
@@ -52,9 +55,10 @@ def verify_manifest(document: dict[str, object]) -> None:
 
 
 def verify_source(source: str) -> int:
-    production, separator, _ = source.partition("#[cfg(test)]")
-    if not separator:
+    sections = re.split(r"#\[cfg\(test\)\]\s*mod tests\s*\{", source, maxsplit=1)
+    if len(sections) != 2:
         raise VerificationError("Rust source has no explicit production/test boundary")
+    production = sections[0]
     forbidden = FORBIDDEN_PRODUCTION_PANIC.search(production)
     if forbidden is not None:
         line = production.count("\n", 0, forbidden.start()) + 1

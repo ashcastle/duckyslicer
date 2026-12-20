@@ -137,7 +137,12 @@ class AccessibilityInstrumentedTest {
             clickNamedAction(context.getString(R.string.more_settings))
             clickNamedAction(context.getString(R.string.paint_color))
             clickNamedAction(context.getString(R.string.paint_tool_connected))
-            clickNamedAction("30°")
+            val editAngle = context.getString(
+                R.string.value_type_named, context.getString(R.string.paint_fill_angle),
+            )
+            tapCenter(waitForNode(editAngle) {
+                it.isClickable && it.isEnabled && it.effectiveLabel().contains("30°")
+            })
             fun enter(text: String) {
                 val field = waitForAnyNode("angle input") { it.isEditable }
                 assertTrue(field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
@@ -232,6 +237,7 @@ class AccessibilityInstrumentedTest {
         launchHarness(AccessibilityHarnessActivity.SCREEN_MODEL_TRANSFORM).use {
             val menuButton = waitForNode(menu) { it.isClickable }
             assertTrue(menuButton.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            clickNamedAction(context.getString(R.string.commands_export))
             val exportAction = waitForNode(export) { it.isClickable }
             assertTrue(exportAction.isVisibleToUser)
             assertTrue(exportAction.isFocusable)
@@ -244,7 +250,9 @@ class AccessibilityInstrumentedTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val label = context.getString(R.string.stop_support_details_save)
         launchHarness(AccessibilityHarnessActivity.SCREEN_SUPPORT_EXPORT).use {
-            val cancelButton = scrollUntilClickable(label, fastScroll = true)
+            val cancelButton = scrollUntilClickable(
+                label, fastScroll = true, timeoutMillis = EXTENDED_SCROLL_TIMEOUT_MILLIS,
+            )
             assertTrue(
                 "The support-details cancel action must be visible",
                 cancelButton.isVisibleToUser,
@@ -443,15 +451,21 @@ class AccessibilityInstrumentedTest {
 
     @Test
     fun profileSliderAndSwitchExposeTheirSettingNamesOnce() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val openSlider = context.getString(R.string.value_slider_open, TEST_SETTING_LABEL)
+        val hideSlider = context.getString(R.string.value_slider_hide, TEST_SETTING_LABEL)
         launchHarness(AccessibilityHarnessActivity.SCREEN_PROFILE).use {
-            waitForNodes(setOf(TEST_SETTING_LABEL, TEST_SWITCH_LABEL))
+            waitForNodes(setOf(TEST_SETTING_LABEL, TEST_SWITCH_LABEL, openSlider))
             assertFalse("Numeric settings start compact", currentNodes().any {
                 it.className?.toString() == SEEK_BAR_CLASS &&
                     it.effectiveLabel().contains(TEST_SETTING_LABEL)
             })
             clickNamedAction(TEST_SETTING_LABEL)
+            waitForNode("50") { it.isEditable && it.isEnabled }
+            clickNamedAction(context.getString(R.string.cancel))
+            clickNamedAction(openSlider)
             waitForNode(TEST_SETTING_LABEL) { it.className?.toString() == SEEK_BAR_CLASS }
-            val nodes = waitForNodes(setOf(TEST_SETTING_LABEL, TEST_SWITCH_LABEL))
+            val nodes = waitForNodes(setOf(TEST_SETTING_LABEL, TEST_SWITCH_LABEL, hideSlider))
             assertEquals(
                 1,
                 nodes.count {
@@ -1061,6 +1075,9 @@ class AccessibilityInstrumentedTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val firstLabel = context.getString(R.string.plate_number, 1)
         val secondLabel = context.getString(R.string.plate_number, 2)
+        val pending = context.getString(R.string.plates_pending)
+        val empty = context.getString(R.string.plates_empty)
+        val plates = context.getString(R.string.plates)
         val addLabel = context.getString(R.string.add_plate)
         val actionsLabel = context.getString(R.string.plate_actions)
         val removeLabel = context.getString(R.string.remove_plate)
@@ -1071,14 +1088,16 @@ class AccessibilityInstrumentedTest {
             val second = nodes.first { it.isClickable && it.effectiveLabel() == secondLabel }
             val add = nodes.first { it.isClickable && it.effectiveLabel() == addLabel }
             val actions = nodes.first { it.isClickable && it.effectiveLabel() == actionsLabel }
-            assertEquals("1/2", first.stateDescription?.toString())
+            assertEquals("1/2, $pending", first.stateDescription?.toString())
+            assertEquals("2/2, $empty", second.stateDescription?.toString())
             assertTrue(second.isFocusable)
             assertTrue(add.isFocusable)
             assertTrue(actions.isFocusable)
 
             assertTrue(second.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            waitForNode(secondLabel) {
-                it.isClickable && it.stateDescription?.toString() == "2/2"
+            waitForNode(plates) {
+                it.stateDescription?.toString() == "2/2" &&
+                    it.effectiveLabel().contains(secondLabel)
             }
             val selectedActions = waitForNode(actionsLabel) { it.isClickable && it.isEnabled }
             assertTrue(selectedActions.performAction(AccessibilityNodeInfo.ACTION_CLICK))
@@ -1091,9 +1110,11 @@ class AccessibilityInstrumentedTest {
             )
             val confirm = waitForNode(removeLabel) { it.isClickable }
             assertTrue(confirm.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            waitForNode(firstLabel) {
-                it.isClickable && it.stateDescription?.toString() == "1/1"
+            waitForNode(plates) {
+                it.stateDescription?.toString() == "1/1" &&
+                    it.effectiveLabel().contains(firstLabel)
             }
+            waitForNode(firstLabel) { it.isClickable && it.isEnabled && it.stateDescription?.toString() == "1/1" }
         }
     }
 
@@ -1103,6 +1124,7 @@ class AccessibilityInstrumentedTest {
         val duplicateLabel = context.getString(R.string.duplicate_plate)
         val platesLabel = context.getString(R.string.plates)
         launchHarness(AccessibilityHarnessActivity.SCREEN_PLATES).use {
+            clickNamedAction(context.getString(R.string.plate_actions))
             val duplicate = waitForNode(duplicateLabel) {
                 it.isClickable && it.isEnabled && it.effectiveLabel() == duplicateLabel
             }
@@ -1249,8 +1271,11 @@ class AccessibilityInstrumentedTest {
                 }
             }
             val add = waitForNode(context.getString(R.string.add_shape)) { it.isClickable }
-            val settings = waitForNode(context.getString(R.string.profiles)) { it.isClickable }
-            val targets = tabs + add + settings
+            val settings = waitForNode(context.getString(R.string.value_open_profiles)) { it.isClickable }
+            val advisor = waitForNode(context.getString(R.string.advisor_open)) {
+                it.isClickable && it.isEnabled && it.isFocusable
+            }
+            val targets = tabs + add + settings + advisor
             targets.forEachIndexed { i, target ->
                 targets.take(i).forEach {
                     assertFalse("Workspace actions must not overlap", Rect.intersects(target.screenBounds(), it.screenBounds()))
@@ -1261,6 +1286,39 @@ class AccessibilityInstrumentedTest {
             }
             waitForNode(context.getString(R.string.printer_profile)) { it.isClickable && it.isEnabled }
         }
+    }
+
+    @Test
+    fun advisorAllowsManualDiagnosisWithoutChangingModelStorage() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val storage = AdvisorStorage(context.noBackupFilesDir)
+        val before = storage.state()
+        launchHarness(AccessibilityHarnessActivity.SCREEN_WORKSPACE).use {
+            clickNamedAction(context.getString(R.string.advisor_open))
+            if (!before.installed) {
+                waitForNodes(setOf(
+                    context.getString(R.string.advisor_install_title),
+                    context.getString(R.string.advisor_privacy),
+                ))
+                val transfer = if (before.received > 0) R.string.advisor_resume else R.string.advisor_download
+                scrollUntilClickable(context.getString(transfer))
+            }
+            val manual = if (before.installed) R.string.advisor_pick else R.string.advisor_manual
+            val choose = scrollUntilClickable(context.getString(manual))
+            assertTrue(choose.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            waitForNodes(setOf(context.getString(R.string.advisor_manual_title)))
+            val issue = scrollUntilClickable(context.getString(AdvisorIssue.CURL.title))
+            assertTrue("A manual symptom must be selectable without installing the model", issue.isEnabled)
+            assertTrue(issue.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            waitForNodes(setOf(
+                context.getString(R.string.advisor_chosen),
+                context.getString(AdvisorIssue.CURL.title),
+            ))
+            val apply = scrollUntilClickable(context.getString(R.string.advisor_apply))
+            assertTrue("A plan must be available for review before applying anything", apply.isEnabled)
+            assertEquals(before, storage.state())
+        }
+        assertEquals(before, storage.state())
     }
 
     @Test
@@ -1324,7 +1382,8 @@ class AccessibilityInstrumentedTest {
             }
             assertTrue(menu.isFocusable)
             assertTrue(menu.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            val share = scrollUntilNode(shareProfiles) {
+            replaceEditableText(context.getString(R.string.commands_search), shareProfiles)
+            val share = waitForNode(shareProfiles) {
                 it.isClickable && it.isEnabled && it.effectiveLabel() == shareProfiles
             }
             assertTrue(share.isFocusable)
@@ -1464,7 +1523,8 @@ class AccessibilityInstrumentedTest {
                     .performAction(AccessibilityNodeInfo.ACTION_CLICK),
             )
 
-            val update = waitForNode(saveChanges) { it.isClickable }
+            // A new draft is checked off the UI thread before it can be saved.
+            val update = waitForNode(saveChanges) { it.isClickable && it.isEnabled }
             assertTrue("A user profile must expose an in-place save action", update.isEnabled)
             assertTrue(update.isFocusable)
         }
@@ -1573,8 +1633,9 @@ class AccessibilityInstrumentedTest {
                 (text == "$label $defaultMaterial" || text.startsWith("$label T"))
         }
         launchHarness(AccessibilityHarnessActivity.SCREEN_WORKSPACE_PROFILES).use {
-            tapCenter(waitForNode(slicingProfile) { it.isClickable })
-            tapCenter(waitForNode(supports) { it.isClickable })
+            assertTrue(waitForNode(slicingProfile) { it.isClickable && it.isEnabled }
+                .performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            clickNamedAction(supports)
             replaceEditableText(searchSettings, supportBody)
 
             val bodyPicker = scrollUntilNode(
@@ -1638,15 +1699,17 @@ class AccessibilityInstrumentedTest {
             context.getString(R.string.support_interface_flow_ratio),
         )
         launchHarness(AccessibilityHarnessActivity.SCREEN_WORKSPACE_PROFILES).use {
-            tapCenter(waitForNode(slicingProfile) { it.isClickable })
-            tapCenter(waitForNode(supports) { it.isClickable })
+            assertTrue(waitForNode(slicingProfile) { it.isClickable && it.isEnabled }
+                .performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            clickNamedAction(supports)
             labels.forEach { label ->
                 replaceEditableText(searchSettings, label)
+                val open = context.getString(R.string.value_slider_open, label)
                 val expand = scrollUntilNode(
-                    label,
+                    open,
                     scrollAnchorLabel = searchSettings,
                     timeoutMillis = EXTENDED_SCROLL_TIMEOUT_MILLIS,
-                ) { it.isClickable && it.effectiveLabel() == label }
+                ) { it.isClickable && it.effectiveLabel() == open }
                 assertTrue(expand.performAction(AccessibilityNodeInfo.ACTION_CLICK))
                 val slider = scrollUntilNode(
                     label,
@@ -1942,42 +2005,31 @@ class AccessibilityInstrumentedTest {
     @Test
     fun modelTransformExposesIndependentAxesAndProportionLock() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val more = context.getString(R.string.edit_model)
-        val placement = context.getString(R.string.model_placement)
-        val keepProportions = context.getString(R.string.keep_proportions)
-        val axisLabels = listOf(
-            context.getString(R.string.scale_x),
-            context.getString(R.string.scale_y),
-            context.getString(R.string.scale_z),
-        )
+        val size = context.getString(R.string.place_size)
+        val keepProportions = context.getString(R.string.place_size_locked)
         launchHarness(AccessibilityHarnessActivity.SCREEN_MODEL_TRANSFORM).use {
-            val workspaceNodes = waitForNodes(setOf(more))
-            val moreButton = workspaceNodes.firstOrNull {
-                it.isClickable && it.effectiveLabel() == more
-            }
-            assertNotNull("A selected object must expose the model tools", moreButton)
-            tapCenter(checkNotNull(moreButton))
-            waitForNodes(setOf(placement))
+            clickNamedAction(context.getString(R.string.scale))
+            val lock = waitForNode(keepProportions) { it.isClickable && it.isCheckable }
+            assertTrue("The size inspector must start with proportions locked", lock.isChecked)
+            tapCenter(lock)
+            waitForNode(keepProportions) { it.isCheckable && !it.isChecked }
 
-            val proportionLock = scrollUntilClickable(
-                keepProportions,
-                scrollAnchorLabel = placement,
-                timeoutMillis = EXTENDED_SCROLL_TIMEOUT_MILLIS,
-            )
-            assertTrue(
-                "The proportion lock must expose one switch action",
-                proportionLock.isCheckable,
-            )
-            var scrollAnchor = keepProportions
-            axisLabels.forEach { label ->
-                val axisControl = scrollUntilNode(label, scrollAnchorLabel = scrollAnchor) {
-                    it.className?.toString() == SEEK_BAR_CLASS
+            // This fixture is flat. Millimetres cannot express an absolute Z size,
+            // but a percentage must still be independently adjustable for each axis.
+            tapCenter(waitForNode("%") { it.isClickable && it.effectiveLabel() == "%" })
+            listOf("X", "Y", "Z").forEachIndexed { index, axis ->
+                val chip = context.getString(R.string.place_active, axis, "100 %")
+                val choice = waitForNode(chip) { it.isClickable && it.isEnabled }
+                if (index > 0) tapCenter(choice)
+                val label = "$size $axis"
+                val control = waitForNode(label) { node ->
+                    node.isEnabled && node.rangeInfo != null && node.actionList.any { action ->
+                        action.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id
+                    }
                 }
-                assertTrue(
-                    "$label must remain visible and adjustable after scrolling",
-                    axisControl.isVisibleToUser,
-                )
-                scrollAnchor = label
+                assertEquals("100 %", control.stateDescription?.toString())
+                val type = context.getString(R.string.place_type, axis)
+                waitForNode(type) { it.isClickable && it.isEnabled }
             }
         }
     }
@@ -2005,6 +2057,9 @@ class AccessibilityInstrumentedTest {
             )
 
             tapCenter(checkNotNull(scaleButton))
+            // The inspector temporarily replaces the floating tool rail.
+            waitForNode(context.getString(R.string.place_size) + " X") { it.rangeInfo != null }
+            clickNamedAction(context.getString(R.string.close))
             assertTrue(
                 "The selected gizmo mode must be exposed to accessibility services",
                 waitForNode(scale) {
@@ -2286,10 +2341,8 @@ class AccessibilityInstrumentedTest {
         requireLandscape: Boolean = false,
     ): List<AccessibilityNodeInfo> {
         val deadline = SystemClock.elapsedRealtime() + NODE_TIMEOUT_MILLIS
-        var observedLabels = emptyList<String>()
         do {
             val nodes = currentNodes()
-            observedLabels = nodes.map { it.effectiveLabel() }.filter { it.isNotBlank() }.distinct()
             val windowBounds = nodes.firstOrNull()?.screenBounds()
             val orientationMatches = !requireLandscape ||
                 (windowBounds != null && windowBounds.width() > windowBounds.height())
@@ -2301,6 +2354,7 @@ class AccessibilityInstrumentedTest {
             }
             SystemClock.sleep(NODE_POLL_MILLIS)
         } while (SystemClock.elapsedRealtime() < deadline)
+        val observedLabels = currentNodes().map { it.effectiveLabel() }.filter { it.isNotBlank() }.distinct()
         throw AssertionError(
             "Timed out waiting for accessibility labels: $labels; observed: ${observedLabels.take(40)}",
         )
@@ -2322,17 +2376,18 @@ class AccessibilityInstrumentedTest {
         matches: (AccessibilityNodeInfo) -> Boolean,
     ): AccessibilityNodeInfo {
         val deadline = SystemClock.elapsedRealtime() + NODE_TIMEOUT_MILLIS
-        var observed = emptyList<String>()
         do {
             val nodes = currentNodes()
-            observed = nodes.map { node ->
-                "${node.effectiveLabel()}:${node.stateDescription}:${node.isVisibleToUser}"
-            }.filter { it.isNotBlank() }.distinct().take(40)
             nodes.firstOrNull { node ->
                 matches(node) && node.isVisibleToUser && node.effectiveLabel().contains(label)
             }?.let { return it }
             SystemClock.sleep(NODE_POLL_MILLIS)
         } while (SystemClock.elapsedRealtime() < deadline)
+        // Resolving every label traverses the entire window across Binder. Keep
+        // diagnostic work out of the time budget for observing a state change.
+        val observed = currentNodes().asSequence().map { node ->
+            "${node.effectiveLabel()}:${node.stateDescription}:${node.isVisibleToUser}"
+        }.distinct().take(40).toList()
         throw AssertionError("Timed out waiting for accessibility node: $label; observed: $observed")
     }
 
@@ -2423,7 +2478,6 @@ class AccessibilityInstrumentedTest {
         matches: (AccessibilityNodeInfo) -> Boolean,
     ): AccessibilityNodeInfo {
         val deadline = SystemClock.elapsedRealtime() + timeoutMillis
-        var lastDiagnostic = "no accessibility nodes"
         var scrollAttempts = 0
         var retainedScrollBounds: Rect? = null
         do {
@@ -2445,27 +2499,25 @@ class AccessibilityInstrumentedTest {
             if (retainedScrollBounds == null && scrollable != null) {
                 retainedScrollBounds = scrollable.screenBounds().takeUnless(Rect::isEmpty)
             }
-            lastDiagnostic = nodes.asSequence()
-                .filter { node ->
-                    node.isScrollContainer() ||
-                        node.effectiveLabel().contains(label) ||
-                        (
-                            scrollAnchorLabel != null &&
-                                node.effectiveLabel().contains(scrollAnchorLabel)
-                        )
-                }
-                .take(MAX_SCROLL_DIAGNOSTIC_NODES)
-                .joinToString(separator = " | ") { node ->
-                    "${node.className}:${node.isVisibleToUser}:${node.isScrollContainer()}:" +
-                        "${node.screenBounds()}:${node.effectiveLabel().take(MAX_DIAGNOSTIC_LABEL_LENGTH)}"
-                }
-                .ifEmpty { "no matching target, anchor, or scrollable nodes" }
             retainedScrollBounds?.let { bounds ->
                 scrollAttempts += 1
-                swipeForward(bounds, fastScroll)
+                if (!fastScroll || scrollable?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) != true) {
+                    swipeForward(bounds, fastScroll)
+                }
             }
             SystemClock.sleep(SCROLL_SETTLE_MILLIS)
         } while (SystemClock.elapsedRealtime() < deadline)
+        val lastDiagnostic = currentNodes().asSequence()
+            .filter { node ->
+                node.isScrollContainer() || node.effectiveLabel().contains(label) ||
+                    (scrollAnchorLabel != null && node.effectiveLabel().contains(scrollAnchorLabel))
+            }
+            .take(MAX_SCROLL_DIAGNOSTIC_NODES)
+            .joinToString(separator = " | ") { node ->
+                "${node.className}:${node.isVisibleToUser}:${node.isScrollContainer()}:" +
+                    "${node.screenBounds()}:${node.effectiveLabel().take(MAX_DIAGNOSTIC_LABEL_LENGTH)}"
+            }
+            .ifEmpty { "no matching target, anchor, or scrollable nodes" }
         throw AssertionError(
             "Timed out scrolling to accessibility action: $label; " +
                 "attempts=$scrollAttempts; nodes=$lastDiagnostic",

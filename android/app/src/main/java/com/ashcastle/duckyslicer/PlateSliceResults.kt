@@ -117,3 +117,27 @@ internal fun plateGcodeFileName(
     }
     return safeGcodeFileName("$prefix-$base")
 }
+
+/** Comparing only the active plate is insufficient after undoing a cross-plate copy or move. */
+internal fun PlateSliceResults.keepUnchangedInputs(
+    previous: ProjectTransferState,
+    current: ProjectTransferState,
+): PlateSliceResults {
+    val old = previous.history.current
+    val next = current.history.current
+    if (old.draftIdentity != next.draftIdentity) return PlateSliceResults()
+    return PlateSliceResults(values.filter { value ->
+        val before = old.sliceInput(value.plateId, previous.plateOptions) ?: return@filter false
+        before == next.sliceInput(value.plateId, current.plateOptions)
+    })
+}
+
+internal data class PlateActions(
+    val results: PlateSliceResults,
+    val plateOptions: Map<String, SliceOptions>,
+    val applyCopies: (CopyLayout) -> Boolean,
+    val moveObject: (String, ModelTransform) -> Boolean,
+    val moveToNewPlate: ((String, ModelTransform) -> Boolean)?,
+    val tryOnCopy: (SliceOptions) -> Boolean,
+    val cleanOnCopy: (ProjectObject, ModelInfo) -> Boolean,
+)

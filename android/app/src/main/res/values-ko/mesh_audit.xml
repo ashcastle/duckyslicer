@@ -1,0 +1,37 @@
+<resources>
+    <string name="mesh_open">모델 점검</string>
+    <string name="mesh_title">메시 점검</string>
+    <string name="mesh_part">부품 %1$d</string>
+    <string name="mesh_use_source">원본 STL을 분석하고 있습니다.</string>
+    <string name="mesh_limit">정밀 점검은 부품당 삼각형 %1$d개까지 가능합니다. 이보다 큰 모델도 슬라이스할 수 있습니다.</string>
+    <string name="mesh_failed">원본 메시를 읽을 수 없습니다. 모델을 다시 열어 주세요.</string>
+    <string name="mesh_errors">표시된 부분을 확인하세요</string>
+    <string name="mesh_simple">검사한 모서리와 면에서 오류가 발견되지 않았습니다</string>
+    <string name="mesh_shape">원본 형상</string>
+    <string name="mesh_faces">삼각형</string>
+    <string name="mesh_shells">연결된 셸</string>
+    <string name="mesh_area">표면적</string>
+    <string name="mesh_volume">내부 부피</string>
+    <string name="mesh_boundary">열린 모서리</string>
+    <string name="mesh_shared">세 면 이상이 만난 모서리</string>
+    <string name="mesh_orientation">방향이 맞지 않는 모서리</string>
+    <string name="mesh_copies">중복 면</string>
+    <string name="mesh_flat">면적이 0인 면</string>
+    <string name="mesh_opposed">반대 방향으로 겹친 면</string>
+    <string name="mesh_changes">뒤집을 면</string>
+    <string name="mesh_bounds">원본 좌표(mm)입니다. 회색은 형상을 간략히 그린 선이고 빨간색은 이 유형에서 처음 발견한 %1$d곳입니다.</string>
+    <string name="mesh_canvas">원본 삼각형과 문제 위치</string>
+    <string name="mesh_single">위치 %1$d / %2$d</string>
+    <string name="mesh_conflict">면 방향을 일관되게 맞출 수 없는 구조입니다.</string>
+    <string name="mesh_open_note">한 면에만 연결된 모서리는 구멍이 될 수 있습니다. 해당 부분의 단면을 확인하세요.</string>
+    <string name="mesh_shared_note">면이 겹치거나 연결이 불분명합니다. 출력 전에 원본 설계를 확인하세요.</string>
+    <string name="mesh_scope">크기 조정 전 원본에서 꼭짓점 좌표가 일치하는 모서리를 확인합니다. 중복 면과 면적이 0인 면은 연결 계산에서 제외합니다. 자기 교차, 미세한 틈, 벽 두께는 검사하지 않습니다.</string>
+    <string name="mesh_fix">사본에 적용</string>
+    <string name="mesh_fix_title">새 플레이트에 정리본을 만들까요?</string>
+    <string name="mesh_fix_note">플레이트를 복제한 뒤 불필요한 면 %1$d개를 없애고 면 %2$d개의 방향을 바로잡습니다. 기존 플레이트는 유지하고 꼭짓점을 옮기거나 구멍을 메우지 않습니다.</string>
+    <string name="mesh_fix_block">면별 설정을 보호하기 위해 채색하지 않은 단일 부품에서만 정리할 수 있습니다. 복제할 플레이트 공간도 필요합니다.</string>
+    <string name="mesh_fix_work">정리한 모델을 다시 확인하고 있습니다.</string>
+    <string name="mesh_fix_failed">정리본을 확인할 수 없거나 프로젝트가 변경됐습니다. 원본은 그대로입니다.</string>
+    <string name="mesh_multiple">부품마다 따로 검사합니다. 열린 셸, 연결이 불분명한 셸, 여러 셸은 자동으로 정리하지 않습니다.</string>
+    <string name="mesh_empty_volume">닫힌 부피를 계산할 수 없습니다. 레이어별 형상을 확인하세요.</string>
+</resources>

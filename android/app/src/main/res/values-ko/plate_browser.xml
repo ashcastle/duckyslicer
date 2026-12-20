@@ -1,0 +1,13 @@
+<resources>
+    <string name="plates_nav">플레이트 모아보기</string>
+    <string name="plates_pending">슬라이스 전</string>
+    <string name="plates_sliced">완료</string>
+    <string name="plates_empty">빈 플레이트</string>
+    <string name="plates_active_actions">%1$s 관리</string>
+    <string name="plates_details">모델 %1$d개 · %2$s mm · 채우기 %3$s%%</string>
+    <string name="plates_filters">이 조건에 맞는 플레이트가 없습니다.</string>
+    <string name="plates_all_short">전체 %1$d</string>
+    <string name="plates_done_short">완료 %1$d</string>
+    <string name="plates_pending_short">대기 %1$d</string>
+    <string name="plates_not_current">전체 슬라이스 시 변경하지 않은 플레이트의 결과는 재사용합니다.</string>
+</resources>

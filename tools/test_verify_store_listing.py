@@ -223,8 +223,11 @@ return START_NOT_STICKY
         encoding="utf-8",
     )
     (kotlin_root / "WorkspaceScreen.kt").write_text(
-        "onSlice = { gcodePreviewImportModel.clearDocument(); onSlice(false) }\n"
-        "onSliceAll = { gcodePreviewImportModel.clearDocument(); onSlice(true) }\n"
+        "onSlice = { pendingSlice = false }\nonSliceAll = { pendingSlice = true }\n"
+        "val all = pendingSlice ?: return@LaunchedEffect\n"
+        "if (!plateActionsEnabled || profileBusy) return@LaunchedEffect\n"
+        "if (blocked != null) return@LaunchedEffect\n"
+        "gcodePreviewImportModel.clearDocument()\nonSlice(all)\n"
         "onClick = onSlice\nonClick = onSliceAll\nonClick = onCancelSlice\n",
         encoding="utf-8",
     )

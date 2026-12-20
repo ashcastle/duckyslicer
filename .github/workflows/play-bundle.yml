@@ -156,6 +156,7 @@ jobs:
           cat > expected-native-entries.txt <<'EOF'
           base/lib/arm64-v8a/libandroidx.graphics.path.so
           base/lib/arm64-v8a/libc++_shared.so
+          base/lib/arm64-v8a/libduck_assist.so
           base/lib/arm64-v8a/libduckyslicer.so
           base/lib/arm64-v8a/libprusaslicer-jni.so
           EOF

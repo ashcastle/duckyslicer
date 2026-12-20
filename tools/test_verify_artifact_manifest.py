@@ -248,6 +248,10 @@ def valid_manifest(*, debug: bool = False) -> str:
         E: meta-data (line=42)
           A: android:name(0x01010003)="android.support.FILE_PROVIDER_PATHS" (Raw: "android.support.FILE_PROVIDER_PATHS")
           A: android:resource(0x01010025)=@0x7f0b0005
+      E: service (line=37)
+        A: android:name(0x01010003)="com.ashcastle.duckyslicer.AdvisorService" (Raw: "com.ashcastle.duckyslicer.AdvisorService")
+        A: android:exported(0x01010010)=(type 0x12)0x0
+        A: android:process(0x01010011)=":advisor" (Raw: ":advisor")
       E: service (line=40)
         A: android:name(0x01010003)="com.ashcastle.duckyslicer.SlicerProcessService" (Raw: "com.ashcastle.duckyslicer.SlicerProcessService")
         A: android:exported(0x01010010)=(type 0x12)0x0
@@ -366,6 +370,11 @@ class VerifyArtifactManifestTest(unittest.TestCase):
             "      A: android:allowBackup",
         )
         with self.assertRaisesRegex(VerificationError, "debuggable"):
+            verify_aapt_output(source, "release")
+
+    def test_rejects_advisor_inside_slicer_process(self) -> None:
+        source = valid_manifest().replace('":advisor"', '":slicer"')
+        with self.assertRaisesRegex(VerificationError, "advisor service isolation"):
             verify_aapt_output(source, "release")
 
     def test_rejects_new_exported_component(self) -> None:

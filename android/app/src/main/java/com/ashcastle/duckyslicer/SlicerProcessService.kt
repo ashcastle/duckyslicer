@@ -38,6 +38,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONObject
 
+// Each Intent or Messenger delivery can deserialize the same id into a different String.
+// CAS must use the instance we read, and must never clear a newer job.
+internal fun AtomicReference<String?>.clearMatchingSliceRequest(requestId: String): Boolean {
+    val stored = get() ?: return false
+    return stored == requestId && compareAndSet(stored, null)
+}
+
 internal object SlicerProcessClient {
     @Volatile
     private var latestWorkerPid = 0
@@ -292,7 +299,7 @@ internal object SlicerProcessClient {
             throw failure
         } finally {
             activeRequestId.compareAndSet(requestId, null)
-            cancelledRequestId.compareAndSet(requestId, null)
+            cancelledRequestId.clearMatchingSliceRequest(requestId)
         }
     }
 
@@ -591,7 +598,7 @@ internal object SlicerProcessClient {
             throw failure
         } finally {
             activeRequestId.compareAndSet(requestId, null)
-            cancelledRequestId.compareAndSet(requestId, null)
+            cancelledRequestId.clearMatchingSliceRequest(requestId)
         }
     }
 
@@ -668,7 +675,7 @@ internal object SlicerProcessClient {
             throw failure
         } finally {
             activeRequestId.compareAndSet(requestId, null)
-            cancelledRequestId.compareAndSet(requestId, null)
+            cancelledRequestId.clearMatchingSliceRequest(requestId)
         }
     }
 
@@ -945,7 +952,7 @@ internal object SlicerProcessClient {
             throw failure
         } finally {
             activeRequestId.compareAndSet(requestId, null)
-            cancelledRequestId.compareAndSet(requestId, null)
+            cancelledRequestId.clearMatchingSliceRequest(requestId)
         }
     }
 
@@ -1183,7 +1190,7 @@ internal object SlicerProcessClient {
             throw failure
         } finally {
             activeRequestId.compareAndSet(requestId, null)
-            cancelledRequestId.compareAndSet(requestId, null)
+            cancelledRequestId.clearMatchingSliceRequest(requestId)
         }
     }
 
@@ -1269,13 +1276,13 @@ internal object SlicerProcessClient {
             throw failure
         } finally {
             activeRequestId.compareAndSet(session.requestId, null)
-            cancelledRequestId.compareAndSet(session.requestId, null)
+            cancelledRequestId.clearMatchingSliceRequest(session.requestId)
         }
     }
 
     internal fun finishUserSlice(session: ForegroundSliceSession) {
         activeRequestId.compareAndSet(session.requestId, null)
-        cancelledRequestId.compareAndSet(session.requestId, null)
+        cancelledRequestId.clearMatchingSliceRequest(session.requestId)
         runCatching {
             session.context.startService(
                 SlicerProcessService.finishSliceIntent(session.context, session.requestId),
@@ -1306,7 +1313,7 @@ internal object SlicerProcessClient {
     internal fun releaseProjectRequest(requestId: String) {
         cancelledProjectRequestIds.remove(requestId)
         if (activeRequestId.get() != requestId) {
-            cancelledRequestId.compareAndSet(requestId, null)
+            cancelledRequestId.clearMatchingSliceRequest(requestId)
         }
     }
 
@@ -1447,7 +1454,7 @@ internal object SlicerProcessClient {
             throw failure
         } finally {
             activeRequestId.compareAndSet(requestId, null)
-            cancelledRequestId.compareAndSet(requestId, null)
+            cancelledRequestId.clearMatchingSliceRequest(requestId)
         }
     }
 
@@ -1845,26 +1852,15 @@ class SlicerProcessService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val requestId = intent?.getStringExtra(EXTRA_REQUEST_ID)
-        when (intent?.action) {
-            ACTION_START_SLICE -> {
-                if (
-                    requestId == null || requestId.length !in 1..MAX_REQUEST_ID_LENGTH ||
-                    !beginForegroundSlice(requestId)
-                ) {
-                    stopSelf(startId)
-                }
+        if (requestId != null && requestId.length in 1..MAX_REQUEST_ID_LENGTH) {
+            when (intent.action) {
+                ACTION_START_SLICE -> beginForegroundSlice(requestId)
+                ACTION_CANCEL_SLICE -> cancelFromNotification(requestId)
+                ACTION_FINISH_SLICE -> finishForegroundSlice(requestId)
             }
-            ACTION_CANCEL_SLICE -> if (requestId != null) cancelFromNotification(requestId)
-            ACTION_FINISH_SLICE -> {
-                if (
-                    requestId == null || requestId.length !in 1..MAX_REQUEST_ID_LENGTH ||
-                    !finishForegroundSlice(requestId)
-                ) {
-                    stopSelf(startId)
-                }
-            }
-            else -> stopSelf(startId)
         }
+        // A delayed cancel or finish for an older job must not stop the current one.
+        if (foregroundRequestId.get() == null) stopSelf(startId)
         return START_NOT_STICKY
     }
 
@@ -1918,10 +1914,10 @@ class SlicerProcessService : Service() {
         if (activeRequestId.get() != null) Process.killProcess(Process.myPid())
     }
 
-    private fun beginForegroundSlice(requestId: String): Boolean {
+    private fun beginForegroundSlice(requestId: String) {
         val current = foregroundRequestId.get()
-        if (current != null && current != requestId) return false
-        if (current == null && !foregroundRequestId.compareAndSet(null, requestId)) return false
+        if (current != null && current != requestId) return
+        if (current == null && !foregroundRequestId.compareAndSet(null, requestId)) return
         foregroundProgress = 0
         completedForegroundResult.set(null)
         val notifications = getSystemService(NotificationManager::class.java)
@@ -1945,7 +1941,6 @@ class SlicerProcessService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
-        return true
     }
 
     private fun sliceNotification(
@@ -2001,11 +1996,10 @@ class SlicerProcessService : Service() {
         )
     }
 
-    private fun finishForegroundSlice(requestId: String): Boolean {
-        if (!foregroundRequestId.compareAndSet(requestId, null)) return false
+    private fun finishForegroundSlice(requestId: String) {
+        if (!foregroundRequestId.clearMatchingSliceRequest(requestId)) return
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
-        return true
     }
 
     private fun cancelFromNotification(requestId: String) {
@@ -3644,15 +3638,19 @@ class SlicerProcessService : Service() {
             val warnings = parseSliceWarningCodes(result.warningCodes.toList()).toMutableSet()
             var correction: TopCorrection? = null
             if (nonPlanarTop) {
-                val compatible = options.topFinishingConflict(
+                val conflict = options.topFinishingConflictCode(
                     models.size, layerPauseEvents, layerFilamentChanges, layerCustomGCodeEvents,
-                ) == null && output.length() <= 64L * 1024 * 1024
-                val applied = compatible && artifactStore.rewriteNativeOutput(output) { original, candidate ->
+                ) ?: SliceWarningCode.TOP_LIMIT.takeIf { output.length() > 64L * 1024 * 1024 }
+                var reason = conflict ?: SliceWarningCode.TOP_WRITE
+                val applied = conflict == null && artifactStore.rewriteNativeOutput(output) { original, candidate ->
                     val checkCanceled = {
                         if (cancelledRequestId.get() != null) throw SlicingCancelledException()
                     }
                     val surface = TopSurfaceMap.read(models.single(), checkCanceled)
-                        ?: return@rewriteNativeOutput false
+                    if (surface == null) {
+                        reason = SliceWarningCode.TOP_LIMIT
+                        return@rewriteNativeOutput false
+                    }
                     val finisher = NonPlanarTop(
                         surface,
                         options.printerProfile.minLayerHeight.toDouble(),
@@ -3662,10 +3660,15 @@ class SlicerProcessService : Service() {
                     val changed = finisher.rewrite(original, candidate, maximumGcodeBytes.toLong(), checkCanceled) {
                         onProgress(90 + it)
                     }
-                    if (changed) correction = finisher.correction
-                    changed
+                    correction = finisher.correction?.takeIf { it.layerIndex in 1 until result.totalLayers }
+                    if (!changed) reason = finisher.skipReason
+                    else if (correction == null) reason = SliceWarningCode.TOP_MOTION
+                    changed && correction != null
                 }
-                if (!applied) correction = null
+                if (!applied) {
+                    correction = null
+                    warnings += reason
+                }
                 warnings += if (applied) SliceWarningCode.NONPLANAR_APPLIED else SliceWarningCode.NONPLANAR_SKIPPED
                 onProgress(100)
             }

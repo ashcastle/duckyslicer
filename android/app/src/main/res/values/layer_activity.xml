@@ -1,0 +1,34 @@
+<resources>
+    <string name="activity_title">Extrusion moves by layer</string>
+    <string name="activity_moves">%1$d moves</string>
+    <string name="activity_count">Layer %1$d · %2$d moves</string>
+    <string name="activity_legend">All tools before display simplification. Each bar shows the highest count in its range.</string>
+    <string name="activity_peak">Most moves</string>
+    <string name="activity_gap">%1$d layers without extrusion</string>
+    <string name="activity_gap_hint">No depositing XY move between printed layers. Check the surrounding layers and any custom commands.</string>
+    <string name="activity_next_gap">Next empty layer</string>
+    <string name="activity_switch">First tool change</string>
+    <string name="activity_switched">Tool change</string>
+    <string name="activity_inspect">Inspect layers</string>
+    <string name="activity_all">%1$d layers · %2$s extrusion moves</string>
+    <string name="activity_unmarked">No depositing moves found in this file.</string>
+    <string name="activity_first">First appearance</string>
+    <string name="activity_milestones">Points to check</string>
+    <string name="activity_hidden">The selected layer has no moves for at least one active filter.</string>
+    <string name="activity_open">Show layer %1$d</string>
+    <string name="activity_open_until">Show through layer %1$d</string>
+    <string name="activity_elsewhere">No matching path in this view. Jump to its first occurrence on layer %1$d.</string>
+    <string name="activity_missing_combination">No visible path for this combination. Choose another tool or path type.</string>
+    <string name="activity_limits">Extrusion coordinates</string>
+    <string name="activity_detail">Details</string>
+    <string name="activity_peak_speed">Highest feed command</string>
+    <string name="activity_speed">%1$s mm/s · layer %2$d</string>
+    <string name="activity_range">%1$s – %2$s mm</string>
+    <string name="activity_bounds_warning">An extrusion at layer %1$d appears outside the printer limits. Check the coordinates before printing.</string>
+    <string name="activity_bounds_mini">Check coordinates on layer %1$d</string>
+    <string name="activity_explain">From recognized extrusion moves in the print layers. Feed is the requested speed. Macros, machine offsets, nozzle width and acceleration are not simulated.</string>
+    <string name="activity_change_layers">%1$d layers with tool changes</string>
+    <string name="activity_change_first">First on layer %1$d</string>
+    <string name="activity_summary">Path details</string>
+    <string name="activity_movements">%1$s extrusion moves</string>
+</resources>

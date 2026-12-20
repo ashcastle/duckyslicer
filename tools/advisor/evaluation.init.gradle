@@ -1,0 +1,13 @@
+// Use with :app:assembleDebugAndroidTest for the opt-in advisor evaluation only.
+// Exclude other tests' exported providers so the .workbench target can coexist
+// with a normal DuckySlicer test installation. The app manifest is unchanged.
+gradle.beforeProject { p ->
+    if (p.path == ':app') {
+        p.pluginManager.withPlugin('com.android.application') {
+            p.extensions.getByName('androidComponents').finalizeDsl { dsl ->
+                def manifest = new File(p.rootDir.parentFile, 'tools/advisor/AndroidManifest.xml')
+                dsl.sourceSets.getByName('androidTest').manifest.srcFile(manifest)
+            }
+        }
+    }
+}

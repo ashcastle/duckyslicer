@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from tools.advisor.verify_package import verify_archive
 from tools.prepare_local_release import (
     ANDROID,
     PACKAGE_NAME,
@@ -42,6 +43,7 @@ SIGNATURE_BLOCK = re.compile(r"^META-INF/[^/]+\.(RSA|DSA|EC)$", re.IGNORECASE)
 EXPECTED_NATIVE_ENTRIES = {
     "base/lib/arm64-v8a/libandroidx.graphics.path.so",
     "base/lib/arm64-v8a/libc++_shared.so",
+    "base/lib/arm64-v8a/libduck_assist.so",
     "base/lib/arm64-v8a/libduckyslicer.so",
     "base/lib/arm64-v8a/libprusaslicer-jni.so",
 }
@@ -49,6 +51,7 @@ R8_MAPPING_ENTRY = "BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard
 REQUIRED_DEBUG_SYMBOL_ENTRIES = frozenset(
     {
         "BUNDLE-METADATA/com.android.tools.build.debugsymbols/arm64-v8a/"
+        "libduck_assist.so.dbg",
         "libduckyslicer.so.dbg",
         "BUNDLE-METADATA/com.android.tools.build.debugsymbols/arm64-v8a/"
         "libprusaslicer-jni.so.dbg",
@@ -147,6 +150,10 @@ def verify_unsigned_bundle(bundle: Path) -> None:
                     raise ReleasePreparationError(
                         f"Play bundle contains an unsafe ZIP path: {name}"
                     )
+            try:
+                verify_archive(archive, "base/")
+            except ValueError as error:
+                raise ReleasePreparationError(str(error)) from error
             corrupt = archive.testzip()
             mapping_header = None
             if R8_MAPPING_ENTRY in names:

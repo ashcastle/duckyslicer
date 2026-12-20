@@ -298,14 +298,15 @@ class RemoteDeviceInstrumentedTest {
                         """{"state":"Operational","progress":{"completion":0}}""",
                         """{"temperature":{"tool0":{"actual":21,"target":0}}}""",
                     ),
-                ) { baseUrl, _ ->
+                    existing = server,
+                ) { baseUrl, requests ->
+                    assertEquals(profile.baseUrl, baseUrl)
                     scenario.onActivity {
-                        assertTrue(
-                            model.refresh(
-                                profile.copy(baseUrl = baseUrl),
-                                timeoutSeconds = 5,
-                            ),
+                        assertFalse(
+                            "A stale endpoint must not replace the selected printer",
+                            model.refresh(profile.copy(baseUrl = "$baseUrl/old"), timeoutSeconds = 5),
                         )
+                        assertTrue(model.refresh(profile, timeoutSeconds = 5))
                     }
                     assertTrue(
                         "Manual refresh did not disconnect background monitoring",
@@ -313,6 +314,8 @@ class RemoteDeviceInstrumentedTest {
                     )
                     waitForRemoteState(model, "Manual refresh did not finish") { !it.busy }
                     assertEquals("Operational", model.state.value.statusFor(profile.id)?.state)
+                    assertTrue(requests[0].get().startsWith("GET /api/job "))
+                    assertTrue(requests[1].get().startsWith("GET /api/printer?"))
                 }
             }
         } finally {
@@ -837,10 +840,11 @@ class RemoteDeviceInstrumentedTest {
 
     private fun withServer(
         responseBodies: List<String>,
+        existing: ServerSocket? = null,
         block: (String, List<AtomicReference<String>>) -> Unit,
     ) {
         require(responseBodies.isNotEmpty())
-        val server = ServerSocket(0, responseBodies.size, InetAddress.getByName("127.0.0.1"))
+        val server = existing ?: ServerSocket(0, responseBodies.size, InetAddress.getByName("127.0.0.1"))
         val requests = responseBodies.map { AtomicReference("") }
         val failure = AtomicReference<Throwable?>(null)
         val worker = Thread {
@@ -878,7 +882,7 @@ class RemoteDeviceInstrumentedTest {
             block("http://127.0.0.1:${server.localPort}", requests)
         } finally {
             worker.join(3_000)
-            server.close()
+            if (existing == null) server.close()
         }
         failure.get()?.let { throw AssertionError("Local printer server failed", it) }
         assertFalse("The client did not reach the local printer server", worker.isAlive)

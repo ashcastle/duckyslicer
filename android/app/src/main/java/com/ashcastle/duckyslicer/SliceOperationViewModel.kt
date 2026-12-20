@@ -39,6 +39,7 @@ internal data class SliceOperationState(
 
 /** Owns or reattaches a foreground slice across Activity and UI-process lifecycles. */
 internal class SliceOperationViewModel : ViewModel() {
+    val resultMemory = PlateResultMemory()
     private val mutableState = MutableStateFlow(SliceOperationState())
     val state: StateFlow<SliceOperationState> = mutableState.asStateFlow()
 
@@ -57,6 +58,7 @@ internal class SliceOperationViewModel : ViewModel() {
         layerPauseEvents: LayerPauseEvents = LayerPauseEvents(),
         layerFilamentChanges: LayerFilamentChanges = LayerFilamentChanges(),
         layerCustomGCodeEvents: LayerCustomGCodeEvents = LayerCustomGCodeEvents(),
+        deferOverview: Boolean = false,
     ): Boolean {
         if (objects.isEmpty() || mutableState.value.busy || operationJob.get()?.isActive == true) {
             return false
@@ -72,7 +74,7 @@ internal class SliceOperationViewModel : ViewModel() {
             )
             return false
         }
-        launchForegroundSlice(foregroundSession, recovering = false) { onProgress ->
+        launchForegroundSlice(foregroundSession, recovering = false, deferOverview = deferOverview) { onProgress ->
             OnDeviceSlicer.slice(
                 objects,
                 options,
@@ -106,6 +108,7 @@ internal class SliceOperationViewModel : ViewModel() {
     private fun launchForegroundSlice(
         foregroundSession: ForegroundSliceSession,
         recovering: Boolean,
+        deferOverview: Boolean = false,
         slice: ((Int) -> Unit) -> SliceOutcome,
     ) {
         check(operationSession.compareAndSet(null, foregroundSession)) {
@@ -140,7 +143,12 @@ internal class SliceOperationViewModel : ViewModel() {
                     if (cancellationRequested(foregroundSession)) {
                         throw SlicingCancelledException()
                     }
-                    val preview = withContext(Dispatchers.IO) { buildPreview(outcome, 0, Int.MAX_VALUE) }
+                    val preview = withContext(Dispatchers.IO) {
+                        // A batch does not display its intermediate plates. Keep the full file
+                        // parse and path validation, but avoid constructing a 3D shell for each.
+                        val first = if (deferOverview && outcome.layers > 1) buildPreview(outcome, 0, 0) else null
+                        first?.takeIf { it.segments.isNotEmpty() } ?: buildPreview(outcome, 0, Int.MAX_VALUE)
+                    }
                     if (cancellationRequested(foregroundSession)) {
                         throw SlicingCancelledException()
                     }
@@ -155,7 +163,7 @@ internal class SliceOperationViewModel : ViewModel() {
                             plateId = foregroundSession.plateId,
                             progress = 100,
                             outcome = outcome.copy(layers = preview.layerCount),
-                            preview = preview,
+                            preview = preview.takeUnless { deferOverview },
                         )
                     }
                     if (recovering && BuildConfig.DEBUG) {

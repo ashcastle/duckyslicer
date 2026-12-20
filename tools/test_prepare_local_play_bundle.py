@@ -7,6 +7,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
+from tools.advisor.verify_package import ASSETS, FILES
 from tools.prepare_local_play_bundle import (
     EXPECTED_NATIVE_ENTRIES,
     R8_MAPPING_ENTRY,
@@ -32,6 +33,7 @@ def write_bundle(
         "base/manifest/AndroidManifest.xml": b"manifest",
         R8_MAPPING_ENTRY: b"# compiler: R8\n",
         **{name: b"elf" for name in EXPECTED_NATIVE_ENTRIES},
+        **{f"base/assets/advisor/{name}": (ASSETS / name).read_bytes() for name in FILES},
         **{
             name: b"\x7fELF" + bytes(60)
             for name in REQUIRED_DEBUG_SYMBOL_ENTRIES
@@ -79,6 +81,10 @@ class PrepareLocalPlayBundleTest(unittest.TestCase):
             bundle = Path(directory) / "candidate.aab"
             write_bundle(bundle)
             verify_unsigned_bundle(bundle)
+            incomplete = Path(directory) / "missing-adapter.aab"
+            write_bundle(incomplete, omitted_entries=frozenset({"base/assets/advisor/advisor.gguf"}))
+            with self.assertRaisesRegex(ReleasePreparationError, "advisor"):
+                verify_unsigned_bundle(incomplete)
 
             signed = Path(directory) / "signed.aab"
             write_bundle(signed, extra_entries={"META-INF/UPLOAD.RSA": b"signature"})

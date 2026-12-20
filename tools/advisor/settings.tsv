@@ -1,0 +1,24 @@
+bed	초기 레이어 속도|첫 레이어 속도|브림 폭	Initial layer speed|Brim width
+string	리트렉션|후퇴|벽 가로지름 방지	Retraction|Avoid crossing walls
+foot	코끼리 발 보정|초기 레이어 속도	Elephant foot compensation|First layer speed
+weak	벽 수|벽 루프|내부채움 밀도	Wall loops|Infill density
+ghost	외벽 속도|프린팅 속도	Outer wall speed|Print speed
+over	외벽 속도|층 높이	Outer wall speed|Layer height
+bridge	프린팅 속도|유량	Print speed|Flow
+top	상단 레이어|내부채움 밀도	Top layers|Infill density
+support	상단 Z 거리|서포트 상단 거리|서포트 Z 거리	Top Z distance|Support top distance
+step	레이어 높이|층 높이	Layer height
+time	프린팅 속도|레이어 높이	Print speed|Layer height
+material	내부채움 밀도|벽 수	Infill density|Wall loops
+flow	공급량|유량|압출량|플로우	Flow
+shift	프린팅 속도|외벽 속도	Print speed|Outer wall speed
+other	벽 수|유량|상단 Z 거리|브림 폭|층 높이|외벽 속도	Wall loops|Flow|Top Z distance|Layer height
+extra	공급량|유량|압출량|플로우	Flow
+join	재봉선 위치	Seam position
+scratch	벽 가로지름 방지|유량	Avoid crossing walls|Flow
+size	코끼리 발 보정|유량	Elephant foot compensation|Flow
+thin	얇은 벽 감지|벽 루프	Detect thin walls|Wall loops
+blob	후퇴|리트렉션|유량	Retraction|Flow
+curl	브림 너비|브림 폭	Brim width
+heat	최소 레이어 시간|프린팅 속도	Minimum layer time|Print speed
+floor	서포트 인터페이스 밀도|서포트 Z 거리|상단 Z 거리	Support interface density|Support Z distance|Top Z distance

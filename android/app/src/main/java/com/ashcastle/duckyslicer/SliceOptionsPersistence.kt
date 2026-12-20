@@ -31,6 +31,8 @@ internal fun SliceOptions.toProjectJson(): JSONObject {
         maxJerkY = maxJerkY,
         maxJerkZ = maxJerkZ,
         maxJerkE = maxJerkE,
+        silentMode = machineMotion.silentMode,
+        silentMotionLimits = machineMotion.silentMotionLimits,
         maxJunctionDeviation = maxJunctionDeviation,
         minimumExtrudingRate = minimumExtrudingRate,
         minimumTravelRate = minimumTravelRate,

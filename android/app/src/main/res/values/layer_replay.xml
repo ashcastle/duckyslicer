@@ -1,0 +1,9 @@
+<resources>
+    <string name="replay_full">Inspect full screen</string>
+    <string name="replay_exit">Exit full screen</string>
+    <string name="replay_play">Play layer by layer</string>
+    <string name="replay_pause">Pause layer playback</string>
+    <string name="replay_step">%1$d at a time</string>
+    <string name="replay_reset">Show all paths</string>
+    <string name="replay_no_path">No matching paths in this layer</string>
+</resources>

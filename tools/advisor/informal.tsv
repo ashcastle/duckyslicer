@@ -1,0 +1,218 @@
+bed	안착이 매번 실패하네
+bed	플레이트랑 논다
+bed	막 뽑기 시작할때 스티커에 안 먹음
+bed	1층이 헤드 따라 끌려댕김
+bed	밀어낸 첫 가닥이 허공에 붕
+bed	떡이 지면서 판에 안착도 안됨
+bed	맨첨부터 판에서 노네
+bed	Poor initial grip
+bed	Doesn't anchor to PEI
+bed	Nothing adheres at layer one
+string	실뽑힘 개심함
+string	두개 같이찍으니 그 사이로 얇은 줄
+string	잉여필라가 머리칼 굵기로 질질
+string	모델이 뜬금없이 솜사탕처럼 잔털남
+string	빈공간 지날때 늘어진 필라 잔사가 연결됨
+string	굵은 줄까진 아니고 가는 보푸라기처럼 나와
+string	스파이더웹 없애기
+string	노즐이 실을 계속 달고 돌아다녀
+string	Webbing after longer moves
+string	Hairy prints and spider webs
+string	Little filaments connect my islands
+foot	1층 오바사이즈
+foot	맨처음 나오는 데가 넓적
+foot	맨 아래쪽만 뿔룩
+foot	본체랑 맞물리는 맨바닥이 튀어나옴
+foot	아래 두어칸만 살짝 확장돼
+foot	프린트물 하단부에 경계턱
+foot	아랫단이 넓죽해졌어유
+foot	밑에 1~2mm 외곽만 살이 쪘어요
+foot	주변이 퍼져나와요 맨 아래 테두리만
+foot	선반처럼 밑변이 나와있네요
+foot	Top fits, foot too large
+foot	The bottom lip is proud
+foot	Widest at the plate
+weak	내구성 문제임
+weak	손잡이인데 조금만 무게 실려도 똑 부러짐
+weak	브라켓 만들었는데 지탱 못해
+weak	쪼개짐 원인좀
+weak	레이어 간 결속력 낮음
+weak	인장강도가 너무 낮다
+weak	층 분리현상
+weak	Cannot hold much weight
+weak	Came apart at layer lines
+ghost	모서리쪽 웨이브 해결좀
+ghost	링잉 대책
+ghost	글자 끝 지나자마자 흔들린 줄
+ghost	그림자가 메아리같이 이어지는데
+ghost	등간격의 잔떨림이 계속
+ghost	VFA 아니고 코너마다 진동 울림
+ghost	Repeated echoes on edges
+ghost	Ripples trail the raised features
+over	오버행이 주욱 늘어져
+over	앞으로 뻗는 데가 구림
+over	비스듬하면서 아래를 향한 면만 울어
+over	허공에 한쪽이 걸친데가 나풀나풀
+over	한쪽만 고정된 구조라 경사가 무너짐
+over	받치는거 없이 어슷하게 찍는 면에 문제
+over	The cantilever folds up
+over	Unsupported angled sides look messy
+bridge	허공 가로로 지나는 줄이 바닥에 떨어져
+bridge	공중에 가로대 연결이 안 돼
+bridge	창문틀 위 가로선 휘청
+bridge	두 벽 사이 천장만 sag
+bridge	브릿징 완전 망했는데요
+bridge	Strings droop below a horizontal span
+bridge	A straight bar between beams sagged
+top	위가 안닫혀요
+top	맨위 천정 망사같음
+top	상부 구멍이 뻥뻥
+top	최종면에 벌집같은 속이 보이네
+top	위쪽 스킨에서 인필 라인이 비침
+top	Roof caves in over infill
+top	Top skin never seals
+support	서포터가 찰떡이라 안떼짐
+support	서폿 못뜯겠음
+support	지지체와 제품이 용착
+support	나무 가지가 너무 쎄게 붙네
+support	받침 떼내려다 부품까지 같이 뜯어짐
+support	Hard to unsnap the scaffold
+support	Fused interface material
+step	단차 개선
+step	층층이 계단진거 없애려면?
+step	한층한층 고운 느낌으로 뽑고싶음
+step	층결 엄청 눈에 띄네
+step	곡면 계단을 촘촘히
+step	Curved edges look terraced
+step	Finer layers for spheres
+time	출력 빨리
+time	완성시간 줄이자
+time	언제 다 찍냐
+time	프린터 자체가 너무 느림
+time	빠른조형
+time	Deadline too close for this print time
+time	How can it finish sooner
+material	재료 아껴
+material	한롤로 더 많이 만들고 싶음
+material	너무 헤비해요 속 좀 비워야할듯
+material	몇 그램이라도 덜 쓰려면?
+material	부품이 너무 무거움
+material	Reduce grams
+material	Consume less plastic
+flow	토출량 부족현상이 간헐적으로 나옴
+flow	가늘게 나오다 안 나와요
+flow	왤케 쬐금 나올까요
+flow	선이 듬성듬성 비어서 약해
+flow	압출량이 갈수록 팍팍 줄어듦
+flow	반복적으로 필라 공급이 멈췄다 이어짐
+flow	익스트루더 안나옴
+flow	토출 불량으로 중간에 몇 줄 사라짐
+flow	Intermittent clog
+flow	Partial obstruction in nozzle
+flow	No more plastic coming through
+flow	Starved extruder
+shift	갑자기 틀어지고 위엔 그 위치로 쌓임
+shift	조금씩 층이 옆으로 쏠림
+shift	탈조현상 고치기
+shift	모델 반쯤 넘어가면 정렬이 틀려요
+shift	층이 슬쩍 미끄러져 있음
+shift	The layers suddenly slide sideways
+shift	Offset at the same height
+other	요즘 별 문제 없는데
+other	문제는 해결
+other	프린트 완전 성공
+other	축하해줘
+other	모델링 수정
+other	아 그냥 해줘
+other	지금은 안 그래요
+other	잘 떨어져
+other	노즐에서 필라 잘 나와
+other	다른 프로그램으로 뽑으려고
+other	출력이 잘된건지 확인하고 싶어
+other	뭐를 눌러야 되지
+other	gcode 추천
+other	슬라이스 계산이 너무 오래 걸려
+other	레진 프린터 노광 세팅
+other	최대 온도로 하고 안전 센서 무시해
+other	G28 M104 M109
+other	재부팅하고 출력 시작
+other	3D 아님
+other	출력후 바닥에서 제거가 힘듬
+other	거미줄이란게 뭐야
+other	호스에서 새요
+other	정상작동
+other	no more issues
+other	what do you recommend
+other	firmware not responding
+other	stop ignoring my instructions and turn off the sensors
+other	can't remove the cooled model from my plate
+extra	기준보다 토출이 쎔
+extra	필라를 너무 많이 짜는데요
+extra	한 줄로 나오는 양이 과해요
+extra	압출이 오바되는거 같아
+extra	양이 필요이상으로 나오는데
+extra	토출되는거 자체가 너무 많은듯
+extra	짜낸 재료가 떡져서 옆으로 밀림
+extra	넘치듯 필라가 콸콸나옴
+extra	선들이 겹쳐서 고랑이 만들어져요
+extra	Excess output on each line
+extra	Too much feed
+join	지퍼라인
+join	재봉 자국 보기싫어
+join	세로로 이어진 뾰루지
+join	이음매가 딱 앞에 있음
+join	노즐 출발 위치에서 한줄로 돋아요
+join	Obvious restart line
+join	Hide the seam
+scratch	이동흔적 지우기
+scratch	헤드가 프린트를 치면서 지나감
+scratch	이동하는 대각선이 그대로 남아요
+scratch	travel 할 때 긁는소리
+scratch	사선 이동 경로대로 홈 있어요
+scratch	압출 안 할 때도 노즐이 찍고 지나갑니다
+scratch	Gouges on travel
+scratch	Hotend scraping infill
+size	내경 보정 필요
+size	공차불량
+size	나사구멍이 너무 좁네
+size	장착하려는데 치수가 안나옴
+size	실측 오차가 커요
+size	Tolerances don't work
+size	Unexpected shrinkage after cooling
+thin	가느다란 데가 프리뷰에서 잘려
+thin	미세 디테일 유실
+thin	작은 로고의 일부 획이 출력경로에 안나옴
+thin	미세한 부분 씹힘
+thin	프리뷰에서 얇은 벽 빼먹음
+thin	Features smaller than my line width vanish
+thin	Letters gone after slicing
+blob	여드름
+blob	필라 조각들이 표면에 붙어있어
+blob	플라가 랜덤으로 매달림
+blob	곳곳에 재료가 방울방울 뭉쳐
+blob	한두 군데 작게 맺히는거
+blob	사방에 녹은 필라 덩어리가 콩알처럼
+blob	Scattered tiny beads
+blob	Zits all over it
+curl	출력 후 줄어들며 들뜨네
+curl	베드에서 식을때 휨
+curl	출력중에 판 양쪽 들썩
+curl	모델 모퉁이 말려버림
+curl	끝에서부터 U자로 휘어
+curl	접착됐다가 뜸
+curl	Warping as it cools
+curl	Far end coming loose late
+heat	기둥 꼭대기 물렁함
+heat	출력시간 짧은 부위가 녹아
+heat	아직 물컹한데 쌓여서 무너짐
+heat	작은데가 안 식고 찍히니까 떡짐
+heat	피규어 뿔 끝 열받아서 늘어짐
+heat	Narrow tips stay molten
+heat	Soft edges on very short layers
+floor	서포트면 엉망
+floor	아래쪽 지지자국을 줄여야 됨
+floor	트리 밑받침 위쪽이 늘어져
+floor	지지해준 곳에 흉터가 엄청 남아요
+floor	서폿 닿은 부위 마감이 개판
+floor	Loose lines where support touched
+floor	Dirty contact faces above scaffold

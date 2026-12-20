@@ -55,6 +55,15 @@ The archive intentionally does not contain G-code, remote-printer profiles, prin
 addresses, access keys, support reports, or other app state. A project therefore
 remains offline and portable without becoming a printer-credential backup.
 
+On Android 8.1 and newer a disposable, app-private index may associate a
+previously sliced plate with its existing G-code. Restoration checks the app
+installation, draft identity, plate inputs, serialized result and file identities.
+This is an optimization for reopening the current local draft. Clearing the cache,
+replacing a file, updating the app or reopening a portable archive can require
+slicing again. Neither this index nor its referenced G-code is included in the
+archive. The experimental top-finishing opt-in stays local to the draft.
+Mesh cleanup on a copy uses the ordinary plate and model entries in schema 77.
+
 On Android, a saved project can be opened from DuckySlicer's Project tab, by tapping
 it in Files, or by sending its project MIME type from another app's Share sheet.
 External opening accepts only one granted `content://` URI with the project

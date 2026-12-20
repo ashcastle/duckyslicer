@@ -1,6 +1,10 @@
 package com.ashcastle.duckyslicer
 
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
+import android.os.IBinder
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.lifecycle.Lifecycle
@@ -48,6 +52,53 @@ class SliceLifecycleInstrumentedTest {
         assertEquals("request-one", first.data?.lastPathSegment)
         assertEquals("request-two", second.data?.lastPathSegment)
         assertFalse("Each slice must receive a distinct cancel token", first.filterEquals(second))
+    }
+
+    @Test
+    fun boundWorkerCanFinishAndRestartAcrossIndependentIntents() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val launch = Intent(Intent.ACTION_MAIN)
+            .setClass(context, MainActivity::class.java)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+        val first = UUID.randomUUID().toString()
+        val next = UUID.randomUUID().toString()
+        val bound = CountDownLatch(1)
+        val connection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, binder: IBinder) = bound.countDown()
+            override fun onServiceDisconnected(name: ComponentName) = Unit
+        }
+        fun awaitForeground(expected: Boolean) {
+            val deadline = SystemClock.elapsedRealtime() + SERVICE_STATE_TIMEOUT_MILLIS
+            while (SlicerProcessClient.workerIsForegroundForTest(context) != expected &&
+                SystemClock.elapsedRealtime() < deadline
+            ) {
+                SystemClock.sleep(20)
+            }
+            assertEquals(expected, SlicerProcessClient.workerIsForegroundForTest(context))
+        }
+        ActivityScenario.launch<MainActivity>(launch).use {
+            val worker = Intent(context, SlicerProcessService::class.java)
+            assertTrue(context.bindService(worker, connection, Context.BIND_AUTO_CREATE))
+            try {
+                assertTrue(bound.await(SERVICE_STATE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+                val pid = SlicerProcessClient.workerHealthForTest(context)
+                context.startForegroundService(SlicerProcessService.startSliceIntent(context, first))
+                awaitForeground(true)
+                context.startService(SlicerProcessService.finishSliceIntent(context, first))
+                awaitForeground(false)
+                context.startForegroundService(SlicerProcessService.startSliceIntent(context, next))
+                awaitForeground(true)
+                context.startService(SlicerProcessService.finishSliceIntent(context, first))
+                context.startService(SlicerProcessService.cancelSliceIntent(context, first))
+                assertEquals(pid, SlicerProcessClient.workerHealthForTest(context))
+                assertTrue(SlicerProcessClient.workerIsForegroundForTest(context))
+                context.startService(SlicerProcessService.cancelSliceIntent(context, next))
+                awaitForeground(false)
+            } finally {
+                context.unbindService(connection)
+                context.stopService(worker)
+            }
+        }
     }
 
     @Test
@@ -154,11 +205,11 @@ class SliceLifecycleInstrumentedTest {
         val projectObject = ProjectObject(
             id = "lifecycle-rotation",
             model = model,
-            transform = ModelTransform(scale = 1.5f),
+            transform = ModelTransform(scale = 2.4f),
         )
-        val options = SliceOptions().copy(
-            layerHeight = 0.02f,
-            firstLayerHeight = 0.04f,
+        val defaults = SliceOptions()
+        val options = defaults.copy(
+            layerHeight = defaults.profileLayerRange.start,
             perimeters = 6,
             fillDensity = 0.50f,
         )

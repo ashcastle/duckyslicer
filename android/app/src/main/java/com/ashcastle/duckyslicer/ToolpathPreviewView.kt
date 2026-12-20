@@ -9,25 +9,50 @@ import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import android.os.Trace
 import android.util.Log
+import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.View
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import java.lang.ref.WeakReference
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.viewinterop.AndroidView
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -91,40 +116,59 @@ internal fun DepthTestedToolpathScene(
     cameraRequest: WorkspaceCameraRequest?,
     onUnavailable: () -> Unit,
     modifier: Modifier = Modifier,
+    onPresented: (GcodeLayerPreview) -> Unit = {},
 ) {
+    val currentOnPresented = rememberUpdatedState(onPresented)
     val currentOnUnavailable = rememberUpdatedState(onUnavailable)
     val savedCamera = rememberSaveable(saver = ToolpathCameraSaver) { SavedToolpathCamera() }
-    AndroidView(
-        factory = { context ->
-            ToolpathSurfaceView(context) { currentOnUnavailable.value() }.also {
-                it.restoreCamera(savedCamera.pose, savedCamera.requestId)
-                savedCamera.view = it
+    var presented by remember { mutableStateOf<WeakReference<GcodeLayerPreview>?>(null) }
+    val outstanding = presented?.get() !== preview
+    var waiting by remember(preview) { mutableStateOf(false) }
+    LaunchedEffect(outstanding, preview) {
+        if (outstanding) {
+            // Fast layer changes should not flash a spinner.
+            delay(140)
+            waiting = true
+        } else waiting = false
+    }
+    Box(modifier) {
+        AndroidView(
+            factory = { context ->
+                ToolpathSurfaceView(context) { currentOnUnavailable.value() }.also {
+                    it.onPreviewDrawn = { current ->
+                        presented = WeakReference(current)
+                        currentOnPresented.value(current)
+                    }
+                    it.restoreCamera(savedCamera.pose, savedCamera.requestId)
+                    savedCamera.view = it
+                }
+            },
+            onRelease = {
+                it.onPreviewDrawn = null
+                savedCamera.capture()
+                savedCamera.view = null
+            },
+            update = { view ->
+                view.applyCameraRequest(cameraRequest)
+                view.submit(
+                    preview, bedSizeX, bedSizeY, bedOriginX, bedOriginY, bedPolygon, bedExcludeArea,
+                    opacity, depthContrast, visibleRoles, colorMode, filamentColors, detail,
+                )
+            },
+            modifier = Modifier.matchParentSize(),
+        )
+        if (outstanding && waiting) {
+            Row(
+                Modifier.align(Alignment.Center).glassSurface(DuckyRadius.control, DuckyPalette.glassPanel)
+                    .padding(horizontal = 18.dp, vertical = 13.dp),
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator(Modifier.size(19.dp), color = DuckyPalette.accent, strokeWidth = 2.dp)
+                Text(stringResource(R.string.loading_preview), style = MaterialTheme.typography.labelLarge)
             }
-        },
-        onRelease = {
-            savedCamera.capture()
-            savedCamera.view = null
-        },
-        update = { view ->
-            view.applyCameraRequest(cameraRequest)
-            view.submit(
-                preview,
-                bedSizeX,
-                bedSizeY,
-                bedOriginX,
-                bedOriginY,
-                bedPolygon,
-                bedExcludeArea,
-                opacity,
-                depthContrast,
-                visibleRoles,
-                colorMode,
-                filamentColors,
-                detail,
-            )
-        },
-        modifier = modifier,
-    )
+        }
+    }
 }
 
 internal fun supportsDepthTestedPreview(context: Context): Boolean {
@@ -137,13 +181,17 @@ internal class ToolpathSurfaceView(
     private val onUnavailable: () -> Unit,
 ) : GLSurfaceView(context) {
     private val applicationContext = context.applicationContext
+    var onPreviewDrawn: ((GcodeLayerPreview) -> Unit)? = null
     private var rendererReady = false
     private var unavailableReported = false
     private var sceneSubmitted = false
+    @Volatile
     private var latestSubmittedScene: ToolpathScene? = null
     private var startupWatchdogScheduled = false
     private val geometryGeneration = AtomicInteger()
     private val pendingGeometry = ConcurrentHashMap.newKeySet<PendingToolpathGeometry>()
+    private val queuedGeometry = AtomicReference<PendingToolpathGeometry?>(null)
+    private val geometryWorkerScheduled = AtomicBoolean()
     private val startupWatchdog = Runnable {
         startupWatchdogScheduled = false
         if (!rendererReady) reportUnavailableOnce()
@@ -153,6 +201,9 @@ internal class ToolpathSurfaceView(
         requestGeometryBuild = ::requestGeometryBuild,
         reportRendererStarting = { post { markRendererStarting() } },
         reportFrameReady = { post(::markRendererReady) },
+        reportPreviewDrawn = { preview ->
+            post { if (latestSubmittedScene?.preview === preview) onPreviewDrawn?.invoke(preview) }
+        },
         reportEffectiveDetail = { detail -> post { updateSettledSurfaceDetail(detail) } },
         reportUnavailable = { post(::reportUnavailableOnce) },
     )
@@ -172,6 +223,17 @@ internal class ToolpathSurfaceView(
     private var lastSpan = 0f
     private var lastCenterX = 0f
     private var lastCenterY = 0f
+    private val taps = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onDown(e: MotionEvent): Boolean = true
+
+        override fun onDoubleTap(e: MotionEvent): Boolean {
+            toolpathRenderer.inspectOrFit(e.x, e.y, width, height)
+            requestRender()
+            return true
+        }
+
+        override fun onSingleTapUp(e: MotionEvent): Boolean = performClick()
+    }).also { it.setIsLongpressEnabled(false) }
     private var appliedCameraRequestId = Long.MIN_VALUE
     private var settledSurfaceDetail = PreviewDetail.PERFORMANCE
     private var activeSurfaceDetail = PreviewDetail.PERFORMANCE
@@ -207,9 +269,6 @@ internal class ToolpathSurfaceView(
         filamentColors: List<Int> = DefaultFilamentColors,
         detail: PreviewDetail,
     ) {
-        updateSettledSurfaceDetail(
-            if (detail == PreviewDetail.AUTOMATIC) PreviewDetail.PERFORMANCE else detail,
-        )
         val scene = ToolpathScene(
             preview = preview,
             bedSizeX = bedSizeX,
@@ -225,11 +284,16 @@ internal class ToolpathSurfaceView(
             colorMode = colorMode,
             filamentColors = filamentColors,
         )
-        if (scene != latestSubmittedScene) {
-            geometryGeneration.incrementAndGet()
-            pendingGeometry.clear()
-            latestSubmittedScene = scene
+        if (scene == latestSubmittedScene) return
+        if (latestSubmittedScene?.detail != detail) {
+            // Recomposition must not reset a calibrated automatic surface to
+            // the startup tier, especially when dragging unrelated controls.
+            updateSettledSurfaceDetail(
+                if (detail == PreviewDetail.AUTOMATIC) PreviewDetail.PERFORMANCE else detail,
+            )
         }
+        invalidateGeometryRequests()
+        latestSubmittedScene = scene
         sceneSubmitted = true
         toolpathRenderer.submit(scene)
         scheduleStartupWatchdog()
@@ -275,6 +339,7 @@ internal class ToolpathSurfaceView(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        taps.onTouchEvent(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 removeCallbacks(restoreDetail)
@@ -297,10 +362,10 @@ internal class ToolpathSurfaceView(
                 val centerX = (x0 + x1) / 2f
                 val centerY = (y0 + y1) / 2f
                 if (lastSpan > 0f) {
-                    toolpathRenderer.zoomBy(span / lastSpan)
-                    toolpathRenderer.panBy(
-                        centerX - lastCenterX,
-                        centerY - lastCenterY,
+                    toolpathRenderer.transformAt(
+                        lastCenterX, lastCenterY,
+                        centerX, centerY,
+                        span / lastSpan,
                         width,
                         height,
                     )
@@ -332,6 +397,11 @@ internal class ToolpathSurfaceView(
             }
         }
         requestRender()
+        return true
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
         return true
     }
 
@@ -379,9 +449,14 @@ internal class ToolpathSurfaceView(
         super.surfaceDestroyed(holder)
     }
 
-    private fun releasePreviewMemory() {
+    private fun invalidateGeometryRequests() {
         geometryGeneration.incrementAndGet()
+        queuedGeometry.set(null)
         pendingGeometry.clear()
+    }
+
+    private fun releasePreviewMemory() {
+        invalidateGeometryRequests()
         latestSubmittedScene?.preview?.releaseDerivedMemoryForMemoryPressure()
         NativePreviewBufferPool.trimForMemoryPressure()
         queueEvent { toolpathRenderer.releaseGpuGeometryForMemoryPressure() }
@@ -390,29 +465,49 @@ internal class ToolpathSurfaceView(
     internal fun releasePreviewMemoryForTest() = releasePreviewMemory()
 
     private fun requestGeometryBuild(scene: ToolpathScene, rendererGeneration: Int) {
-        val generation = geometryGeneration.get()
-        val request = PendingToolpathGeometry(scene, generation)
-        if (!pendingGeometry.add(request)) return
+        val request = PendingToolpathGeometry(scene, geometryGeneration.get(), rendererGeneration)
+        if (latestSubmittedScene?.canReuseGeometryWhileBuilding(scene) != true || !pendingGeometry.add(request)) return
+        // One waiting mesh per view. Scrubbing, opacity and tool changes can
+        // produce many scenes while a single large geometry build is running.
+        queuedGeometry.getAndSet(request)?.let(pendingGeometry::remove)
+        scheduleGeometryWorker()
+    }
+
+    private fun scheduleGeometryWorker() {
+        if (!geometryWorkerScheduled.compareAndSet(false, true)) return
         ToolpathGeometryBuildExecutor.execute {
-            val result = runCatching { ToolpathMeshBuilder.build(scene) }
-            pendingGeometry.remove(request)
-            if (generation != geometryGeneration.get() || !isAttachedToWindow) return@execute
-            queueEvent {
-                if (generation == geometryGeneration.get()) {
-                    result.fold(
-                        onSuccess = { payload ->
-                            toolpathRenderer.submitPreparedGeometry(
-                                scene,
-                                payload,
-                                rendererGeneration,
-                            )
-                        },
-                        onFailure = toolpathRenderer::reportGeometryBuildFailure,
-                    )
-                }
+            try {
+                queuedGeometry.getAndSet(null)?.let(::buildGeometry)
+            } finally {
+                geometryWorkerScheduled.set(false)
+                if (queuedGeometry.get() != null) scheduleGeometryWorker()
             }
-            post { requestRender() }
         }
+    }
+
+    private fun buildGeometry(request: PendingToolpathGeometry) {
+        val (scene, generation, rendererGeneration) = request
+        if (generation != geometryGeneration.get() || !isAttachedToWindow) {
+            pendingGeometry.remove(request)
+            return
+        }
+        val result = runCatching { ToolpathMeshBuilder.build(scene) }
+        if (generation != geometryGeneration.get() || !isAttachedToWindow) {
+            pendingGeometry.remove(request)
+            return
+        }
+        queueEvent {
+            pendingGeometry.remove(request)
+            if (generation == geometryGeneration.get()) {
+                result.fold(
+                    onSuccess = { payload ->
+                        toolpathRenderer.submitPreparedGeometry(scene, payload, rendererGeneration)
+                    },
+                    onFailure = toolpathRenderer::reportGeometryBuildFailure,
+                )
+            }
+        }
+        post { requestRender() }
     }
 
     private fun captureTwoFingerState(event: MotionEvent) {
@@ -488,6 +583,7 @@ internal class ToolpathSurfaceView(
 private data class PendingToolpathGeometry(
     val scene: ToolpathScene,
     val generation: Int,
+    val rendererGeneration: Int,
 )
 
 private object ToolpathGeometryBuildExecutor {
@@ -522,6 +618,7 @@ internal data class ToolpathScene(
     val bedOriginY: Float = 0f,
     val segmentBudgetOverride: Int? = null,
     val renderAsLines: Boolean = false,
+    val inspectionWindow: PreviewInspectionWindow? = null,
 ) {
     init {
         require(filamentColors.size == GcodeLayerPreview.MAX_TOOL_COUNT)
@@ -549,7 +646,8 @@ internal data class ToolpathScene(
             bedOriginX.toBits() == other.bedOriginX.toBits() &&
             bedOriginY.toBits() == other.bedOriginY.toBits() &&
             segmentBudgetOverride == other.segmentBudgetOverride &&
-            renderAsLines == other.renderAsLines
+            renderAsLines == other.renderAsLines &&
+            inspectionWindow == other.inspectionWindow
     }
 
     override fun hashCode(): Int {
@@ -568,12 +666,14 @@ internal data class ToolpathScene(
         result = 31 * result + bedOriginY.hashCode()
         result = 31 * result + (segmentBudgetOverride ?: 0)
         result = 31 * result + renderAsLines.hashCode()
+        result = 31 * result + (inspectionWindow?.hashCode() ?: 0)
         return result
     }
 }
 
 internal fun ToolpathScene.canReuseGeometryWhileBuilding(requested: ToolpathScene): Boolean =
     preview === requested.preview &&
+        (inspectionWindow == null || inspectionWindow == requested.inspectionWindow) &&
         bedSizeX.toBits() == requested.bedSizeX.toBits() &&
         bedSizeY.toBits() == requested.bedSizeY.toBits() &&
         opacity.toBits() == requested.opacity.toBits() &&
@@ -602,6 +702,7 @@ internal class ToolpathRenderer(
     private val reportEffectiveDetail: (PreviewDetail) -> Unit = {},
     private val reportUnavailable: () -> Unit = {},
     private val programFactory: ((String, String) -> Int)? = null,
+    private val reportPreviewDrawn: (GcodeLayerPreview) -> Unit = {},
 ) : GLSurfaceView.Renderer {
     @Volatile
     private var latestScene: ToolpathScene? = null
@@ -618,6 +719,8 @@ internal class ToolpathRenderer(
     private var bedMatrixLocation = 0
     private var pointScaleLocation = 0
     private var toolpathProgram = 0
+    private var sectionProgram = 0
+    private var sectionMatrixLocation = -1
     private var toolpathStartLocation = 0
     private var toolpathEndLocation = 0
     private var toolpathHalfWidthLocation = 0
@@ -740,15 +843,57 @@ internal class ToolpathRenderer(
     }
 
     fun zoomBy(factor: Float) {
-        zoom = (zoom * factor).coerceIn(0.45f, 5f)
+        if (!factor.isFinite() || factor <= 0f) return
+        val preview = latestScene?.preview
+        val limit = if (preview != null && preview.startLayer == preview.endLayer) 14f else 5f
+        zoom = (zoom * factor).coerceIn(0.45f, limit)
     }
 
-    fun panBy(deltaX: Float, deltaY: Float, width: Int, height: Int) {
+    fun inspectOrFit(x: Float, y: Float, width: Int, height: Int) {
+        if (zoom > 1.05f) {
+            zoom = 1f
+            panX = 0f
+            panY = 0f
+        } else {
+            transformAt(x, y, width * 0.5f, height * 0.46f, 2.7f / zoom, width, height)
+        }
+    }
+
+    fun transformAt(
+        fromX: Float,
+        fromY: Float,
+        toX: Float,
+        toY: Float,
+        factor: Float,
+        width: Int,
+        height: Int,
+    ) {
         val scene = latestScene ?: return
-        val scale = scene.preview.frame?.let { it.span * 1.2f / minOf(width, height).coerceAtLeast(1) }
-            ?: (max(scene.bedSizeX, scene.bedSizeY) / max(width, height).coerceAtLeast(1))
-        panX -= deltaX * scale / zoom
-        panY += deltaY * scale / zoom
+        if (width <= 0 || height <= 0 || !fromX.isFinite() || !fromY.isFinite() ||
+            !toX.isFinite() || !toY.isFinite() || !factor.isFinite() || factor <= 0f
+        ) return
+        val fit = fitDistance(scene, width.toFloat() / height)
+        val yaw = yawDegrees * (PI.toFloat() / 180f)
+        val elevation = elevationDegrees * (PI.toFloat() / 180f)
+        val sy = sin(yaw)
+        val cy = cos(yaw)
+        val se = sin(elevation)
+        val ce = cos(elevation)
+        // Invert the off-centre perspective projection onto the selected
+        // horizontal slice. Bound magnification near the horizon in front view.
+        val units = 2f * TAN_HALF_FOV / height
+        fun planePoint(x: Float, y: Float, distance: Float): Offset {
+            val u = (x - width * 0.5f) * units
+            val v = (height * 0.46f - y) * units
+            val t = distance * se / (se - v * ce).coerceAtLeast(0.35f * se)
+            return Offset(t * (-sy * u - cy * v / se), t * (cy * u - sy * v / se))
+        }
+        val previous = planePoint(fromX, fromY, fit / zoom)
+        zoomBy(factor)
+        val next = planePoint(toX, toY, fit / zoom)
+        val limit = (scene.preview.frame?.span ?: max(scene.bedSizeX, scene.bedSizeY)) * 1.5f
+        panX = (panX + previous.x - next.x).coerceIn(-limit, limit)
+        panY = (panY + previous.y - next.y).coerceIn(-limit, limit)
     }
 
     fun applyCameraPreset(preset: WorkspaceCameraPreset) {
@@ -769,6 +914,8 @@ internal class ToolpathRenderer(
         reportRendererStarting()
         bedProgram = 0
         toolpathProgram = 0
+        sectionProgram = 0
+        sectionMatrixLocation = -1
         lineProgram = 0
         geometryUploadCount = 0
         geometryBuildNanos = 0L
@@ -791,7 +938,14 @@ internal class ToolpathRenderer(
         GLES30.glEnable(GLES30.GL_BLEND)
         GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
         bedProgram = createProgramSafely(BED_VERTEX_SHADER, FRAGMENT_SHADER)
-        toolpathProgram = createProgramSafely(TOOLPATH_VERTEX_SHADER, FRAGMENT_SHADER)
+        toolpathProgram = createProgramSafely(TOOLPATH_VERTEX_SHADER, STROKE_FRAGMENT_SHADER)
+        // Give adjoining beads a shared rounded crown in a section, but keep early-Z
+        // rejection in the full-print shader. A failed optional shader uses flat caps.
+        sectionProgram = createProgramSafely(
+            TOOLPATH_VERTEX_SHADER,
+            STROKE_FRAGMENT_SHADER.replaceFirst("#version 300 es", "#version 300 es\n#define SECTION_DEPTH"),
+        )
+        if (sectionProgram != 0) sectionMatrixLocation = GLES30.glGetUniformLocation(sectionProgram, "uMvp")
         lineProgram = createProgramSafely(LINE_VERTEX_SHADER, FRAGMENT_SHADER)
         if (bedProgram == 0 || toolpathProgram == 0 || lineProgram == 0) {
             failRenderer("program_creation")
@@ -846,11 +1000,22 @@ internal class ToolpathRenderer(
             return
         }
         val requestedScene = latestScene ?: return
+        val preview = requestedScene.preview
+        val sourceSegmentCount = preview.segments.size / GcodeLayerPreview.SEGMENT_STRIDE
+        val isSection = preview.startLayer == preview.endLayer
+        val smallPrint = sourceSegmentCount <= depthPreviewInteractionSegmentBudget(PreviewDetail.PERFORMANCE)
+        val smallSection = isSection && smallPrint
+        val sectionDocument = preview.navigation?.takeIf { smallSection }
+        // Adjacent small sections of the same print have nearly identical
+        // workloads. Recalibrating on every click would wait on the GPU up to
+        // fifteen times per step. Meshes still use exact scene identity.
         val adaptiveWorkload = AdaptiveToolpathWorkload(
-            scene = requestedScene.copy(
+            scene = if (sectionDocument == null) requestedScene.copy(
                 detail = PreviewDetail.AUTOMATIC,
                 segmentBudgetOverride = null,
-            ),
+            ) else null,
+            section = sectionDocument,
+            workloadBand = if (sectionDocument == null) 0 else sourceSegmentCount / 1_024 + 1,
             viewportWidth = logicalViewportWidth,
             viewportHeight = logicalViewportHeight,
             denseOverview = zoom <= DENSE_PREVIEW_RIBBON_ZOOM,
@@ -864,8 +1029,6 @@ internal class ToolpathRenderer(
         } else {
             requestedScene
         }
-        val sourceSegmentCount =
-            requestedScene.preview.segments.size / GcodeLayerPreview.SEGMENT_STRIDE
         val overview = shouldUseDenseOverviewLines(sourceSegmentCount, zoom)
         val overviewBudget = depthPreviewOverviewSegmentBudget(
             resolvedScene.detail,
@@ -873,7 +1036,9 @@ internal class ToolpathRenderer(
             viewportHeight,
             zoom,
         )
-        val sourceScene = if (overview) {
+        // A cross section has no layers hiding one another. Keep the selected
+        // tier's paths so a coarse screen-space cutoff cannot create gaps.
+        val sourceScene = if (overview && !isSection) {
             resolvedScene.copy(
                 segmentBudgetOverride = minOf(
                     resolvedScene.segmentBudgetOverride
@@ -901,26 +1066,35 @@ internal class ToolpathRenderer(
                 segmentBudgetOverride = depthPreviewInteractionSegmentBudget(sourceScene.detail),
             )
         }
-        // A small isolated layer fits the low-tier budget without thinning the extrusion widths.
-        val smallSection = sourceScene.preview.startLayer == sourceScene.preview.endLayer &&
-            sourceSegmentCount <= depthPreviewInteractionSegmentBudget(PreviewDetail.PERFORMANCE)
-        val sourceDrawsLines = !smallSection && shouldDrawToolpathLines(
+        // A small print or layer fits the low-tier budget. Thin one-pixel
+        // lines disappear against the grid on sparse or unlabelled jobs.
+        val sourceDrawsLines = !smallPrint && shouldDrawToolpathLines(
             sourceScene.detail,
             interactionActive = false,
             initialPreview = false,
             denseOverview = overview,
         )
-        val sourceGpuScene = sourceScene.copy(renderAsLines = sourceDrawsLines)
-        val interactionGpuScene = interactionScene.copy(renderAsLines = true)
+        val window = if (isSection && !interactionActive &&
+            sourceSegmentCount > depthPreviewSegmentBudget(sourceScene.detail)
+        ) inspectionWindow(sourceScene) else null
+        val sourceGpuScene = sourceScene.copy(renderAsLines = sourceDrawsLines, inspectionWindow = window)
+        val reuseSection = smallPrint && sourceSegmentCount <= 1_000
+        val interactionGpuScene = if (reuseSection) sourceGpuScene else interactionScene.copy(renderAsLines = true)
         // A dense preview should become recognizable immediately. Draw the same coherent,
         // whole-path LOD used for gestures first, then replace it with requested detail on
         // the following dirty frame. This avoids blocking the first visible frame on tens of
         // thousands of software-rasterized extrusion ribbons without turning paths into dots.
-        val initialPreview = !interactionActive && refinementRequestedForScene != sourceScene
+        val initialPreview = !reuseSection && !interactionActive && refinementRequestedForScene != sourceScene
         val scene = if (interactionActive || initialPreview) interactionGpuScene else sourceGpuScene
         val fallbackScene = lastDrawnScene?.takeIf { candidate ->
-            candidate.canReuseGeometryWhileBuilding(scene) && gpuGeometry.containsKey(candidate)
-        }
+            // Until a requested slice has uploaded, keep a complete frame from the same
+            // document on screen. Never relabel its geometry as the newly requested one.
+            val sameDocument = isSection && preview.navigation != null &&
+                preview.navigation === candidate.preview.navigation &&
+                preview.startLayer != candidate.preview.startLayer &&
+                candidate.copy(preview = preview).canReuseGeometryWhileBuilding(scene)
+            (candidate.canReuseGeometryWhileBuilding(scene) || sameDocument) && gpuGeometry.containsKey(candidate)
+        } ?: interactionGpuScene.takeIf { it != scene && gpuGeometry.containsKey(it) }
         releaseStaleGeometry(buildSet {
             add(sourceGpuScene)
             add(interactionGpuScene)
@@ -946,9 +1120,11 @@ internal class ToolpathRenderer(
         val measurementStartedNanos = if (measureAutomaticFrame) System.nanoTime() else 0L
         val drawStartedNanos = System.nanoTime()
         drawBed(geometry, matrix, drawScene)
-        drawToolpaths(geometry, matrix, drawScene.renderAsLines)
+        drawToolpaths(geometry, matrix, drawScene.renderAsLines,
+            drawScene.preview.startLayer == drawScene.preview.endLayer)
         lastDrawSubmitNanos = System.nanoTime() - drawStartedNanos
         if (!glOperationSucceeded("frame_draw")) return
+        if (lastDrawnScene?.preview !== drawScene.preview) reportPreviewDrawn(drawScene.preview)
         lastDrawnScene = drawScene
         if (measureAutomaticFrame) {
             // Calibration is limited to a small bounded sample window per tier. glFinish gives a
@@ -963,7 +1139,7 @@ internal class ToolpathRenderer(
                     workload = adaptiveWorkload,
                     measuredDetail = sourceScene.detail,
                     completionMs = completionMs,
-                )
+                ) || adaptivePreviewController.detailFor(requestedScene.detail, adaptiveWorkload) != sourceScene.detail
             ) {
                 requestPrewarmFrame()
             }
@@ -979,10 +1155,10 @@ internal class ToolpathRenderer(
             return
         }
 
-        if (!interactionActive && interactionGpuScene != sourceGpuScene) {
+        if (!interactionActive && drawScene == sourceGpuScene && interactionGpuScene != sourceGpuScene) {
             if (uploadState.needsUpload(interactionGpuScene)) {
                 if (prewarmAtFrameStart == interactionGpuScene) {
-                    uploadGeometry(interactionGpuScene)
+                    geometryFor(interactionGpuScene)
                 } else {
                     pendingPrewarmScene = interactionGpuScene
                     requestPrewarmFrame()
@@ -1027,7 +1203,8 @@ internal class ToolpathRenderer(
         GLES30.glVertexAttribDivisor(bedAcrossLocation, 0)
         GLES30.glUniform1f(pointScaleLocation, 0f)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, geometry.bedVertexCount)
-        if (geometry.pointCount > 0 && zoom <= 2.1f) {
+        val onlyPoints = geometry.instanceCount == 0 && geometry.lineVertexCount == 0
+        if (geometry.pointCount > 0 && (zoom <= 2.1f || onlyPoints)) {
             // One depth-tested point per occupied cell. Project its diameter into pixels.
             val pitch = scene.preview.surface?.pitch ?: 0f
             GLES30.glUniform1f(pointScaleLocation, viewportHeight * 1.374f * pitch * 2.05f)
@@ -1040,6 +1217,7 @@ internal class ToolpathRenderer(
         geometry: ToolpathGpuGeometry,
         matrix: FloatArray,
         drawInteractionLines: Boolean,
+        section: Boolean,
     ) {
         if (
             (drawInteractionLines && geometry.lineVertexCount == 0) ||
@@ -1050,8 +1228,9 @@ internal class ToolpathRenderer(
                 drawToolpathLines(geometry, matrix)
                 return@traced
             }
-            GLES30.glUseProgram(toolpathProgram)
-            GLES30.glUniformMatrix4fv(toolpathMatrixLocation, 1, false, matrix, 0)
+            val crown = section && sectionProgram != 0 && sectionMatrixLocation >= 0
+            GLES30.glUseProgram(if (crown) sectionProgram else toolpathProgram)
+            GLES30.glUniformMatrix4fv(if (crown) sectionMatrixLocation else toolpathMatrixLocation, 1, false, matrix, 0)
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, geometry.instanceBufferId)
             setInstanceAttribute(
                 toolpathStartLocation,
@@ -1256,12 +1435,63 @@ internal class ToolpathRenderer(
         )
     }
 
+    private fun fitDistance(scene: ToolpathScene, aspect: Float): Float {
+        val frame = scene.preview.frame ?: return max(scene.bedSizeX, scene.bedSizeY) * 1.55f
+        val orbitFit = frame.span * 1.61f / aspect.coerceIn(0.08f, 1f)
+        if (scene.preview.startLayer != scene.preview.endLayer || elevationDegrees <= 65f) return orbitFit
+        // A flat section can use the phone's portrait area. Its projected
+        // width and depth provide a closer fit than the 3D bounding sphere.
+        val yaw = yawDegrees * (PI.toFloat() / 180f)
+        val elevation = elevationDegrees * (PI.toFloat() / 180f)
+        val sy = abs(sin(yaw))
+        val cy = abs(cos(yaw))
+        val dx = frame.width + 0.6f
+        val dy = frame.depth + 0.6f
+        val dz = scene.preview.maxZMm - scene.preview.minZMm + 0.1f
+        val width = sy * dx + cy * dy
+        val depth = cy * dx + sy * dy
+        val height = sin(elevation) * depth + cos(elevation) * dz
+        val nearExtent = (cos(elevation) * depth + sin(elevation) * dz) / 2f
+        val planeFit = max(width / (aspect * 0.86f), height / 0.76f) / (2f * TAN_HALF_FOV) + nearExtent
+        val blend = ((elevationDegrees - 65f) / 21f).coerceIn(0f, 1f)
+        return orbitFit + (planeFit.coerceAtLeast(14f) - orbitFit) * blend
+    }
+
+    private fun inspectionWindow(scene: ToolpathScene): PreviewInspectionWindow? {
+        val frame = scene.preview.frame ?: return null
+        if (zoom < 2f || elevationDegrees < 55f) return null
+        val aspect = viewportWidth.toFloat() / viewportHeight
+        val distance = fitDistance(scene, aspect) / zoom
+        val elevation = elevationDegrees * (PI.toFloat() / 180f)
+        val yaw = yawDegrees * (PI.toFloat() / 180f)
+        val se = sin(elevation)
+        val ce = cos(elevation)
+        val sy = abs(sin(yaw))
+        val cy = abs(cos(yaw))
+        val zExtent = (scene.preview.maxZMm - scene.preview.minZMm) * 0.5f + 0.05f
+        // Bound all rays through the off-centre frustum, including the
+        // tallest and lowest non-planar stroke, caps and a raster margin.
+        val vertical = 1.08f * TAN_HALF_FOV
+        val far = (distance * se + zExtent) / (se - vertical * ce)
+        val halfWidth = far * aspect * TAN_HALF_FOV
+        val halfDepth = (far * vertical + zExtent * ce) / se
+        val dx = sy * halfWidth + cy * halfDepth + 1f
+        val dy = cy * halfWidth + sy * halfDepth + 1f
+        val x = frame.x + panX
+        val y = frame.y + panY
+        // Round outwards so small movements can reuse the same prepared mesh.
+        val pitch = frame.horizontalSpan / 64f
+        return PreviewInspectionWindow(
+            floor((x - dx) / pitch) * pitch, floor((y - dy) / pitch) * pitch,
+            ceil((x + dx) / pitch) * pitch, ceil((y + dy) / pitch) * pitch,
+        )
+    }
+
     private fun cameraMatrix(scene: ToolpathScene): FloatArray {
         val frame = scene.preview.frame
         val aspect = viewportWidth.toFloat() / viewportHeight
         val bedSpan = max(scene.bedSizeX, scene.bedSizeY)
-        val fit = frame?.let { it.span * 1.66f / aspect.coerceIn(0.08f, 0.67f) } ?: (bedSpan * 1.55f)
-        val distance = fit / zoom
+        val distance = fitDistance(scene, aspect) / zoom
         val projection = FloatArray(16)
         val view = FloatArray(16)
         val result = FloatArray(16)
@@ -1370,15 +1600,19 @@ internal class ToolpathRenderer(
         lastDrawnScene = null
         if (bedProgram != 0) GLES30.glDeleteProgram(bedProgram)
         if (toolpathProgram != 0) GLES30.glDeleteProgram(toolpathProgram)
+        if (sectionProgram != 0) GLES30.glDeleteProgram(sectionProgram)
         if (lineProgram != 0) GLES30.glDeleteProgram(lineProgram)
         bedProgram = 0
         toolpathProgram = 0
+        sectionProgram = 0
+        sectionMatrixLocation = -1
         lineProgram = 0
         reportUnavailable()
     }
 
     private companion object {
         const val RENDERER_LOG_TAG = "DuckyPreview"
+        const val TAN_HALF_FOV = 0.36397023f // tan(40 degrees / 2)
         const val GPU_GEOMETRY_CACHE_SIZE = 2
         const val PREPARED_GEOMETRY_CACHE_SIZE = 3
         const val BED_FLOATS_PER_VERTEX = 8
@@ -1404,12 +1638,13 @@ internal class ToolpathRenderer(
         """
         const val TOOLPATH_VERTEX_SHADER = """#version 300 es
             uniform mat4 uMvp;
-            in vec3 aStart;
-            in vec3 aEnd;
-            in float aHalfWidth;
-            in vec4 aColor;
+            layout(location=0) in vec3 aStart;
+            layout(location=1) in vec3 aEnd;
+            layout(location=2) in float aHalfWidth;
+            layout(location=3) in vec4 aColor;
             out vec4 vColor;
             out float vAcross;
+            out highp vec2 vEnds;
             const vec2 CORNERS[4] = vec2[4](
                 vec2(0.0, -1.0),
                 vec2(1.0, -1.0),
@@ -1428,6 +1663,32 @@ internal class ToolpathRenderer(
                 gl_Position = uMvp * vec4(position, 1.0);
                 vColor = aColor;
                 vAcross = corner.y;
+                float lengthInRadii = length(delta) / max(aHalfWidth, 0.0001);
+                vEnds = mix(vec2(-1.0, lengthInRadii + 1.0), vec2(lengthInRadii + 1.0, -1.0), corner.x);
+            }
+        """
+        // Round the ends in the fragment shader. No extra cap vertices or per-stroke
+        // draw calls. Keep points, the bed and low-detail lines on the cheaper shader.
+        const val STROKE_FRAGMENT_SHADER = """#version 300 es
+            precision highp float;
+            in vec4 vColor;
+            in float vAcross;
+            in vec2 vEnds;
+            out vec4 outColor;
+            void main() {
+                float endDistance = max(0.0, -min(vEnds.x, vEnds.y));
+                float radius2 = vAcross * vAcross + endDistance * endDistance;
+                float pixel = clamp(fwidth(radius2), 0.003, 0.22);
+                if (radius2 > 1.0) discard;
+                #ifdef SECTION_DEPTH
+                float crownDepth = max(0.00005, 0.04 * gl_FragCoord.w * gl_FragCoord.w);
+                gl_FragDepth = max(0.0, gl_FragCoord.z - (1.0 - radius2) * crownDepth);
+                #endif
+                float edge = smoothstep(0.56, 1.0, radius2);
+                float crown = 0.06 * (1.0 - radius2);
+                float light = 1.0 + crown - 0.30 * edge;
+                float coverage = 1.0 - smoothstep(1.0 - pixel, 1.0, radius2);
+                outColor = vec4(min(vColor.rgb * light, vec3(1.0)), vColor.a * coverage);
             }
         """
         const val LINE_VERTEX_SHADER = """#version 300 es
@@ -1464,7 +1725,9 @@ internal class ToolpathRenderer(
 }
 
 private data class AdaptiveToolpathWorkload(
-    val scene: ToolpathScene,
+    val scene: ToolpathScene?,
+    val section: PreviewNavigation?,
+    val workloadBand: Int,
     val viewportWidth: Int,
     val viewportHeight: Int,
     val denseOverview: Boolean,
@@ -1518,7 +1781,7 @@ internal object ToolpathMeshBuilder {
         floatArrayOf(0.369f, 0.902f, 0.659f),
         floatArrayOf(1f, 0.42f, 0.42f),
         floatArrayOf(1f, 0.624f, 0.263f),
-        floatArrayOf(0.906f, 0.906f, 0.886f),
+        floatArrayOf(0.275f, 0.396f, 0.565f),
         floatArrayOf(0f, 0.843f, 0.741f),
     )
     private val roleWidths =
@@ -1542,13 +1805,13 @@ internal object ToolpathMeshBuilder {
         val buildStartedNanos = System.nanoTime()
         val budget = scene.segmentBudgetOverride ?: depthPreviewSegmentBudget(scene.detail)
         val planStartedNanos = System.nanoTime()
-        val plan = scene.preview.buildRenderPlan(budget, scene.visibleRoles)
+        val plan = scene.preview.buildRenderPlan(budget, scene.visibleRoles, scene.inspectionWindow)
         val renderPlanNanos = System.nanoTime() - planStartedNanos
         val packingStartedNanos = System.nanoTime()
         val surface = scene.preview.surface?.takeIf { scene.opacity >= EARLY_Z_OPACITY_THRESHOLD }
         val bedBuilder = FloatBuilder(2_400 + (surface?.count ?: 0) * 8)
         val reverseForEarlyZ = scene.opacity >= EARLY_Z_OPACITY_THRESHOLD
-        val nativePacked = if (useNativePacking) {
+        val nativePacked = if (useNativePacking && plan.segmentCount > 0) {
             NativeToolpathPacker.pack(scene, plan, reverseForEarlyZ)
         } else {
             null

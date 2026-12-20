@@ -3,8 +3,27 @@ package com.ashcastle.duckyslicer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import java.util.BitSet
 import kotlin.math.abs
-import kotlin.math.roundToInt
+import kotlin.math.hypot
+
+/** Conservative model-space bounds of a magnified, stationary section. */
+internal data class PreviewInspectionWindow(
+    val left: Float,
+    val bottom: Float,
+    val right: Float,
+    val top: Float,
+) {
+    fun intersects(segments: FloatArray, i: Int): Boolean {
+        val x1 = segments[i]
+        val y1 = segments[i + 1]
+        val x2 = segments[i + 2]
+        val y2 = segments[i + 3]
+        // A line may cross the view with both endpoints outside it.
+        return !(x1 < left && x2 < left || x1 > right && x2 > right ||
+            y1 < bottom && y2 < bottom || y1 > top && y2 > top)
+    }
+}
 
 internal class PreviewRenderPlan(
     internal val pathStarts: IntArray,
@@ -56,10 +75,61 @@ data class GcodeLayerPreview(
     val segments: FloatArray,
     val roleSegmentCounts: IntArray,
     val layerZValues: FloatArray = FloatArray(0),
+    internal val sectionFit: Boolean = false,
 ) {
+    internal var motionSource: MotionSource? = null
     internal var surface: PreviewSurface? = null
         private set
-    internal val frame: PreviewFrame? by lazy(LazyThreadSafetyMode.PUBLICATION) { PreviewFrame.from(this) }
+    private val localFrame: PreviewFrame? by lazy(LazyThreadSafetyMode.PUBLICATION) { PreviewFrame.from(this) }
+    private var registeredFrame: PreviewFrame? = null
+    internal val frame: PreviewFrame? get() = if (sectionFit) localFrame ?: registeredFrame else registeredFrame ?: localFrame
+
+    // Only the camera bounds change. Share the immutable geometry and exact travel breaks.
+    internal fun fitToSection(): GcodeLayerPreview {
+        if (startLayer != endLayer || sectionFit || segments.isEmpty()) return this
+        return copy(sectionFit = true).also { fit ->
+            fit.motionSource = motionSource
+            fit.surface = surface
+            fit.navigation = navigation
+            fit.exactPathStarts = exactPathStarts
+            fit.cachedPathIndex = cachedPathIndex
+            fit.registeredFrame = registeredFrame
+            fit.frame // precompute on the worker that filters paths
+        }
+    }
+    internal var navigation: PreviewNavigation? = null
+        private set
+
+    /** Called on the preview worker before publishing to the UI. Moving between
+     * sections or hiding a tool should never make the part jump under a finger. */
+    internal fun attachNavigation(document: PreviewNavigation) {
+        navigation = document
+        val overview = document.overviewFrame
+        if (overview != null && startLayer == endLayer && layerCount > 1) {
+            // A fine per-layer path can reach beyond a decimated overview.
+            // Expand around the same centre only if it escapes the fit margin.
+            val layer = localFrame
+            val width = layer?.let { it.width + 2f * abs(it.x - overview.x) }
+                ?.takeIf { it > overview.width * 1.03f + 0.5f } ?: overview.width
+            val depth = layer?.let { it.depth + 2f * abs(it.y - overview.y) }
+                ?.takeIf { it > overview.depth * 1.03f + 0.5f } ?: overview.depth
+            val span = maxOf(overview.horizontalSpan, hypot(width, depth))
+            registeredFrame = overview.copy(
+                z = (minZMm + maxZMm) / 2f,
+                span = span, horizontalSpan = span, width = width, depth = depth,
+            )
+        }
+    }
+
+    internal val isWholePrint: Boolean get() = startLayer == 0 && endLayer == layerCount - 1
+
+    private val localSequentialOrder: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        (1 until layerZValues.size).any { layerZValues[it] <= layerZValues[it - 1] }
+    }
+    internal val sequentialOrder: Boolean get() = navigation?.sequentialOrder ?: localSequentialOrder
+
+    internal fun navigationHeight(layerIndex: Int): Float? =
+        navigation?.heights?.getOrNull(layerIndex) ?: printZForLayer(layerIndex)
 
     private val visibleLayerZValues: FloatArray by lazy(LazyThreadSafetyMode.PUBLICATION) {
         val values = HashSet<Float>((endLayer - startLayer + 1).coerceAtLeast(0))
@@ -80,15 +150,83 @@ data class GcodeLayerPreview(
             ?.getOrNull(localIndex)
     }
 
-    val toolSegmentCounts: IntArray by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        IntArray(MAX_TOOL_COUNT).also { counts ->
+    private class ToolSummary {
+        val counts = IntArray(MAX_TOOL_COUNT)
+        val roles = IntArray(MAX_TOOL_COUNT)
+    }
+
+    private val toolSummary by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        ToolSummary().also { summary ->
             var offset = 0
             while (offset < segments.size) {
-                counts[segments[offset + TOOL_OFFSET].toInt()] += 1
+                val tool = segments[offset + TOOL_OFFSET].toInt()
+                summary.counts[tool] += 1
+                summary.roles[tool] = summary.roles[tool] or (1 shl segments[offset + 5].toInt())
                 offset += SEGMENT_STRIDE
             }
         }
     }
+
+    val toolSegmentCounts: IntArray get() = toolSummary.counts
+
+    internal fun showsCombination(roles: Set<Int>, tool: Int?): Boolean {
+        if (tool == null) return hasVisiblePaths(roles)
+        if (tool !in 0 until MAX_TOOL_COUNT) return false
+        val bits = toolSummary.roles[tool] or (surface?.rolesForTool(tool) ?: 0)
+        return roles.any { it in 0 until ROLE_COUNT && bits and (1 shl it) != 0 }
+    }
+
+    internal fun hasVisiblePaths(roles: Set<Int>, includeSurface: Boolean = true): Boolean =
+        roles.any { role ->
+            (roleSegmentCounts.getOrNull(role) ?: 0) > 0 || (includeSurface && surface?.hasRole(role) == true)
+        }
+
+    internal fun hasTool(tool: Int): Boolean =
+        (toolSegmentCounts.getOrNull(tool) ?: 0) > 0 || surface?.hasTool(tool) == true
+
+    /** Select complete paths and matching surface points with one bounded copy,
+     * preserving breaks between moves that happen to share an endpoint. The
+     * original preview stays intact for legend, export and other filters. */
+    internal fun filteredByTool(tool: Int?): GcodeLayerPreview {
+        if (tool == null) return this
+        require(tool in 0 until MAX_TOOL_COUNT)
+        val selectedCount = toolSegmentCounts[tool]
+        val selectedSurface = surface?.filteredByTool(tool)
+        if (selectedCount * SEGMENT_STRIDE == segments.size && selectedSurface === surface) return this
+        val selected = FloatArray(selectedCount * SEGMENT_STRIDE)
+        val counts = IntArray(ROLE_COUNT)
+        val index = if (selectedCount == 0) {
+            ContinuousPathIndex.EMPTY
+        } else {
+            val paths = buildPathIndex(derivedCacheGeneration)
+            val builder = PrimitivePathBuilder(selectedCount)
+            var written = 0
+            for (i in paths.starts.indices) {
+                val sourceOffset = paths.starts[i] * SEGMENT_STRIDE
+                if (segments[sourceOffset + TOOL_OFFSET].toInt() != tool) continue
+                val size = paths.size(i)
+                val role = paths.roles[i]
+                segments.copyInto(selected, written * SEGMENT_STRIDE, sourceOffset, paths.endsExclusive[i] * SEGMENT_STRIDE)
+                builder.add(written, written + size, role)
+                counts[role] += size
+                written += size
+            }
+            check(written == selectedCount)
+            builder.finish()
+        }
+        return copy(segments = selected, roleSegmentCounts = counts).also {
+            it.motionSource = motionSource
+            it.surface = selectedSurface
+            storeExactPathIndex(it, index)
+            it.registeredFrame = frame
+            it.navigation = navigation
+        }
+    }
+
+    // Explicit travel breaks and continuous Z ramps cannot be reconstructed
+    // reliably from endpoint coordinates. Retain one bit per segment (at most
+    // 15 KB) even when Android asks us to drop the derived render indices.
+    private var exactPathStarts: BitSet? = null
 
     @Volatile
     private var cachedPathIndex: ContinuousPathIndex? = null
@@ -125,17 +263,19 @@ data class GcodeLayerPreview(
     internal fun buildRenderPlan(
         segmentBudget: Int,
         visibleRoles: Set<Int>? = null,
+        window: PreviewInspectionWindow? = null,
     ): PreviewRenderPlan {
         val totalSegments = segments.size / SEGMENT_STRIDE
         if (totalSegments == 0) return PreviewRenderPlan.NONE
 
         val expectedCacheGeneration = derivedCacheGeneration
-        val safeBudget = segmentBudget.coerceAtLeast(1)
-        val cacheKey = RenderPlanKey(safeBudget, visibleRoleMask(visibleRoles))
+        val safeBudget = segmentBudget.coerceIn(1, totalSegments)
+        val cacheKey = RenderPlanKey(safeBudget, visibleRoleMask(visibleRoles), window)
         synchronized(cachedRenderPlans) {
             cachedRenderPlans[cacheKey]?.let { return it }
         }
-        val allPaths = buildPathIndex(expectedCacheGeneration)
+        val index = buildPathIndex(expectedCacheGeneration)
+        val allPaths = if (window == null) index else pathsInWindow(index, window, cacheKey.visibleRoleMask)
         val pathsByRole = allPaths.pathsByRole
         val presentRoles = ROLE_PRIORITY.filter { role ->
             (visibleRoles == null || role in visibleRoles) &&
@@ -146,7 +286,11 @@ data class GcodeLayerPreview(
         if (visibleSegmentCount <= safeBudget) {
             return cacheRenderPlan(
                 cacheKey,
-                planForPaths(allPaths, visibleRoles),
+                if (window != null || visibleSegmentCount == totalSegments) {
+                    PreviewRenderPlan(allPaths.starts, allPaths.endsExclusive, visibleSegmentCount)
+                } else {
+                    planForPaths(allPaths, checkNotNull(visibleRoles))
+                },
                 expectedCacheGeneration,
             )
         }
@@ -241,6 +385,17 @@ data class GcodeLayerPreview(
     private fun computePathIndex(): ContinuousPathIndex {
         val totalSegments = segments.size / SEGMENT_STRIDE
         if (totalSegments == 0) return ContinuousPathIndex.EMPTY
+        exactPathStarts?.let { starts ->
+            val paths = PrimitivePathBuilder(totalSegments, starts.cardinality())
+            var start = 0
+            while (start < totalSegments) {
+                val next = starts.nextSetBit(start + 1)
+                val end = if (next < 0) totalSegments else next
+                paths.add(start, end, segments[start * SEGMENT_STRIDE + 5].toInt())
+                start = end
+            }
+            return paths.finish()
+        }
         val paths = PrimitivePathBuilder(totalSegments)
         var pathStart = 0
         var pathRole = segments[5].toInt()
@@ -257,6 +412,36 @@ data class GcodeLayerPreview(
         }
         paths.add(pathStart, totalSegments, pathRole)
         return paths.finish()
+    }
+
+    /**
+     * Cull before budgeting. At high magnification every retained path in the
+     * viewport may fit even when the complete layer would swamp the GPU. Use
+     * exact source ranges so the new runs never bridge an off-screen excursion.
+     * This pass runs on the geometry worker once a gesture has settled.
+     */
+    private fun pathsInWindow(
+        paths: ContinuousPathIndex,
+        window: PreviewInspectionWindow,
+        roleMask: Int,
+    ): ContinuousPathIndex {
+        val builder = PrimitivePathBuilder(segments.size / SEGMENT_STRIDE)
+        for (path in paths.starts.indices) {
+            val role = paths.roles[path]
+            if (roleMask and (1 shl role) == 0) continue
+            val end = paths.endsExclusive[path]
+            var start = -1
+            for (segment in paths.starts[path] until end) {
+                if (window.intersects(segments, segment * SEGMENT_STRIDE)) {
+                    if (start < 0) start = segment
+                } else if (start >= 0) {
+                    builder.add(start, segment, role)
+                    start = -1
+                }
+            }
+            if (start >= 0) builder.add(start, end, role)
+        }
+        return builder.finish()
     }
 
     private fun chooseWholePaths(
@@ -283,18 +468,10 @@ data class GcodeLayerPreview(
 
         val averageSize = totalSize.toFloat() / eligibleCount
         val targetCount = (budget / averageSize).toInt().coerceIn(1, eligibleCount)
-        val targetOrdinals = IntArray(targetCount)
-        var uniqueTargets = 0
-        repeat(targetCount) { index ->
-            val ordinal = if (targetCount == 1) {
-                eligibleCount - 1
-            } else {
-                (index * (eligibleCount - 1).toFloat() / (targetCount - 1)).roundToInt()
-            }
-            if (uniqueTargets == 0 || targetOrdinals[uniqueTargets - 1] != ordinal) {
-                targetOrdinals[uniqueTargets++] = ordinal
-            }
-        }
+        // targetCount <= eligibleCount, so rounded targets strictly increase.
+        // Compute them as we walk the index instead of allocating another array.
+        val intervals = (targetCount - 1).toLong()
+        var nextTarget = if (targetCount == 1) eligibleCount - 1 else 0
         var used = 0
         var chosen = 0
         var eligibleOrdinal = 0
@@ -302,13 +479,16 @@ data class GcodeLayerPreview(
         index.pathOrdinals.forEach { pathOrdinal ->
             if (selectedPaths[pathOrdinal]) return@forEach
             val pathSize = paths.size(pathOrdinal)
-            if (targetIndex < uniqueTargets && eligibleOrdinal == targetOrdinals[targetIndex]) {
+            if (eligibleOrdinal == nextTarget) {
                 if (chosen == 0 || used + pathSize <= budget) {
                     selectedPaths[pathOrdinal] = true
                     used += pathSize
                     chosen += 1
                 }
                 targetIndex += 1
+                if (targetIndex < targetCount) {
+                    nextTarget = ((targetIndex.toLong() * (eligibleCount - 1) + intervals / 2) / intervals).toInt()
+                }
             }
             eligibleOrdinal += 1
         }
@@ -325,20 +505,16 @@ data class GcodeLayerPreview(
 
     private fun planForPaths(
         paths: ContinuousPathIndex,
-        visibleRoles: Set<Int>?,
+        visibleRoles: Set<Int>,
     ): PreviewRenderPlan {
-        val selectedPathCount = if (visibleRoles == null) {
-            paths.pathCount
-        } else {
-            paths.roles.count { role -> role in visibleRoles }
-        }
+        val selectedPathCount = paths.roles.count { role -> role in visibleRoles }
         val starts = IntArray(selectedPathCount)
         val ends = IntArray(selectedPathCount)
         var segmentCount = 0
         var writeIndex = 0
         var pathOrdinal = 0
         while (pathOrdinal < paths.pathCount) {
-            if (visibleRoles == null || paths.roles[pathOrdinal] in visibleRoles) {
+            if (paths.roles[pathOrdinal] in visibleRoles) {
                 starts[writeIndex] = paths.starts[pathOrdinal]
                 ends[writeIndex] = paths.endsExclusive[pathOrdinal]
                 segmentCount += paths.size(pathOrdinal)
@@ -407,8 +583,11 @@ data class GcodeLayerPreview(
         }
     }
 
-    private class PrimitivePathBuilder(private val maximumPathCount: Int) {
-        private var starts = IntArray(minOf(maximumPathCount, INITIAL_PATH_CAPACITY).coerceAtLeast(1))
+    private class PrimitivePathBuilder(
+        private val maximumPathCount: Int,
+        initialCapacity: Int = INITIAL_PATH_CAPACITY,
+    ) {
+        private var starts = IntArray(minOf(maximumPathCount, initialCapacity).coerceAtLeast(1))
         private var endsExclusive = IntArray(starts.size)
         private var roles = IntArray(starts.size)
         private val rolePathCounts = IntArray(ROLE_COUNT)
@@ -429,9 +608,9 @@ data class GcodeLayerPreview(
         }
 
         fun finish(): ContinuousPathIndex {
-            val finalStarts = starts.copyOf(pathCount)
-            val finalEnds = endsExclusive.copyOf(pathCount)
-            val finalRoles = roles.copyOf(pathCount)
+            val finalStarts = if (starts.size == pathCount) starts else starts.copyOf(pathCount)
+            val finalEnds = if (endsExclusive.size == pathCount) endsExclusive else endsExclusive.copyOf(pathCount)
+            val finalRoles = if (roles.size == pathCount) roles else roles.copyOf(pathCount)
             val roleOrdinals = Array(ROLE_COUNT) { role -> IntArray(rolePathCounts[role]) }
             val writeIndices = IntArray(ROLE_COUNT)
             var pathOrdinal = 0
@@ -468,7 +647,11 @@ data class GcodeLayerPreview(
         }
     }
 
-    private data class RenderPlanKey(val segmentBudget: Int, val visibleRoleMask: Int)
+    private data class RenderPlanKey(
+        val segmentBudget: Int,
+        val visibleRoleMask: Int,
+        val window: PreviewInspectionWindow?,
+    )
 
     companion object {
         const val SEGMENT_STRIDE = 7
@@ -480,6 +663,13 @@ data class GcodeLayerPreview(
         private const val ALL_ROLES_MASK = (1 shl ROLE_COUNT) - 1
         private const val INITIAL_PATH_CAPACITY = 1_024
         private val ROLE_PRIORITY = intArrayOf(0, 3, 9, 1, 4, 6, 7, 5, 2, 8)
+
+        private fun storeExactPathIndex(preview: GcodeLayerPreview, pathIndex: ContinuousPathIndex) {
+            preview.exactPathStarts = BitSet(preview.segments.size / SEGMENT_STRIDE).apply {
+                for (start in pathIndex.starts) set(start)
+            }
+            preview.cachedPathIndex = pathIndex
+        }
 
         fun fromNative(raw: FloatArray?): GcodeLayerPreview = decodeNativePayload(
             raw = raw,
@@ -494,11 +684,13 @@ data class GcodeLayerPreview(
         internal fun fromTrustedNative(
             raw: ByteBuffer?,
             usedFloats: Int,
-        ): GcodeLayerPreview = decodeTrustedNativeBuffer(raw, usedFloats)
+            allowSequentialOrder: Boolean = false,
+        ): GcodeLayerPreview = decodeTrustedNativeBuffer(raw, usedFloats, allowSequentialOrder)
 
         private fun decodeTrustedNativeBuffer(
             raw: ByteBuffer?,
             usedFloats: Int,
+            allowSequentialOrder: Boolean,
         ): GcodeLayerPreview {
             checkNotNull(raw) { "preview_invalid" }
             check(raw.isDirect && raw.order() == ByteOrder.nativeOrder()) {
@@ -549,11 +741,11 @@ data class GcodeLayerPreview(
             val layerZValues = FloatArray(layerZCount)
             floats.position(HEADER_FLOATS)
             floats.get(layerZValues)
-            checkValidLayerZValues(layerZValues)
+            checkValidLayerZValues(layerZValues, minZMm, maxZMm, allowSequentialOrder)
             floats.position(segmentStart)
             floats.get(segments)
 
-            val pathBuilder = if (pathCount == 0) null else PrimitivePathBuilder(totalSegments)
+            val pathBuilder = if (pathCount == 0) null else PrimitivePathBuilder(totalSegments, pathCount)
             var previousEnd = 0
             var pathOffset = segmentEnd
             repeat(pathCount) {
@@ -602,7 +794,7 @@ data class GcodeLayerPreview(
                 roleSegmentCounts = roleSegmentCounts,
                 layerZValues = layerZValues,
             ).also { preview ->
-                preview.cachedPathIndex = pathIndex
+                storeExactPathIndex(preview, pathIndex)
                 preview.surface = surface
                 preview.frame // Compute bounds on the preview worker before the first camera frame.
             }
@@ -645,7 +837,7 @@ data class GcodeLayerPreview(
             check(raw.size <= MAX_PAYLOAD_FLOATS) { "preview_size_invalid" }
             val surface = PreviewSurface.read(FloatBuffer.wrap(raw), expectedPayloadFloats, raw.size - expectedPayloadFloats)
             val layerZValues = raw.copyOfRange(HEADER_FLOATS, segmentStart)
-            checkValidLayerZValues(layerZValues)
+            checkValidLayerZValues(layerZValues, minZMm, maxZMm)
             val segments = raw.copyOfRange(segmentStart, segmentEnd)
             if (validateCoordinates) {
                 val verifiedRoleCounts = IntArray(ROLE_COUNT)
@@ -673,7 +865,7 @@ data class GcodeLayerPreview(
                     "preview_role_count_invalid"
                 }
             }
-            val pathBuilder = if (pathCount == 0) null else PrimitivePathBuilder(totalSegments)
+            val pathBuilder = if (pathCount == 0) null else PrimitivePathBuilder(totalSegments, pathCount)
             var previousEnd = 0
             var pathOffset = segmentEnd
             repeat(pathCount) {
@@ -721,17 +913,25 @@ data class GcodeLayerPreview(
                 roleSegmentCounts = roleSegmentCounts,
                 layerZValues = layerZValues,
             ).also { preview ->
-                preview.cachedPathIndex = pathIndex
+                storeExactPathIndex(preview, pathIndex)
                 preview.surface = surface
                 preview.frame // Compute bounds on the preview worker before the first camera frame.
             }
         }
 
         internal const val MAX_SEGMENTS = 120_000
-        private fun checkValidLayerZValues(values: FloatArray) {
-            check(values.all { it.isFinite() && kotlin.math.abs(it) <= MAX_COORDINATE_ABS_MM }) {
+        private fun checkValidLayerZValues(
+            values: FloatArray,
+            minZ: Float,
+            maxZ: Float,
+            allowSequentialOrder: Boolean = false,
+        ) {
+            check(values.all { it.isFinite() && it in minZ..maxZ && abs(it) <= MAX_COORDINATE_ABS_MM }) {
                 "preview_layer_height_invalid"
             }
+            // Only the file reader can verify object-boundary evidence. For
+            // stand-alone payloads keep the stricter ascending-layer contract.
+            if (allowSequentialOrder) return
             var index = 1
             while (index < values.size) {
                 check(values[index - 1] < values[index]) { "preview_layer_height_order_invalid" }

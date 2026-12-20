@@ -37,6 +37,7 @@ def verify_preview_boundary(sources: dict[str, str]) -> None:
         "WorkspaceScreen.kt",
         "MainActivity.kt",
         "PlateSliceBatchEffect.kt",
+        "PlateResultCache.kt",
         "ProjectState.kt",
         "ProjectStore.kt",
         "OrcaModelCut.kt",
@@ -983,7 +984,10 @@ def verify_preview_boundary(sources: dict[str, str]) -> None:
         "modelTransformExposesIndependentAxesAndProportionLock",
         "selectedObjectExposesAccessibleMoveAndScaleGizmoModes",
         "directMoveGizmoDragCommitsOneTransformGesture",
-        "scrollAnchorLabel = placement",
+        "R.string.place_size_locked",
+        'listOf("X", "Y", "Z").forEachIndexed',
+        "R.string.place_type, axis",
+        "AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id",
         "target?.scrollableAncestor()",
         "retainedScrollBounds",
         "AccessibilityNodeInfo.ACTION_SCROLL_FORWARD",
@@ -1022,7 +1026,8 @@ def verify_preview_boundary(sources: dict[str, str]) -> None:
 
     main_activity = sources["MainActivity.kt"]
     for marker in (
-        "var plateSliceResults by rememberSaveable",
+        "var plateSliceResults by sliceOperationModel.resultMemory.results",
+        "BindPlateResultCache(projectTransferState, sliceOperationModel.resultMemory, slicing)",
         "var selectedTab by rememberSaveable",
         "completed?.isRestorableFrom(context.filesDir) == true",
         "val requested = plateSliceResults.resultFor(selectedPlateId)",
@@ -1032,6 +1037,23 @@ def verify_preview_boundary(sources: dict[str, str]) -> None:
     ):
         if marker not in main_activity:
             raise VerificationError(f"configuration restoration is missing: {marker}")
+    if "val resultMemory = PlateResultMemory()" not in sources["SliceOperationViewModel.kt"]:
+        raise VerificationError("completed slices must survive configuration changes in the ViewModel")
+    for marker in (
+        "val results = mutableStateOf(PlateSliceResults())",
+        "AtomicFile(File(context.cacheDir",
+        "require(input.channel.size() in 1..MAX_BYTES)",
+        'root.getLong("install") == install',
+        "require(values.length() <= MAX_PROJECT_PLATES)",
+        "ForegroundSliceStore.readOutcome(context, serialized)",
+        'entry.getString("input") == signature(snapshot.draftIdentity, input, outcome, serialized)',
+        "now.sessionRevision == project.sessionRevision",
+        "now.plateOptions == project.plateOptions",
+        "memory.results.value.values.isEmpty()",
+        "result.outcome.isRestorableFrom(context.filesDir)",
+    ):
+        if marker not in sources["PlateResultCache.kt"]:
+            raise VerificationError(f"plate result cache validation is missing: {marker}")
     if "restored.isRestorableFrom(filesDirectory)" not in sources["PlateSliceBatchEffect.kt"]:
         raise VerificationError("configuration restoration is missing: restored output validation")
 
@@ -1088,9 +1110,10 @@ def verify_preview_boundary(sources: dict[str, str]) -> None:
         "METADATA_HEAD_BYTES = 128 * 1_024",
         "METADATA_TAIL_BYTES = 512 * 1_024",
         "values.size !in 1..MAX_FILAMENT_SLOTS",
-        "parseFilamentColor(value)",
-        "lastColorList(metadata, ORCA_FILAMENT_COLORS)",
-        "lastColorList(metadata, ORCA_EXTRUDER_COLORS)",
+        "parseFilamentColor(it.trim()) ?: return null",
+        '"filament_colour", "filament_color" -> value.colors()?.let { colors = it }',
+        '"extruder_colour", "extruder_color" -> value.colors()?.let { extruderColors = it }',
+        "filamentColors = colors ?: extruderColors.orEmpty()",
     ):
         if marker not in imported_metadata:
             raise VerificationError(f"imported G-code metadata boundary is missing: {marker}")
@@ -1366,6 +1389,7 @@ def read_sources() -> dict[str, str]:
         ).read_text(encoding="utf-8"),
         "WorkspaceScreen.kt": (main / "WorkspaceScreen.kt").read_text(encoding="utf-8"),
         "MainActivity.kt": (main / "MainActivity.kt").read_text(encoding="utf-8"),
+        "PlateResultCache.kt": (main / "PlateResultCache.kt").read_text(encoding="utf-8"),
         "PlateSliceBatchEffect.kt": (main / "PlateSliceBatchEffect.kt").read_text(
             encoding="utf-8"
         ),

@@ -74,9 +74,16 @@ internal fun rememberSliceStartControls(
 
     fun beginAll() {
         val plateIds = snapshot.sliceablePlateIds(plateOptions)
-        if (!ready || blocked || !batchModel.start(plateIds)) return
+        if (!ready || blocked) return
+        val readyIds = plateIds.filterTo(mutableSetOf()) {
+            results.outcomeFor(it)?.output?.let { file -> file.isFile && file.length() > 0L } == true
+        }
+        // “Slice all again” explicitly refreshes a fully completed set. For
+        // mixed sets, only queue missing or invalidated plates.
+        val reuse = if (readyIds.size == plateIds.size) emptySet() else readyIds
+        if (!batchModel.start(plateIds, reuse)) return
         operationModel.clearCompleted()
-        onResultsChanged(plateIds.fold(results) { current, plateId -> current.clear(plateId) })
+        onResultsChanged(results.retain(reuse))
         onVisualResultsCleared()
         onRemoteResultInvalidated()
         onPresentationCleared()
@@ -180,6 +187,7 @@ internal fun PlateSliceBatchExecutionEffect(
                 input.layerPauseEvents,
                 input.layerFilamentChanges,
                 input.layerCustomGCodeEvents,
+                deferOverview = true,
             )
         ) {
             batchModel.fail(plateId)

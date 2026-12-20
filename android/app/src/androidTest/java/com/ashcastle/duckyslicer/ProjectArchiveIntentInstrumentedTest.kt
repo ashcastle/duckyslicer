@@ -100,8 +100,10 @@ class ProjectArchiveIntentInstrumentedTest {
                 listOf("batch-first.stl", "batch-second.stl"),
                 completed.history.current.objects.map { it.model.fileName },
             )
-            assertEquals(0f, completed.history.current.objects[0].transform.offsetXmm)
-            assertEquals(24f, completed.history.current.objects[1].transform.offsetXmm)
+            val (original, added) = completed.history.current.objects
+            assertEquals(ModelTransform(), original.transform)
+            // With room on the bed, incoming groups leave 5 mm between 20 mm cubes.
+            assertEquals(ModelTransform(offsetXmm = 25f), added.transform)
             assertTrue(completed.history.canUndo)
         } finally {
             owner.clear()
@@ -270,10 +272,7 @@ class ProjectArchiveIntentInstrumentedTest {
                     ),
                 )
                 val startingRevision = retainedModel.state.value.sessionRevision
-                val layFlatLabel = context.getString(R.string.auto_lay)
-                val layFlat = waitForNode(layFlatLabel) { node ->
-                    node.isClickable && node.isEnabled
-                }
+                val layFlat = openLayFlatAction()
                 assertTrue(
                     "The visible Lay flat action must accept the user's click",
                     layFlat.performAction(AccessibilityNodeInfo.ACTION_CLICK),
@@ -312,9 +311,7 @@ class ProjectArchiveIntentInstrumentedTest {
                 }
                 waitForSession(retainedModel, "stable-auto-lay")
                 val starting = retainedModel.state.value
-                val layFlat = waitForNode(context.getString(R.string.auto_lay)) { node ->
-                    node.isClickable && node.isEnabled
-                }
+                val layFlat = openLayFlatAction()
                 assertTrue(layFlat.performAction(AccessibilityNodeInfo.ACTION_CLICK))
                 waitForActiveEdit(retainedModel, ProjectEditKind.AUTO_LAY)
 
@@ -837,6 +834,17 @@ class ProjectArchiveIntentInstrumentedTest {
                 "expected=$transform actual=${latest.snapshot.selectedObject?.transform} " +
                 "storageUnavailable=${latest.storageUnavailable}",
         )
+    }
+
+    private fun openLayFlatAction(): AccessibilityNodeInfo {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val tools = waitForNode(context.getString(R.string.edit_model)) {
+            it.isClickable && it.isEnabled && it.isVisibleToUser
+        }
+        assertTrue(tools.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        return waitForNode(context.getString(R.string.auto_lay)) {
+            it.isClickable && it.isEnabled && it.isVisibleToUser
+        }
     }
 
     private fun waitForNode(

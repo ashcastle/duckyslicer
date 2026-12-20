@@ -1,0 +1,32 @@
+<resources>
+    <string name="face_title">Compare orientations</string>
+    <string name="face_current">Current angle</string>
+    <string name="face_base">Base</string>
+    <string name="face_inverted">Upside down</string>
+    <string name="face_front">X +90°</string>
+    <string name="face_back">X −90°</string>
+    <string name="face_left">Y −90°</string>
+    <string name="face_right">Y +90°</string>
+    <string name="face_fewer">Less overhang</string>
+    <string name="face_broader">Wider base</string>
+    <string name="face_lower">Lower height</string>
+    <string name="face_height">Height</string>
+    <string name="face_base_area">First layer</string>
+    <string name="face_risk">Overhang</string>
+    <string name="face_any">Other angles</string>
+    <string name="face_best">Best match</string>
+    <string name="face_none">No space</string>
+    <string name="face_move">Also reposition on the bed by X %1$s, Y %2$s mm.</string>
+    <string name="face_drop">The part will sit on the bed at Z = 0.</string>
+    <string name="face_weak">Little contact with the bed. Consider another orientation or a brim.</string>
+    <string name="face_check_edits">Recheck brim points and height-specific settings after rotating.</string>
+    <string name="face_explain">Estimates from the bottom of the model. The orange area faces the bed at less than %1$s°. Bridges and surfaces above other parts can behave differently.</string>
+    <string name="face_approx">Based on simplified surfaces or model parts only. Check the sliced layers.</string>
+    <string name="face_missing">Projection unavailable for this model. You can still compare height and fit.</string>
+    <string name="face_manual">Auto lay</string>
+    <string name="face_apply">Apply orientation</string>
+    <string name="face_unchanged">Keep current angle</string>
+    <string name="face_wait">Comparing contact, overhangs and height…</string>
+    <string name="face_no_space">No candidate fits the available space. Try moving or resizing the part.</string>
+    <string name="face_degrees">X %1$s° · Y %2$s° · Z %3$s°</string>
+</resources>

@@ -1,0 +1,14 @@
+{
+  "seeds": 1600,
+  "features": 10268,
+  "min_count": 4,
+  "ridge": 0.2,
+  "scale": 4.5,
+  "bounds": [
+    -1.2,
+    1.8
+  ],
+  "bytes": 466444,
+  "training_sha256": "b2f7d88a030f72d9b278ba1b3d5a4d16a4ddbea6dd67163cf5bbe93f5bfdca98",
+  "sha256": "49d6125b561dd54ce1ed59fda5658268c97ecf63f13e1ed4912ac604bb81be58"
+}

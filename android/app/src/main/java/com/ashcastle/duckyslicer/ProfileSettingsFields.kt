@@ -60,7 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -75,7 +75,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -268,6 +267,7 @@ internal fun BedExcludeAreaSetting(
         }
     }
     val parsed = parseBedExcludeArea(input, bedSizeX, bedSizeY)
+    TrackProfileInput(label, parsed != null)
     OutlinedTextField(
         value = input,
         onValueChange = { candidate ->
@@ -400,6 +400,7 @@ internal fun GcodeThumbnailSetting(
     }
     val normalized = canonicalGcodeThumbnailDefinitions(input)
     val valid = normalized != null
+    TrackProfileInput(label, valid)
     OutlinedTextField(
         value = input,
         onValueChange = { candidate ->
@@ -449,11 +450,13 @@ internal fun SpiralVaseSettings(
         },
     )
     if (options.spiralMode || showInactive) {
-        Text(
-            stringResource(R.string.spiral_vase_summary),
-            color = DuckyPalette.textMuted,
-            style = MaterialTheme.typography.bodySmall,
-        )
+        if (options.spiralMode && settingMatchesQuery(stringResource(R.string.spiral_vase))) {
+            Text(
+                stringResource(R.string.spiral_vase_summary),
+                color = DuckyPalette.textMuted,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
         SettingsSwitch(
             label = stringResource(R.string.smooth_spiral),
             checked = options.spiralModeSmooth,
@@ -491,7 +494,7 @@ internal fun SpiralVaseSettings(
             steps = 99,
             onValueChange = {
                 onOptionsChanged(
-                    options.copy(spiralStartingFlowRatio = (it * 100f).roundToInt() / 100f),
+                    options.copy(spiralStartingFlowRatio = it),
                 )
             },
         )
@@ -507,7 +510,7 @@ internal fun SpiralVaseSettings(
             steps = 99,
             onValueChange = {
                 onOptionsChanged(
-                    options.copy(spiralFinishingFlowRatio = (it * 100f).roundToInt() / 100f),
+                    options.copy(spiralFinishingFlowRatio = it),
                 )
             },
         )
@@ -559,6 +562,7 @@ internal fun FilamentPrimeTowerInterfaceSettings(
         value = profile.towerInterfacePrintTemperature.toFloat(),
         range = -1f..500f,
         steps = 500,
+        whole = true,
         onValueChange = {
             onChanged(profile.copy(towerInterfacePrintTemperature = it.roundToInt()))
         },
@@ -589,7 +593,7 @@ internal fun PrimeTowerStructureSettings(
         range = 100f..1_000f,
         steps = 899,
         onValueChange = {
-            onChanged(settings.copy(primeTowerInfillGap = it.roundToInt().toFloat()))
+            onChanged(settings.copy(primeTowerInfillGap = it))
         },
     )
     SettingsSwitch(
@@ -607,6 +611,7 @@ internal fun PrimeTowerStructureSettings(
             label = stringResource(R.string.prime_tower_interface_cooldown),
             checked = settings.primeTowerInterfaceCooldown,
             enabled = settings.primeTowerInterfaceFeatures,
+            gate = SettingGate(R.string.value_locked_cooldown, R.string.prime_tower_interface_features),
             onCheckedChange = { onChanged(settings.copy(primeTowerInterfaceCooldown = it)) },
         )
     }
@@ -638,7 +643,7 @@ internal fun PrimeTowerBrimChamferSettings(
             onValueChange = {
                 onChanged(
                     settings.copy(
-                        primeTowerBrimChamferMaxWidth = (it * 2f).roundToInt() / 2f,
+                        primeTowerBrimChamferMaxWidth = it,
                     ),
                 )
             },
@@ -669,8 +674,9 @@ internal fun PurgeMultiplierSettings(
             range = 0f..maximum,
             steps = maximum.roundToInt().coerceAtLeast(2) - 1,
             enabled = settings.flushMultiplierOverrideEnabled,
+            gate = SettingGate(R.string.value_locked_flush, R.string.custom_purge_multiplier),
             onValueChange = {
-                onChanged(settings.copy(flushMultiplier = it.roundToInt() / 100f))
+                onChanged(settings.copy(flushMultiplier = it / 100f))
             },
         )
     }
@@ -694,6 +700,8 @@ internal fun DecimalSettingField(
             lastApplied = value
         }
     }
+    val valid = input.replace(',', '.').toFloatOrNull()?.let { it.isFinite() && it in minimum..maximum } == true
+    TrackProfileInput(label, valid)
     OutlinedTextField(
         value = input,
         onValueChange = { candidate ->
@@ -712,7 +720,7 @@ internal fun DecimalSettingField(
         label = { Text(label) },
         suffix = { Text(suffix) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        isError = input.replace(',', '.').toFloatOrNull()?.let { it !in minimum..maximum } ?: true,
+        isError = !valid,
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
@@ -751,6 +759,7 @@ internal fun CoordinatePairSettingField(
         parseCoordinatePair(input)?.takeIf { (x, y) ->
             x in minimum..maximum && y in minimum..maximum && isValid(x, y)
         }
+    TrackProfileInput(label, parsed != null)
     OutlinedTextField(
         value = input,
         onValueChange = { candidate ->
@@ -811,6 +820,7 @@ internal fun IntegerSettingField(
         }
     }
     val parsed = input.toIntOrNull()
+    TrackProfileInput(label, parsed != null && parsed in 0..maximum)
     OutlinedTextField(
         value = input,
         onValueChange = { candidate ->
@@ -888,11 +898,11 @@ internal fun AccelerationOrPercentSetting(
         selected = percent,
         label = { if (it) "%" else "mm/s²" },
         onSelected = { selectedPercent ->
-            val newMaximum = if (selectedPercent) 300f else maximumAbsolute
+            val newMaximum = if (selectedPercent) 1_000f else 100_000f
             onPercentChange(selectedPercent, value.coerceAtMost(newMaximum))
         },
     )
-    val maximum = if (percent) 300f else maximumAbsolute
+    val maximum = max(if (percent) 300f else maximumAbsolute, value)
     SettingSlider(
         label = label,
         valueText =
@@ -903,10 +913,9 @@ internal fun AccelerationOrPercentSetting(
             },
         value = value.coerceIn(0f, maximum),
         range = 0f..maximum,
-        steps = if (percent) 299 else (maximum / 100f).roundToInt().coerceAtLeast(2) - 1,
-        onValueChange = {
-            onValueChange(if (percent) it.roundToInt().toFloat() else (it / 100f).roundToInt() * 100f)
-        },
+        steps = if (percent) maximum.roundToInt() - 1 else (maximum / 100f).roundToInt().coerceAtLeast(2) - 1,
+        entryRange = if (percent) 0f..1_000f else 0f..100_000f,
+        onValueChange = onValueChange,
     )
 }
 
@@ -944,8 +953,9 @@ internal fun AccelerationSettings(
             value = value,
             range = 0f..maximumFeatureAcceleration,
             steps = featureAccelerationSteps,
+            entryRange = 0f..100_000f,
             onValueChange = {
-                onOptionsChanged(update((it / 100f).roundToInt() * 100f))
+                onOptionsChanged(update(it))
             },
         )
     }
@@ -1039,7 +1049,7 @@ internal fun LengthOrPercentSetting(
         value = value.coerceIn(0f, maximum),
         range = 0f..maximum,
         steps = if (percent) maximumPercent.roundToInt().coerceIn(2, 1_000) - 1 else 199,
-        onValueChange = { onValueChange(if (percent) it.roundToInt().toFloat() else it) },
+        onValueChange = { onValueChange(it) },
     )
 }
 
@@ -1056,8 +1066,9 @@ internal fun DirectionalPurgeSetting(
     val fromLabel = stringResource(R.string.from_filament)
     val toLabel = stringResource(R.string.to_filament)
     val calculateLabel = stringResource(R.string.calculate_purge_volumes)
-    val query = LocalSettingsQuery.current
-    if (listOf(purgeLabel, fromLabel, toLabel, calculateLabel).none { settingQueryMatches(query, it) }) return
+    if (!settingMatchesQuery(purgeLabel) && !settingMatchesQuery(fromLabel) &&
+        !settingMatchesQuery(toLabel) && !settingMatchesQuery(calculateLabel)
+    ) return
 
     var fromSlot by rememberSaveable(filaments.size) { mutableStateOf(1) }
     var toSlot by rememberSaveable(filaments.size) { mutableStateOf(2) }
@@ -1108,7 +1119,7 @@ internal fun DirectionalPurgeSetting(
                         filaments.size,
                         fromSlot - 1,
                         toSlot - 1,
-                        it.roundToInt().toFloat(),
+                        it,
                     ),
                 )
             },
@@ -1256,8 +1267,39 @@ internal fun <T> CompactChoices(
     enabled: Boolean = true,
     onSelected: (T) -> Unit,
 ) {
+    val labels = entries.map { label(it) }
+    if (LocalProfileEditorTools.current != null && entries.size in 2..3 &&
+        labels.all { it.length <= if (entries.size == 2) 12 else 7 } &&
+        LocalDensity.current.fontScale <= 1.3f
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            entries.forEachIndexed { index, entry ->
+                val selectedEntry = entry == selected
+                Surface(
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).selectable(
+                        selected = selectedEntry,
+                        enabled = enabled,
+                        role = Role.RadioButton,
+                        onClick = { onSelected(entry) },
+                    ),
+                    shape = MaterialTheme.shapes.large,
+                    color = if (selectedEntry && enabled) DuckyPalette.accent else DuckyPalette.raised,
+                    contentColor = when {
+                        !enabled -> DuckyPalette.textMuted
+                        selectedEntry -> DuckyPalette.onAccent
+                        else -> DuckyPalette.text
+                    },
+                ) {
+                    Box(Modifier.padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                        Text(labels[index], style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth()) {
-        entries.forEach { entry ->
+        entries.forEachIndexed { index, entry ->
             val selectedEntry = entry == selected
             Row(
                 modifier =
@@ -1273,7 +1315,7 @@ internal fun <T> CompactChoices(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(selected = selectedEntry, enabled = enabled, onClick = null)
-                Text(label(entry))
+                Text(labels[index], modifier = Modifier.padding(start = 8.dp))
             }
         }
     }
@@ -1291,7 +1333,7 @@ internal fun LockedZagInfillSettings(
         value = quality.skinInfillDensity,
         range = 0f..100f,
         steps = 99,
-        onValueChange = { onQualityChanged(quality.copy(skinInfillDensity = it.roundToInt().toFloat())) },
+        onValueChange = { onQualityChanged(quality.copy(skinInfillDensity = it)) },
     )
     SettingSlider(
         label = stringResource(R.string.skeleton_infill_density),
@@ -1299,7 +1341,7 @@ internal fun LockedZagInfillSettings(
         value = quality.skeletonInfillDensity,
         range = 0f..100f,
         steps = 99,
-        onValueChange = { onQualityChanged(quality.copy(skeletonInfillDensity = it.roundToInt().toFloat())) },
+        onValueChange = { onQualityChanged(quality.copy(skeletonInfillDensity = it)) },
     )
     SettingSlider(
         label = stringResource(R.string.skin_infill_depth),
@@ -1308,7 +1350,7 @@ internal fun LockedZagInfillSettings(
         range = 0f..100f,
         steps = 999,
         onValueChange = {
-            onQualityChanged(quality.copy(skinInfillDepth = (it * 10f).roundToInt() / 10f))
+            onQualityChanged(quality.copy(skinInfillDepth = it))
         },
     )
     SettingSlider(
@@ -1318,7 +1360,7 @@ internal fun LockedZagInfillSettings(
         range = 0f..100f,
         steps = 999,
         onValueChange = {
-            onQualityChanged(quality.copy(infillLockDepth = (it * 10f).roundToInt() / 10f))
+            onQualityChanged(quality.copy(infillLockDepth = it))
         },
     )
     LengthOrPercentSetting(
@@ -1368,7 +1410,7 @@ internal fun LateralInfillGeometrySettings(
         range = -75f..75f,
         steps = 149,
         onValueChange = {
-            onSettingsChanged(settings.copy(firstAngle = it.roundToInt().toFloat()))
+            onSettingsChanged(settings.copy(firstAngle = it))
         },
     )
     SettingSlider(
@@ -1378,7 +1420,7 @@ internal fun LateralInfillGeometrySettings(
         range = -75f..75f,
         steps = 149,
         onValueChange = {
-            onSettingsChanged(settings.copy(secondAngle = it.roundToInt().toFloat()))
+            onSettingsChanged(settings.copy(secondAngle = it))
         },
     )
     SettingSlider(
@@ -1388,7 +1430,7 @@ internal fun LateralInfillGeometrySettings(
         range = 15f..75f,
         steps = 59,
         onValueChange = {
-            onSettingsChanged(settings.copy(overhangAngle = it.roundToInt().toFloat()))
+            onSettingsChanged(settings.copy(overhangAngle = it))
         },
     )
 }
@@ -1425,8 +1467,41 @@ internal fun fillPatternLabel(value: String): String =
         else -> enumLabel(value)
     }
 
-internal fun enumLabel(value: String): String =
-    value
-        .replace('_', ' ')
-        .replace('-', ' ')
-        .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
+@Composable
+internal fun enumLabel(value: String): String = when (value) {
+    "aligned" -> stringResource(R.string.choice_aligned)
+    "nearest" -> stringResource(R.string.choice_nearest)
+    "back" -> stringResource(R.string.choice_back)
+    "random" -> stringResource(R.string.choice_random)
+    "no ironing" -> stringResource(R.string.choice_no_ironing)
+    "top" -> stringResource(R.string.choice_top)
+    "topmost" -> stringResource(R.string.choice_topmost)
+    "solid" -> stringResource(R.string.choice_solid)
+    "auto" -> stringResource(R.string.choice_auto)
+    "default" -> stringResource(R.string.choice_default)
+    "organic" -> stringResource(R.string.choice_organic)
+    "tree_slim" -> stringResource(R.string.choice_tree_slim)
+    "tree_strong" -> stringResource(R.string.choice_tree_strong)
+    "tree_hybrid" -> stringResource(R.string.choice_tree_hybrid)
+    "snug" -> stringResource(R.string.choice_snug)
+    "hollow" -> stringResource(R.string.choice_hollow)
+    "rectilinear-grid" -> stringResource(R.string.choice_rect_grid)
+    "rectilinear_interlaced" -> stringResource(R.string.choice_interlaced)
+    "displacement" -> stringResource(R.string.choice_displacement)
+    "extrusion" -> stringResource(R.string.choice_extrusion)
+    "combined" -> stringResource(R.string.choice_combined)
+    "classic" -> stringResource(R.string.choice_classic)
+    "perlin" -> stringResource(R.string.choice_perlin)
+    "billow" -> stringResource(R.string.choice_billow)
+    "ridgedmulti" -> stringResource(R.string.choice_ridged)
+    "voronoi" -> stringResource(R.string.choice_voronoi)
+    "rectilinear" -> stringResource(R.string.infill_rectilinear)
+    "concentric" -> stringResource(R.string.infill_concentric)
+    "grid" -> stringResource(R.string.infill_grid)
+    "lightning" -> stringResource(R.string.infill_lightning)
+    else -> {
+        val locale = LocalConfiguration.current.locales[0]
+        value.replace('_', ' ').replace('-', ' ')
+            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
+    }
+}

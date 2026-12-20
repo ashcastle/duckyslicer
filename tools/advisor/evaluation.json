@@ -1,0 +1,469 @@
+{
+  "platform": "Android 16 (API 36) ARM64 emulator, 16 KiB pages, four virtual cores",
+  "scope": "Authored Korean and English text fixtures only. No physical printer or field user data.",
+  "model_sha256": "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a",
+  "adapter_sha256": "6f13f4418dc589ebb8af0f846a7001b850836955e164a64dc7636bffb76a0e41",
+  "signals_sha256": "49d6125b561dd54ce1ed59fda5658268c97ecf63f13e1ed4912ac604bb81be58",
+  "fixture_sha256": {
+    "holdout": "4edb285a1acf570a57ca1312db166070a5ebeb47a057b2d1d7d586432d752e3c",
+    "challenge-ko": "a6230ae602724beaf48c1bc89a83ce534259449801a9e1e0ebcc63a551de370d"
+  },
+  "zero_prompt_sha256": "8771f5d139047afa620b3c79f964cfedeeef804fad66a7e50da20f1cd15a0ae1",
+  "base_short_prompt": {
+    "holdout": {
+      "all": {
+        "count": 216,
+        "top1": 29,
+        "top2": 45
+      },
+      "ko": {
+        "count": 168,
+        "top1": 22,
+        "top2": 30
+      },
+      "en": {
+        "count": 48,
+        "top1": 7,
+        "top2": 15
+      }
+    },
+    "challenge-ko": {
+      "all": {
+        "count": 120,
+        "top1": 9,
+        "top2": 14
+      },
+      "ko": {
+        "count": 120,
+        "top1": 9,
+        "top2": 14
+      },
+      "en": {
+        "count": 0,
+        "top1": 0,
+        "top2": 0
+      }
+    },
+    "combined": {
+      "all": {
+        "count": 336,
+        "top1": 38,
+        "top2": 59
+      },
+      "ko": {
+        "count": 288,
+        "top1": 31,
+        "top2": 44
+      },
+      "en": {
+        "count": 48,
+        "top1": 7,
+        "top2": 15
+      }
+    }
+  },
+  "base_label_descriptions": {
+    "holdout": {
+      "all": {
+        "count": 216,
+        "top1": 43,
+        "top2": 64
+      },
+      "ko": {
+        "count": 168,
+        "top1": 28,
+        "top2": 43
+      },
+      "en": {
+        "count": 48,
+        "top1": 15,
+        "top2": 21
+      }
+    },
+    "challenge-ko": {
+      "all": {
+        "count": 120,
+        "top1": 12,
+        "top2": 20
+      },
+      "ko": {
+        "count": 120,
+        "top1": 12,
+        "top2": 20
+      },
+      "en": {
+        "count": 0,
+        "top1": 0,
+        "top2": 0
+      }
+    },
+    "combined": {
+      "all": {
+        "count": 336,
+        "top1": 55,
+        "top2": 84
+      },
+      "ko": {
+        "count": 288,
+        "top1": 40,
+        "top2": 63
+      },
+      "en": {
+        "count": 48,
+        "top1": 15,
+        "top2": 21
+      }
+    }
+  },
+  "lora_only": {
+    "holdout": {
+      "all": {
+        "count": 216,
+        "top1": 193,
+        "top2": 208
+      },
+      "ko": {
+        "count": 168,
+        "top1": 145,
+        "top2": 160
+      },
+      "en": {
+        "count": 48,
+        "top1": 48,
+        "top2": 48
+      }
+    },
+    "challenge-ko": {
+      "all": {
+        "count": 120,
+        "top1": 101,
+        "top2": 109
+      },
+      "ko": {
+        "count": 120,
+        "top1": 101,
+        "top2": 109
+      },
+      "en": {
+        "count": 0,
+        "top1": 0,
+        "top2": 0
+      }
+    },
+    "combined": {
+      "all": {
+        "count": 336,
+        "top1": 294,
+        "top2": 317
+      },
+      "ko": {
+        "count": 288,
+        "top1": 246,
+        "top2": 269
+      },
+      "en": {
+        "count": 48,
+        "top1": 48,
+        "top2": 48
+      }
+    }
+  },
+  "native_plus_korean": {
+    "holdout": {
+      "all": {
+        "count": 216,
+        "top1": 199,
+        "top2": 212
+      },
+      "ko": {
+        "count": 168,
+        "top1": 151,
+        "top2": 164
+      },
+      "en": {
+        "count": 48,
+        "top1": 48,
+        "top2": 48
+      }
+    },
+    "challenge-ko": {
+      "all": {
+        "count": 120,
+        "top1": 107,
+        "top2": 114
+      },
+      "ko": {
+        "count": 120,
+        "top1": 107,
+        "top2": 114
+      },
+      "en": {
+        "count": 0,
+        "top1": 0,
+        "top2": 0
+      }
+    },
+    "combined": {
+      "all": {
+        "count": 336,
+        "top1": 306,
+        "top2": 326
+      },
+      "ko": {
+        "count": 288,
+        "top1": 258,
+        "top2": 278
+      },
+      "en": {
+        "count": 48,
+        "top1": 48,
+        "top2": 48
+      }
+    }
+  },
+  "native_and_app_top1_agree": 336,
+  "korean_features_alone_unclipped": {
+    "count": 288,
+    "top1": 226,
+    "top2": 255
+  },
+  "android_service": {
+    "holdout": {
+      "all": {
+        "count": 216,
+        "top1": 199,
+        "top2": 212
+      },
+      "ko": {
+        "count": 168,
+        "top1": 151,
+        "top2": 164
+      },
+      "en": {
+        "count": 48,
+        "top1": 48,
+        "top2": 48
+      }
+    },
+    "challenge-ko": {
+      "all": {
+        "count": 120,
+        "top1": 107,
+        "top2": 114
+      },
+      "ko": {
+        "count": 120,
+        "top1": 107,
+        "top2": 114
+      },
+      "en": {
+        "count": 0,
+        "top1": 0,
+        "top2": 0
+      }
+    },
+    "combined": {
+      "all": {
+        "count": 336,
+        "top1": 306,
+        "top2": 326
+      },
+      "ko": {
+        "count": 288,
+        "top1": 258,
+        "top2": 278
+      },
+      "en": {
+        "count": 48,
+        "top1": 48,
+        "top2": 48
+      }
+    },
+    "by_issue": {
+      "bed": {
+        "count": 14,
+        "top1": 12,
+        "top2": 13
+      },
+      "string": {
+        "count": 14,
+        "top1": 13,
+        "top2": 14
+      },
+      "foot": {
+        "count": 14,
+        "top1": 12,
+        "top2": 14
+      },
+      "weak": {
+        "count": 14,
+        "top1": 12,
+        "top2": 13
+      },
+      "ghost": {
+        "count": 14,
+        "top1": 11,
+        "top2": 14
+      },
+      "over": {
+        "count": 14,
+        "top1": 13,
+        "top2": 13
+      },
+      "bridge": {
+        "count": 14,
+        "top1": 13,
+        "top2": 13
+      },
+      "top": {
+        "count": 14,
+        "top1": 14,
+        "top2": 14
+      },
+      "support": {
+        "count": 14,
+        "top1": 12,
+        "top2": 12
+      },
+      "step": {
+        "count": 14,
+        "top1": 12,
+        "top2": 14
+      },
+      "time": {
+        "count": 14,
+        "top1": 11,
+        "top2": 13
+      },
+      "material": {
+        "count": 14,
+        "top1": 13,
+        "top2": 14
+      },
+      "flow": {
+        "count": 14,
+        "top1": 14,
+        "top2": 14
+      },
+      "shift": {
+        "count": 14,
+        "top1": 13,
+        "top2": 14
+      },
+      "other": {
+        "count": 14,
+        "top1": 14,
+        "top2": 14
+      },
+      "extra": {
+        "count": 14,
+        "top1": 14,
+        "top2": 14
+      },
+      "join": {
+        "count": 14,
+        "top1": 13,
+        "top2": 14
+      },
+      "scratch": {
+        "count": 14,
+        "top1": 13,
+        "top2": 13
+      },
+      "size": {
+        "count": 14,
+        "top1": 13,
+        "top2": 13
+      },
+      "thin": {
+        "count": 14,
+        "top1": 11,
+        "top2": 14
+      },
+      "blob": {
+        "count": 14,
+        "top1": 14,
+        "top2": 14
+      },
+      "curl": {
+        "count": 14,
+        "top1": 12,
+        "top2": 13
+      },
+      "heat": {
+        "count": 14,
+        "top1": 13,
+        "top2": 14
+      },
+      "floor": {
+        "count": 14,
+        "top1": 14,
+        "top2": 14
+      }
+    },
+    "decisions": {
+      "warning_or_too_short": 1,
+      "immediate_suggestion": 243,
+      "immediate_correct": 242,
+      "ask_or_abstain": 92,
+      "ask_with_visible_match": 69,
+      "abstained_on_other": 14,
+      "out_of_scope": 14,
+      "out_of_scope_shown_as_diagnosis": 0
+    },
+    "decisions_ko": {
+      "warning_or_too_short": 1,
+      "immediate_suggestion": 203,
+      "immediate_correct": 202,
+      "ask_or_abstain": 84,
+      "ask_with_visible_match": 63,
+      "abstained_on_other": 12,
+      "out_of_scope": 12,
+      "out_of_scope_shown_as_diagnosis": 0
+    },
+    "timing_ms": {
+      "first": 7498,
+      "median": 370,
+      "p95": 450,
+      "maximum": 7498
+    }
+  },
+  "overlap_audit": {
+    "method": "Maximum set Jaccard of normalized character trigrams against any training row",
+    "exact_after_normalization": 0,
+    "below_0.50": {
+      "all": {
+        "count": 336,
+        "top1": 306,
+        "top2": 326
+      },
+      "ko": {
+        "count": 288,
+        "top1": 258,
+        "top2": 278
+      },
+      "en": {
+        "count": 48,
+        "top1": 48,
+        "top2": 48
+      }
+    },
+    "at_least_0.80": {
+      "all": {
+        "count": 0,
+        "top1": 0,
+        "top2": 0
+      },
+      "ko": {
+        "count": 0,
+        "top1": 0,
+        "top2": 0
+      },
+      "en": {
+        "count": 0,
+        "top1": 0,
+        "top2": 0
+      }
+    }
+  }
+}

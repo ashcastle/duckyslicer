@@ -93,7 +93,16 @@ BUILD_INPUTS = (
     "native/slicer-runtime/auto-line-width.patch",
     "native/slicer-runtime/engine-height-range-import.patch",
     "native/slicer-runtime/engine-auto-width-segmentation.patch",
+    "native/slicer-runtime/engine-first-layer-duration.patch",
+    "native/slicer-runtime/engine-initial-layer-travel-acceleration.patch",
+    "native/slicer-runtime/gcode-line-numbers.patch",
+    "native/slicer-runtime/ironing-fan-speed.patch",
+    "native/slicer-runtime/process-notes.patch",
     "native/slicer-runtime/runtime.patch",
+    "native/assistant/sources.env",
+    "native/assistant/CMakeLists.txt",
+    "native/assistant/LLAMA-LICENSE.txt",
+    "tools/prepare_assistant.py",
     "native/slicer-runtime/versions.env",
     "localization/i18n/ca/OrcaSlicer_ca.po",
     "localization/i18n/cs/OrcaSlicer_cs.po",
@@ -219,7 +228,10 @@ def source_manifest(
     )
     if native_inputs_source is None:
         raise ValueError("required native input lock is missing")
-    native_inputs = parse_native_inputs(native_inputs_source)
+    assistant_inputs = git_file(root, repositories[0].commit, "native/assistant/sources.env")
+    if assistant_inputs is None:
+        raise ValueError("required assistant input lock is missing")
+    native_inputs = parse_native_inputs(native_inputs_source + "\n" + assistant_inputs)
     repository_commits = {repository.path: repository.commit for repository in repositories}
     expected_native_commits = {
         "ANDROID_SLICER_RUNTIME_COMMIT": "third_party/android-slicer-runtime",

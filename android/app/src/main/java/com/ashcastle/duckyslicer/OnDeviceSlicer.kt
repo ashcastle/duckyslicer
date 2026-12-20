@@ -32,6 +32,17 @@ enum class SliceWarningCode(val storageValue: String) {
     NOZZLE_HARDNESS("nozzle_hardness"),
     NONPLANAR_APPLIED("nonplanar_applied"),
     NONPLANAR_SKIPPED("nonplanar_skipped"),
+    TOP_SINGLE("top_single"),
+    TOP_RELATIVE("top_relative"),
+    TOP_PROCESS("top_process"),
+    TOP_EVENTS("top_events"),
+    TOP_LIMIT("top_limit"),
+    TOP_SURFACE("top_surface"),
+    TOP_CLEARANCE("top_clearance"),
+    TOP_MOTION("top_motion"),
+    TOP_MIN_HEIGHT("top_min_height"),
+    TOP_NO_SKIN("top_no_skin"),
+    TOP_WRITE("top_write"),
     ;
 
     companion object {
@@ -1834,7 +1845,7 @@ data class SliceOptions(
             buildPlate = buildPlate.withProfile(retainedFilaments.first(), selectedBuildPlate),
         ).boundedToFilamentSlots(retainedFilaments.size)
         return if (nozzleMatches) {
-            updated
+            updated.fitBundledLayerHeights()
         } else {
             updated.selectQuality(QualityProfile.standardFor(profile.nozzleDiameter))
         }
@@ -2230,7 +2241,25 @@ data class SliceOptions(
         spiralModeMaxXySmoothingPercent = profile.spiralModeMaxXySmoothingPercent,
         spiralStartingFlowRatio = profile.spiralStartingFlowRatio,
         spiralFinishingFlowRatio = profile.spiralFinishingFlowRatio,
-    )
+    ).fitBundledLayerHeights()
+
+    // Some OEM process presets inherit first-layer heights from a larger nozzle.
+    // Adapt only unedited factory defaults at selection time. A project, user
+    // preset or direct numeric override must still go through normal validation.
+    private fun fitBundledLayerHeights(): SliceOptions {
+        if (!quality.builtIn || !quality.compatiblePrinters.matchesPrinter(printerProfile) ||
+            abs(quality.nozzleDiameter - nozzleDiameter) >= 0.05f
+        ) return this
+        val layers = profileLayerRange
+        val first = profileFirstLayerRange
+        if (layers.isEmpty() || first.isEmpty()) return this
+        val nextLayer = if (layerHeight == quality.layerHeightMm) layerHeight.coerceIn(layers) else layerHeight
+        val nextFirst = if (firstLayerHeight == quality.firstLayerHeightMm) {
+            firstLayerHeight.coerceIn(first)
+        } else firstLayerHeight
+        if (nextLayer == layerHeight && nextFirst == firstLayerHeight) return this
+        return copy(layerHeight = nextLayer, firstLayerHeight = nextFirst)
+    }
 
     internal fun selectQuality(profile: QualityProfile, catalog: ProfileCatalog): SliceOptions =
         selectQuality(profile).reconcileFilamentsForQuality(catalog)

@@ -48,6 +48,8 @@ internal data class PlateSliceBatchState(
 internal data class PlateSliceBatchProgress(
     val current: Int,
     val total: Int,
+    val workingPlate: String? = null,
+    val workingPercent: Int = 0,
 ) {
     init {
         require(total >= 2) { "Batch progress requires multiple plates" }
@@ -71,9 +73,13 @@ internal class PlateSliceBatchViewModel(
     private val mutableState = MutableStateFlow(restore())
     val state: StateFlow<PlateSliceBatchState> = mutableState.asStateFlow()
 
-    fun start(plateIds: List<String>): Boolean {
+    fun start(plateIds: List<String>, completed: Set<String> = emptySet()): Boolean {
         if (mutableState.value.active || plateIds.size < 2) return false
-        val next = runCatching { PlateSliceBatchState(plateIds = plateIds.toList()) }
+        // A resumed job may have just one outstanding plate. Keep the full
+        // denominator so progress, cancellation and process recreation agree.
+        val (available, pending) = plateIds.partition { it in completed }
+        if (pending.isEmpty()) return false
+        val next = runCatching { PlateSliceBatchState(plateIds = available + pending, completedCount = available.size) }
             .getOrNull() ?: return false
         set(next)
         return true

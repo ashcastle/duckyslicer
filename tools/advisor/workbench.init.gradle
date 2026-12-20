@@ -1,0 +1,17 @@
+// Opt-in, locally signed preview. Production builds never apply this init script.
+// The separate ID, label and output tree keep the regular app and artifacts intact.
+gradle.beforeProject { p ->
+    if (p.path == ':app') {
+        def root = p.rootDir.parentFile
+        p.layout.buildDirectory.set(new File(root, 'build/mobile-review/optimized'))
+        p.pluginManager.withPlugin('com.android.application') {
+            p.extensions.getByName('androidComponents').finalizeDsl { dsl ->
+                def variant = dsl.buildTypes.getByName('release')
+                variant.applicationIdSuffix = '.workbench'
+                variant.signingConfig = dsl.signingConfigs.getByName('debug')
+                dsl.sourceSets.getByName('release').manifest.srcFile(
+                    new File(root, 'tools/advisor/WorkbenchManifest.xml'))
+            }
+        }
+    }
+}

@@ -1294,7 +1294,33 @@ class NativeEngineInstrumentedTest {
                 segments = floatArrayOf(10f, 10f, 20f, 10f, 0.2f, 0f, 0f),
                 roleSegmentCounts = intArrayOf(1, 0, 0, 0, 0, 0, 0, 0, 0, 0),
             )
-            val scene = ToolpathScene(preview, 100f, 100f, 1f, 0.8f, PreviewDetail.BALANCED)
+            val tiny = ToolpathScene(preview, 100f, 100f, 1f, 0.8f, PreviewDetail.BALANCED)
+            val shared = ToolpathRenderer()
+            shared.submit(tiny)
+            shared.onSurfaceCreated(null, null)
+            shared.onSurfaceChanged(null, framebufferSize, framebufferSize)
+            shared.onDrawFrame(null)
+            shared.onDrawFrame(null)
+            shared.setInteractionActive(true)
+            shared.onDrawFrame(null)
+            assertEquals("A small section needs one VBO even during gestures", 1, shared.geometryUploadCountForTest())
+            assertEquals(1, shared.cachedGeometryCountForTest())
+            shared.releaseGpuGeometryForMemoryPressure()
+
+            // Use a full raster for the two-tier path. A single segment now deliberately
+            // shares its upload between the idle and gesture frames.
+            val count = 32 * 40
+            val raster = FloatArray(count * GcodeLayerPreview.SEGMENT_STRIDE)
+            repeat(count) { i ->
+                val x = 10f + (i % 32) * 2f
+                val y = 10f + (i / 32) * 2f
+                floatArrayOf(x, y, x + 2f, y, 0.2f, 0f, 0f)
+                    .copyInto(raster, i * GcodeLayerPreview.SEGMENT_STRIDE)
+            }
+            val scene = tiny.copy(preview = preview.copy(
+                segments = raster,
+                roleSegmentCounts = intArrayOf(count, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+            ))
             val renderer = ToolpathRenderer()
             renderer.submit(scene)
             renderer.onSurfaceCreated(null, null)
@@ -1423,7 +1449,7 @@ class NativeEngineInstrumentedTest {
             )
 
             val adaptiveRenderer = ToolpathRenderer()
-            adaptiveRenderer.submit(scene.copy(detail = PreviewDetail.AUTOMATIC))
+            adaptiveRenderer.submit(tiny.copy(detail = PreviewDetail.AUTOMATIC))
             adaptiveRenderer.onSurfaceCreated(null, null)
             adaptiveRenderer.onSurfaceChanged(null, framebufferSize, framebufferSize)
             val maximumAutomaticCalibrationFrames =
@@ -4285,9 +4311,9 @@ class NativeEngineInstrumentedTest {
         val styles = compatibleSupportStyles("tree(auto)")
 
         try {
-            val signatures = styles.associateWith { style ->
+            fun signaturesAt(scale: Float) = styles.associateWith { style ->
                 val outcome = OnDeviceSlicer.slice(
-                    listOf(ProjectObject("tree-style-$style", model)),
+                    listOf(ProjectObject("tree-style-$style", model, ModelTransform(scale = scale))),
                     base.copy(supportStyle = style),
                 ).also { outputs += it.output }
                 val gcode = outcome.output.readText()
@@ -4300,6 +4326,12 @@ class NativeEngineInstrumentedTest {
                 }
             }
 
+            // Slim and strong can produce the same branches on a short overhang
+            // with automatic line width. Also exercise a canopy with room to branch.
+            val small = signaturesAt(1f)
+            val signatures = signaturesAt(2f)
+            Log.i("TreeSupport", "20 mm: ${small.mapValues { it.value.hashCode() }}, " +
+                "40 mm: ${signatures.mapValues { it.value.hashCode() }}")
             assertEquals(
                 "Every selectable tree style must produce its own physical support geometry: " +
                     signatures.mapValues { (_, motions) -> motions.hashCode() },
@@ -8483,6 +8515,32 @@ class NativeEngineInstrumentedTest {
     }
 
     @Test
+    fun bundledProcessHeightsAreUsableOnEveryDeclaredMatchingNozzle() {
+        val catalog = OrcaProfileCatalog(InstrumentationRegistry.getInstrumentation().targetContext).load()
+        val printers = catalog.printers.filter { it.id.startsWith("orca-printer-") }.associateBy { it.name }
+        var checked = 0
+        var adjusted = 0
+        for (process in catalog.slicing.filter { it.id.startsWith("orca-process-") }) {
+            for (name in process.compatiblePrinters) {
+                val printer = printers[name] ?: continue
+                if (abs(printer.nozzleDiameter - process.nozzleDiameter) >= 0.05f) continue
+                val selected = SliceOptions().selectPrinter(printer).selectQuality(process)
+                val info = "$name and ${process.name}"
+                assertTrue(info, selected.layerHeight in selected.profileLayerRange)
+                assertTrue(info, selected.firstLayerHeight in selected.profileFirstLayerRange)
+                assertEquals(info, process.layerHeightMm.coerceIn(selected.profileLayerRange), selected.layerHeight, 0f)
+                assertEquals(info, process.firstLayerHeightMm.coerceIn(selected.profileFirstLayerRange), selected.firstLayerHeight, 0f)
+                if (selected.layerHeight != process.layerHeightMm || selected.firstLayerHeight != process.firstLayerHeightMm) {
+                    adjusted++
+                }
+                checked++
+            }
+        }
+        Log.i("ProfileSelection", "Verified $checked printer/process pairs, adjusted $adjusted")
+        assertTrue("The OEM profile catalog must be loaded", checked > 4_000)
+    }
+
+    @Test
     fun representativeNozzleAndMaterialProfilesProduceRealGcode() {
         val model = fixtureModel()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -8580,6 +8638,8 @@ class NativeEngineInstrumentedTest {
                 assertEquals(contract.material, settings["filament_type"])
                 assertEquals(contract.nozzleDiameter, settings.getValue("nozzle_diameter").toFloat(), 0.001f)
                 assertEquals(process.layerHeightMm, settings.getValue("layer_height").toFloat(), 0.001f)
+                val firstLayer = process.firstLayerHeightMm.coerceIn(printer.minLayerHeight, printer.maxLayerHeight)
+                assertEquals(firstLayer, settings.getValue("initial_layer_print_height").toFloat(), 0.001f)
                 assertEquals(
                     filament.nozzleTemp,
                     settings.getValue("nozzle_temperature").substringBefore(',').trim().toInt(),

@@ -1,0 +1,14 @@
+<resources>
+    <string name="lan_find">Printers on this network</string>
+    <string name="lan_search">Find</string>
+    <string name="lan_searching">Looking for printers…</string>
+    <string name="lan_stop">Stop</string>
+    <string name="lan_unavailable">Discovery is unavailable. Check your network or enter an address below.</string>
+    <string name="lan_no_results">No matching printer announced itself. Check Wi-Fi and the printer type, or enter the address below.</string>
+    <string name="lan_pick_hint">Choose your printer to fill in its address. Check the address before saving or adding a key.</string>
+    <string name="lan_add_title">Add printer</string>
+    <string name="lan_edit_title">Edit printer</string>
+    <string name="lan_address_optional">Name (optional)</string>
+    <string name="lan_key_optional">API key (optional)</string>
+    <string name="lan_found_hint">Verify the address on your printer before you save.</string>
+</resources>
